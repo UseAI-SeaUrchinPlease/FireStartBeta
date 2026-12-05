@@ -3,7 +3,7 @@
 - 日付: 2026-12-05
 - 状態: 確定
 - 決めた人・場: parsley001（Claude Code との grilling）
-- 出典: FireStartAlpha の README と決定 0069
+- 出典: [共有会話](https://claude.ai/share/8d72f6ec-97d9-4235-8f4a-cc5afcedb992)、FireStartAlpha の README と決定 0069
 
 ## 決めたこと
 
