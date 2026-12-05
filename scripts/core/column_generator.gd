@@ -27,6 +27,8 @@ func column(index: int) -> Array[Rules.Block]:
 	var d := index - OPEN_COLUMNS
 	var diamond_rate := minf(0.26, 0.015 + 0.0018 * d + _diamond_bonus)
 	var wood_rate := maxf(0.12, 0.72 - 0.012 * d)
+	# 銅は石の分から取る。乱数は増やさない（0043）。
+	var copper_rate := minf(0.18, 0.02 + 0.002 * d)
 	for row in ROWS:
 		if _rng.randf() < EMPTY_CHANCE:
 			continue
@@ -36,6 +38,8 @@ func column(index: int) -> Array[Rules.Block]:
 		elif roll < diamond_rate + wood_rate:
 			# 黄金の木がないときは乱数を引かず、同じ seed なら今までと同じ盤面にする。
 			cells[row] = Rules.Block.GOLD if _gold_chance > 0.0 and _rng.randf() < _gold_chance else Rules.Block.WOOD
+		elif roll < diamond_rate + wood_rate + copper_rate:
+			cells[row] = Rules.Block.COPPER
 		else:
 			cells[row] = Rules.Block.STONE
 	return cells
