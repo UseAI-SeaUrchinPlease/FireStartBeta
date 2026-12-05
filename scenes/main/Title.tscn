@@ -1,6 +1,18 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/main/title.gd" id="1_title"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.105882, 0.0862745, 0.12549, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.541176, 0.239216, 1)
 
 [node name="Title" type="Control"]
 layout_mode = 3
@@ -23,11 +35,18 @@ grow_vertical = 2
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Name" type="Label" parent="Center/Column"]
+[node name="NameButton" type="Button" parent="Center/Column"]
+unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 1
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 40
 text = "FireStartBeta"
-horizontal_alignment = 1
+flat = true
 
 [node name="Tagline" type="Label" parent="Center/Column"]
 layout_mode = 2
@@ -38,6 +57,14 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 text = "灰 50　　最高フェーズ 0"
+horizontal_alignment = 1
+
+[node name="WarningLabel" type="Label" parent="Center/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.541176, 0.239216, 1)
+theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 
 [node name="Buttons" type="HBoxContainer" parent="Center/Column"]
@@ -69,3 +96,73 @@ theme_override_font_sizes/font_size = 12
 text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc・P で一時停止
 時間内に焚き火を目標温度まで上げよう。左端に追いつかれたら終わり"
 horizontal_alignment = 1
+
+[node name="ResetDialog" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="ResetDialog"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.75)
+
+[node name="Panel" type="PanelContainer" parent="ResetDialog"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -80.0
+offset_right = 220.0
+offset_bottom = 80.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialog")
+
+[node name="Column" type="VBoxContainer" parent="ResetDialog/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="ResetDialog/Panel/Column"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "最初からやり直しますか？"
+horizontal_alignment = 1
+
+[node name="ResetBody" type="Label" parent="ResetDialog/Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰50）に戻します。
+この操作は元に戻せません。"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="ResetDialog/Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="CancelButton" type="Button" parent="ResetDialog/Panel/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+text = "やめる"
+
+[node name="ConfirmButton" type="Button" parent="ResetDialog/Panel/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.541176, 0.239216, 1)
+text = "初期化する"

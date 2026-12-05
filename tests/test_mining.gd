@@ -1,6 +1,7 @@
 extends Node
 
 const MINING := preload("res://scenes/mining/Mining.tscn")
+const TITLE := preload("res://scenes/main/Title.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 
 var _failures := 0
@@ -100,7 +101,37 @@ func _run() -> void:
 	_check(MetaProgress.cards == drawn, "pulled cards are saved")
 	MetaProgress.reset_progress()
 
+	_run_title_reset()
+
 	await _run_cards()
+
+
+func _run_title_reset() -> void:
+	MetaProgress.ash = 999
+	MetaProgress.cards = {"bless": 3}
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	title.press_name(0)
+	title.press_name(1000)
+	_check(title.press_name(3000) == 1, "a long gap starts the count again")
+	title.press_name(3100)
+	title.press_name(3200)
+	_check((title.get_node("%WarningLabel") as Label).text.contains("あと2回"), "the warning starts from the third press")
+	title.press_name(3300)
+	_check(not title.get_node("%ResetDialog").visible, "four presses do not ask yet")
+	title.press_name(3400)
+	_check(title.get_node("%ResetDialog").visible, "five quick presses ask before resetting")
+	title._close_reset()
+	_check(MetaProgress.ash == 999, "cancelling keeps the data")
+	for i in Title.RESET_PRESSES:
+		title.press_name(5000 + i * 100)
+	title._on_confirm_reset()
+	_check(MetaProgress.ash == Rules.start_ash and MetaProgress.cards.is_empty() and MetaProgress.best_phase == 0,
+		"confirming resets to a new save")
+	MetaProgress.ash = 1
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
+	title.queue_free()
 
 
 func _run_cards() -> void:
