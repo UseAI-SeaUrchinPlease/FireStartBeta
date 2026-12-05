@@ -30,4 +30,4 @@
 | 内容 | 分かっていること |
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| スマホ操作、焚き火のドット絵、BGM | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。焚き火の土台は [#31](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/31)。BGM はまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) BGM |
+| スマホ操作、BGM | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。焚き火の土台は Claude が描いた（[#31](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/31)）。BGM はまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) BGM |

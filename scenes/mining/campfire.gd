@@ -7,7 +7,10 @@ const FLAME_STOPS: Array[float] = [0.0, 0.3, 0.6, 0.85, 1.0]
 const FLAME_COLORS: Array[Color] = [
 	Color("c82d16"), Color("ff6e1c"), Color("ffb032"), Color("ffde5a"), Color("fffaeb"),
 ]
-const LOG_COLOR := Color("5a3a1c")
+## 土台（組んだ丸太と熾火）の絵。tools/make_campfire.gd で作る（0049）。
+const BASE_TEXTURE := preload("res://images/campfire.png")
+## 土台を描く範囲。1点 = 1px、下の端は y = +4。
+const BASE_RECT := Rect2(-20, -12, 40, 16)
 ## 勢いがこの倍率で金になり始め、RAINBOW_MOMENTUM で虹になる。
 const GOLD_MOMENTUM := 2.0
 const RAINBOW_MOMENTUM := 3.0
@@ -76,10 +79,11 @@ func _draw() -> void:
 			draw_line(Vector2(0, -18), Vector2(0, -18) + Vector2.from_angle(angle) * 44.0, ray, 3.0)
 	if momentum >= RAINBOW_MOMENTUM:
 		draw_arc(Vector2(0, -18), 36.0 + sin(_time * 6.0) * 3.0, 0.0, TAU, 40, color, 2.0)
-	draw_rect(Rect2(-20, -4, 40, 8), LOG_COLOR)
 	var height := 30.0 + 24.0 * ratio + sin(_time * 12.0) * 2.0
 	draw_colored_polygon(_flame(16.0, height), color)
 	draw_colored_polygon(_flame(8.0, height * 0.55), color.lightened(0.45))
+	# 炎の根元は丸太の後ろに隠す（キービジュアルと同じ重なり）。
+	draw_texture_rect(BASE_TEXTURE, BASE_RECT, false)
 	for spark in _sparks:
 		var spark_color := color.lightened(0.3)
 		spark_color.a = 1.0 - spark.t / SPARK_SECONDS
