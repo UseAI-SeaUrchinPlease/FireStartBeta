@@ -168,7 +168,12 @@ text = "一時停止"
 layout_mode = 2
 text = "持っているカード"
 
-[node name="CardList" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
+[node name="CardScroll" type="ScrollContainer" parent="Ui/PauseMenu/Menu/Cards"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CardList" type="Label" parent="Ui/PauseMenu/Menu/Cards/CardScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/line_spacing = -3
