@@ -44,6 +44,11 @@ theme_override_font_sizes/font_size = 24
 text = "PRAY カードガチャ"
 horizontal_alignment = 1
 
+[node name="ZukanButton" type="Button" parent="Margin/Column/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "図鑑"
+
 [node name="AshLabel" type="Label" parent="Margin/Column/Header"]
 unique_name_in_owner = true
 layout_mode = 2

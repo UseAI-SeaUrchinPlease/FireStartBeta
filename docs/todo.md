@@ -29,5 +29,5 @@
 | 内容 | 分かっていること |
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| カード図鑑、金色・虹色の炎と火の粉、データ初期化 | 共有会話に案がある。この順に取り組む: [#6](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/6) 図鑑、[#7](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/7) データ初期化、[#8](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/8) 炎（[0002](decisions/0002-最初のPRは遊びの芯だけ.md)、[0024](decisions/0024-カードはNとRの15枚から入れSRとSSRは別のissueにする.md)） |
+| 金色・虹色の炎と火の粉、データ初期化 | 共有会話に案がある。この順に取り組む: [#7](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/7) データ初期化、[#8](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/8) 炎（[0002](decisions/0002-最初のPRは遊びの芯だけ.md)、[0024](decisions/0024-カードはNとRの15枚から入れSRとSSRは別のissueにする.md)） |
 | スマホ操作、ドット絵の本番素材、BGM | まだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |

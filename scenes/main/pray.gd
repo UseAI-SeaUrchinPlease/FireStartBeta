@@ -3,6 +3,7 @@ extends Control
 ## PRAY（カードガチャ）。回数ごとのボタンで灰を払って引き、結果を出す。10枚まではタイル、それより多いとカードごとのまとめ。
 
 signal back_pressed
+signal zukan_pressed
 
 const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
@@ -22,6 +23,7 @@ var _buttons: Dictionary[int, Button] = {}
 func _ready() -> void:
 	_rng.randomize()
 	%BackButton.pressed.connect(_on_back)
+	%ZukanButton.pressed.connect(_on_zukan)
 	for count in Gacha.PULL_COUNTS:
 		var button := Button.new()
 		button.text = "%s　灰×%d" % ["1回" if count == 1 else "%d連" % count, Gacha.cost(count)]
@@ -160,6 +162,11 @@ func _show_summary(before: Dictionary, draws: Array[Dictionary], refund: int) ->
 		label.add_theme_color_override("font_color", RARITY_COLORS[row.rarity])
 		%Results.add_child(label)
 	Audio.play(StringName("rarity_" + rows[0].rarity))
+
+
+func _on_zukan() -> void:
+	Audio.play(&"menu_select")
+	zukan_pressed.emit()
 
 
 func _on_back() -> void:

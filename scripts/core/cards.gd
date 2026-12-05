@@ -6,6 +6,8 @@ extends RefCounted
 const MAX_LEVEL := 5
 const SPARK_HEAT := 3.0
 const SPARK_COLOR := Color("ff8a3d")
+## 図鑑で伏せる名前と効果。
+const HIDDEN := "？？？"
 ## 試作の定義順。id はセーブに書くので変えない。
 const ALL: Array[Dictionary] = [
 	{"id": "mspd", "name": "採掘速度", "rarity": "N"},
@@ -217,6 +219,16 @@ static func lines(cards: Dictionary) -> PackedStringArray:
 		var lv := level(cards, card.id)
 		if lv > 0:
 			result.append("%s %s Lv%d　%s" % [card.rarity, card.name, lv, describe(card.id, lv)])
+	return result
+
+
+## 図鑑の小窓の行。見出しのあとに Lv1〜上限。持っていないカードと、今のレベルより先の効果は伏せる。
+static func book_lines(card: Dictionary, lv: int) -> PackedStringArray:
+	if lv <= 0:
+		return PackedStringArray(["%s　%s　未所持" % [card.rarity, HIDDEN]])
+	var result := PackedStringArray(["%s　%s　Lv%d" % [card.name, card.rarity, lv]])
+	for i in range(1, MAX_LEVEL + 1):
+		result.append("%sLv%d　%s" % ["▶" if i == lv else "　", i, describe(card.id, i) if i <= lv else HIDDEN])
 	return result
 
 

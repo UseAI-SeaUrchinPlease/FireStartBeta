@@ -86,6 +86,12 @@ func _init() -> void:
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 
+	var bless := Cards.find("bless")
+	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未所持"]), "a card you do not own stays hidden")
+	var shown := Cards.book_lines(bless, 2)
+	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("1ブロックで3個") and shown[3].ends_with("？？？"),
+		"the book shows effects up to your level and hides the rest")
+
 	_check(Gacha.cost(1) == 5 and Gacha.cost(10) == 50, "a pull costs 5 ash")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
