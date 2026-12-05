@@ -2,17 +2,25 @@ class_name Player
 extends Node2D
 ## 盤面の上を上下左右に動くキャラ（鉱夫の絵）。空きマスだけを歩ける。位置は Board のローカル座標で体の中心。
 ## 当たり判定は絵と同じ縦長の箱（0047）。通り道の入口で半マス未満ずれていたら、そろう向きへ滑らせる。
+## 画面の左端に追いつかれたら、前が空いている限り押されて進む。押しきれない間（挟まれ）は赤く点滅する（0050）。
 
 ## 当たり判定と絵の大きさ。1マスは 32px なので、上下の余裕は 1px ずつ。
 const SIZE := Vector2(16, 30)
 const TEXTURE := preload("res://images/miner.png")
 ## 素材の中で鉱夫が描かれている範囲。
 const TEXTURE_REGION := Rect2(396, 394, 102, 195)
+## 挟まれの点滅の色と、色を切り替える間隔（秒）。
+const PINNED_COLOR := Color("ff4040")
+const PINNED_BLINK := 0.15
 
 var speed := Rules.player_speed
+## 押したあとも体の左端が画面の左端より左に残っている（前がふさがって押しきれない）。
+var pinned := false
+var _pinned_time := 0.0
 
 
-func move(direction: Vector2, delta: float, board: Board, right_limit: float) -> void:
+## left_limit と right_limit は画面の左端と右端（Board のローカル座標）。
+func move(direction: Vector2, delta: float, board: Board, left_limit: float, right_limit: float) -> void:
 	var motion := direction * speed * delta
 	var half := SIZE / 2.0
 	var x := minf(position.x + motion.x, right_limit - half.x)
@@ -27,6 +35,25 @@ func move(direction: Vector2, delta: float, board: Board, right_limit: float) ->
 		if direction.x == 0.0 and motion.y != 0.0:
 			position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 	position.y = y
+	if direction.x >= 0.0:
+		_push(left_limit + half.x, direction == Vector2.ZERO, speed * delta, board)
+	pinned = direction.x >= 0.0 and position.x - half.x < left_limit
+	_pinned_time = _pinned_time + delta if pinned else 0.0
+	modulate = PINNED_COLOR if pinned and int(_pinned_time / PINNED_BLINK) % 2 == 0 else Color.WHITE
+
+
+## 左端に押されて、体の中心を target_x まで右へ動かす。半マス以下の刻みで進め、ブロックにかかったら手前で止める。
+## 止まったとき、入力がなければ（assist）通り道への補助を効かせる。
+func _push(target_x: float, assist: bool, step: float, board: Board) -> void:
+	var half := SIZE.x / 2.0
+	while position.x < target_x:
+		var x := minf(position.x + Board.CELL / 2.0, target_x)
+		if _blocked(Vector2(x, position.y), board):
+			position.x = maxf(position.x, _snap(x, 1.0, half))
+			if assist:
+				position.y = _slide(position.y, Vector2.RIGHT, step, board)
+			return
+		position.x = x
 
 
 ## 体の右端。これが画面の左端より左なら追いつかれ。
