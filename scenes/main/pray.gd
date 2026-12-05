@@ -12,6 +12,8 @@ const TILE_SIZE := Vector2(108, 52)
 const TILE_DELAY := 0.09
 const POP_SECONDS := 0.45
 const TILE_BACKGROUND := Color("1b1620")
+## 「NEW」「UP」「灰+n」の色（試作の --hot）。
+const TAG_COLOR := Color("ffe27a")
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
@@ -61,6 +63,9 @@ func _refresh() -> void:
 	%AshLabel.text = "灰 %d" % MetaProgress.ash
 	for count in _buttons:
 		_buttons[count].disabled = MetaProgress.ash < Gacha.cost(count)
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is Button and focused.disabled:
+		%BackButton.grab_focus()
 
 
 func _on_pull(count: int) -> void:
@@ -87,8 +92,13 @@ func _show_tiles(draws: Array[Dictionary]) -> void:
 	%Results.add_child(grid)
 	for i in draws.size():
 		var draw := draws[i]
+		# GridContainer は子の scale を戻すので、枠だけを置いて中のタイルを弾ませる。
+		var slot := Control.new()
+		slot.custom_minimum_size = TILE_SIZE
+		grid.add_child(slot)
 		var tile := _tile(draw)
-		grid.add_child(tile)
+		slot.add_child(tile)
+		tile.size = TILE_SIZE
 		tile.pivot_offset = TILE_SIZE / 2.0
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
@@ -111,14 +121,21 @@ func _tile(draw: Dictionary) -> PanelContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	tile.add_child(column)
+	var top := HBoxContainer.new()
+	column.add_child(top)
 	var name_label := Label.new()
 	name_label.text = Cards.find(draw.id).name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.add_theme_font_size_override("font_size", 12)
-	column.add_child(name_label)
+	top.add_child(name_label)
+	var tag_label := Label.new()
+	tag_label.text = "灰+%d" % draw.refund if draw.refund > 0 else ("NEW" if draw.new else "UP")
+	tag_label.add_theme_font_size_override("font_size", 10)
+	tag_label.add_theme_color_override("font_color", TAG_COLOR)
+	top.add_child(tag_label)
 	var level_label := Label.new()
-	var tag := "灰+%d" % draw.refund if draw.refund > 0 else ("NEW" if draw.new else "UP")
 	var level := "MAX" if draw.level >= Cards.MAX_LEVEL else "Lv.%d" % draw.level
-	level_label.text = "%s %s　%s" % [draw.rarity, level, tag]
+	level_label.text = "%s %s" % [draw.rarity, level]
 	level_label.add_theme_font_size_override("font_size", 12)
 	level_label.add_theme_color_override("font_color", RARITY_COLORS[draw.rarity])
 	column.add_child(level_label)
