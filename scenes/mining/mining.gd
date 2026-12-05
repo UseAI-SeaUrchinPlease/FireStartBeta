@@ -434,8 +434,8 @@ func _block_piece(block: Rules.Block) -> Node2D:
 	var piece := Sprite2D.new()
 	piece.texture = Board.TEXTURES[block]
 	piece.region_enabled = true
-	piece.region_rect = Board.TEXTURE_REGION
-	piece.scale = Vector2.ONE * PIECE_SIZE / Board.TEXTURE_REGION.size.x
+	piece.region_rect = Board.TEXTURE_REGIONS[block]
+	piece.scale = Vector2(PIECE_SIZE, PIECE_SIZE) / piece.region_rect.size
 	return piece
 
 

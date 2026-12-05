@@ -212,7 +212,8 @@ func _run_corridor() -> void:
 	var cases := [
 		[102.0, Vector2.RIGHT, true, "a player 10px off the lane slides into the corridor"],
 		[96.0, Vector2.RIGHT, false, "a player half a cell off does not slide"],
-		[102.0, Vector2(1, -1).normalized(), false, "a diagonal input does not slide"],
+		# ほぼ横でもわずかに上向きなら斜めの入力。補助が効けば下の通り道へ滑り込んでしまう。
+		[102.0, Vector2(1, -0.05).normalized(), false, "a diagonal input does not slide"],
 	]
 	for case: Array in cases:
 		var mining := _start()
