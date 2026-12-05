@@ -148,7 +148,7 @@
 
 ### 後の PR
 
-スマホ操作、焚き火のドット絵、BGM、効果音の差し替え。
+スマホ操作、焚き火のドット絵、BGM。
 
 ## 5. 技術方針
 
@@ -168,12 +168,15 @@ res://
 ├── scripts/
 │   ├── autoload/  meta_progress.gd、audio.gd
 │   └── core/      rules.gd（仮決めの数値と式）、cards.gd（カードの定義と効果の式）、gacha.gd（ガチャの抽選）、column_generator.gd（列の生成）。ノード非依存
-├── assets/fonts/
+├── assets/
+│   ├── fonts/
+│   └── sounds/    効果音の wav（tools/make_sounds.gd で作る）
 ├── images/        届いたドット絵の素材（1000×1000 の真ん中に描かれている。範囲を切り出して使う）
-└── tests/
+├── tests/
+└── tools/         素材を作るスクリプト（Web の書き出しには入れない）
 ```
 
-- Autoload は `MetaProgress`（灰・最高フェーズ・持っているカード。`user://beta_meta.json`）と `Audio`（効果音。起動時に波形を作る）だけ
+- Autoload は `MetaProgress`（灰・最高フェーズ・持っているカード。`user://beta_meta.json`）と `Audio`（効果音。`assets/sounds/` の wav を鳴らす）だけ
 - ラン中の状態は `Mining` シーンが持つ。`GameState` の Autoload は作らない（[0016](docs/decisions/0016-ラン中の状態はMiningシーンが持つ.md)）
 - 子は親にシグナルで伝え、親は子のメソッドを呼ぶ
 
@@ -189,6 +192,9 @@ res://
 ### 音（[0018](docs/decisions/0018-音はブロックが壊れたときとフェーズクリアとゲームオーバーとUIだけ.md)）
 
 ブロックが壊れたとき・フェーズクリア・ゲームオーバー・UI のボタン・爆発・発動・復活（[0036](docs/decisions/0036-SRとSSRの演出は試作に近づけ音を足しHUDには状態を出さない.md)）・ガチャで出たレア度（[0034](docs/decisions/0034-ガチャで出たレア度ごとに音を鳴らす.md)）。
+
+- 壊す音は素材ごとに違う（[0048](docs/decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md)）
+- 効果音は `assets/sounds/` の wav（非圧縮で取り込む）。直すときは `tools/make_sounds.gd` を直して `godot --headless --path . --script res://tools/make_sounds.gd` で書き出し、`godot --headless --path . --import` のあと wav と .import をコミットする
 
 ### テスト（[0017](docs/decisions/0017-テストはheadlessで回しCIでは回さない.md)）
 

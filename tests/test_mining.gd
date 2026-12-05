@@ -101,8 +101,23 @@ func _run() -> void:
 	MetaProgress.reset_progress()
 
 	_run_title_reset()
+	_run_sounds()
 
 	await _run_cards()
+
+
+func _run_sounds() -> void:
+	for sound in Audio.SOUNDS:
+		var stream := load("res://assets/sounds/%s.wav" % sound) as AudioStreamWAV
+		_check(stream != null and stream.get_length() > 0.0, "the sound %s loads as a wav" % sound)
+		# 圧縮すると音が変わるので、取り込みは非圧縮（16bit）のまま。
+		_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS, "the sound %s is imported uncompressed" % sound)
+	var break_sounds := {}
+	for block: Rules.Block in Rules.Block.values():
+		if block != Rules.Block.EMPTY:
+			_check(Audio.BREAK_SOUNDS.get(block, &"") in Audio.SOUNDS, "block %d has a break sound" % block)
+			break_sounds[Audio.BREAK_SOUNDS.get(block)] = true
+	_check(break_sounds.size() == Rules.Block.size() - 1, "each material breaks with its own sound")
 
 
 func _run_title_reset() -> void:
