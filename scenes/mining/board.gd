@@ -20,6 +20,13 @@ const CRACK_DIRECTIONS: Array[Vector2] = [Vector2(-0.8, -0.6), Vector2(0.7, 0.7)
 
 ## 石の採掘時間に掛ける倍率（カード「石砕き」）。
 var stone_dig_rate := 1.0
+## 黄金時代のあいだブロックに重ねる金の色。
+var golden := false:
+	set(value):
+		golden = value
+		queue_redraw()
+
+const GOLDEN_TINT := Color(1.0, 0.84, 0.29, 0.35)
 
 var _generator: ColumnGenerator
 var _columns: Array[Array] = []
@@ -75,6 +82,15 @@ func break_block(cell: Vector2i, by := By.DIG) -> void:
 	block_broken.emit(block, to_global((Vector2(cell) + Vector2(0.5, 0.5)) * CELL), cell, by)
 
 
+## 熱を出さずにマスを空ける（カード「不死鳥」で足場を消す）。
+func clear_block(cell: Vector2i) -> void:
+	if block_at(cell) == Rules.Block.EMPTY:
+		return
+	_progress.erase(cell)
+	_columns[cell.x][cell.y] = Rules.Block.EMPTY
+	queue_redraw()
+
+
 ## ブロックのあるマスを別の素材に変える（カード「ダイヤの雨」）。
 func set_block(cell: Vector2i, block: Rules.Block) -> void:
 	if block_at(cell) == Rules.Block.EMPTY:
@@ -110,5 +126,7 @@ func _draw() -> void:
 				continue
 			var progress: float = _progress.get(cell, 0.0) / dig_seconds(block)
 			draw_rect(rect.grow(-1), COLORS[block].lightened(0.25) if progress > 0.0 else COLORS[block])
+			if golden:
+				draw_rect(rect.grow(-1), GOLDEN_TINT)
 			for i in ceili(progress * CRACK_DIRECTIONS.size()):
 				draw_line(rect.get_center(), rect.get_center() + CRACK_DIRECTIONS[i] * CELL * 0.4, CRACK_COLOR, 2.0)

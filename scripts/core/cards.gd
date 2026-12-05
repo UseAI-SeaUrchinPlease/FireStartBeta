@@ -31,6 +31,12 @@ const ALL: Array[Dictionary] = [
 	{"id": "sand", "name": "時の砂", "rarity": "SR"},
 	{"id": "rain", "name": "ダイヤの雨", "rarity": "SR"},
 	{"id": "freeze", "name": "氷結", "rarity": "SR"},
+	{"id": "meteor", "name": "流星群", "rarity": "SSR"},
+	{"id": "drill", "name": "ドリルラッシュ", "rarity": "SSR"},
+	{"id": "erupt", "name": "大噴火", "rarity": "SSR"},
+	{"id": "golden", "name": "黄金時代", "rarity": "SSR"},
+	{"id": "magnet", "name": "磁石", "rarity": "SSR"},
+	{"id": "phoenix", "name": "不死鳥", "rarity": "SSR"},
 ]
 ## 採掘範囲のレベルごとに足すマス（カーソルのマスからのずれ）。Lv0 1・Lv1 5・Lv2 9・Lv3 13・Lv4 21・Lv5 25マス。
 const RANGE_STEPS := [
@@ -159,6 +165,51 @@ static func freeze_seconds(cards: Dictionary) -> float:
 	return 2.0 + 0.5 * (level(cards, "freeze") - 1)
 
 
+## 流星群が来る間隔。0 ならカードがない。
+static func meteor_interval(cards: Dictionary) -> float:
+	var lv := level(cards, "meteor")
+	return maxf(6.0, 16.0 - 2.0 * lv) if lv > 0 else 0.0
+
+
+static func meteor_count(cards: Dictionary) -> int:
+	return 3 + level(cards, "meteor")
+
+
+## ドリルラッシュに要る壊した数。0 ならカードがない。
+static func drill_need(cards: Dictionary) -> int:
+	var lv := level(cards, "drill")
+	return maxi(8, 22 - 3 * lv) if lv > 0 else 0
+
+
+static func drill_seconds(cards: Dictionary) -> float:
+	return 5.0 + level(cards, "drill")
+
+
+## 大噴火で次のフェーズへ持ち越す割合。
+static func erupt_rate(cards: Dictionary) -> float:
+	return minf(1.0, 0.5 * level(cards, "erupt"))
+
+
+## 黄金時代が始まる間隔。0 ならカードがない。
+static func golden_interval(cards: Dictionary) -> float:
+	var lv := level(cards, "golden")
+	return maxf(14.0, 32.0 - 3.0 * lv) if lv > 0 else 0.0
+
+
+static func golden_seconds(cards: Dictionary) -> float:
+	return 8.0 + level(cards, "golden")
+
+
+## 磁石が引き寄せる間隔。0 ならカードがない。
+static func magnet_interval(cards: Dictionary) -> float:
+	var lv := level(cards, "magnet")
+	return maxf(0.4, 1.4 - 0.25 * lv) if lv > 0 else 0.0
+
+
+static func revives(cards: Dictionary) -> int:
+	return level(cards, "phoenix")
+
+
 ## 一時停止に出す行。持っているカードだけを定義順に「レア度 名前 LvN　今の効果」。
 static func lines(cards: Dictionary) -> PackedStringArray:
 	var result := PackedStringArray()
@@ -218,6 +269,18 @@ static func describe(id: String, lv: int) -> String:
 			return "フェーズ開始時にダイヤが%d個出現" % rain_count(only)
 		"freeze":
 			return "%d秒ごとにスクロールが%.1f秒停止" % [roundi(freeze_interval(only)), freeze_seconds(only)]
+		"meteor":
+			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
+		"drill":
+			return "%d個壊すたび%d秒間、カーソルが通った所を瞬時に掘る" % [drill_need(only), roundi(drill_seconds(only))]
+		"erupt":
+			return "フェーズクリア時、超えた温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
+		"golden":
+			return "%d秒ごとに%d秒間、全ブロックの温度が10℃" % [roundi(golden_interval(only)), roundi(golden_seconds(only))]
+		"magnet":
+			return "%.2f秒ごとに近くのブロックが勝手に焚き火へ" % magnet_interval(only)
+		"phoenix":
+			return "ゲームオーバーから%d回復活" % revives(only)
 	return ""
 
 

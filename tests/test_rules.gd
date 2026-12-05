@@ -56,7 +56,7 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 23, "N, R and SR make 23 cards")
+	_check(Cards.ALL.size() == 29, "the 29 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):

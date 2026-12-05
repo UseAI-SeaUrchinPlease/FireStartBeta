@@ -26,6 +26,19 @@ const BLAST_COLOR := Color("ffb347")
 const FREEZE_COLOR := Color("9fe8ff")
 const RAIN_COLOR := Color("6ff3ff")
 const SHAKE_DECAY := 30.0
+const METEOR_SECONDS := 0.5
+const METEOR_STAGGER := 0.12
+const ERUPT_COLOR := Color("ff7a1a")
+const REVIVE_COLOR := Color("ffb347")
+## 黄金時代のあいだ、どの素材もこの温度より低くならない。
+const GOLDEN_HEAT := 10.0
+## 不死鳥で温度不足から戻ったときの残り時間（試作）。
+const REVIVE_SECONDS := 15.0
+const REVIVE_FREEZE_SECONDS := 2.5
+## 磁石が探す列の数（画面の幅）。
+const MAGNET_COLUMNS := 20
+## ドリル中にカーソルの通り道を区切る細かさ（マス）。
+const DRILL_STEP := 0.5
 const NO_CELL := Vector2i(-1, -1)
 ## 左の空き列の中段（マス単位）。
 const START_CELL := Vector2(2.5, 3.0)
@@ -53,6 +66,14 @@ var _combo_left := 0.0
 var _freeze_wait := 0.0
 var _freeze_left := 0.0
 var _shake := 0.0
+var _meteor_wait := 0.0
+var _golden_wait := 0.0
+var _golden_left := 0.0
+var _magnet_wait := 0.0
+var _drill_count := 0
+var _drill_left := 0.0
+var _last_hovered := NO_CELL
+var _revives := 0
 
 @onready var _board: Board = %Board
 @onready var _player: Player = %Player
@@ -77,6 +98,10 @@ func _ready() -> void:
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_board.scroll_to(scroll_x, _view_width())
 	_freeze_wait = Cards.freeze_interval(cards)
+	_meteor_wait = Cards.meteor_interval(cards)
+	_golden_wait = Cards.golden_interval(cards)
+	_magnet_wait = Cards.magnet_interval(cards)
+	_revives = Cards.revives(cards)
 	rain_diamonds()
 	_refresh()
 
@@ -100,11 +125,15 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_board.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x + _view_width())
 	var dug := false
-	if hovered != NO_CELL:
+	_effects.outline.clear()
+	if hovered != NO_CELL and _drill_left > 0.0:
+		dug = _drill(hovered)
+	elif hovered != NO_CELL:
 		var amount := delta * dig_rate()
 		# 範囲の各マスがそれぞれ1マス分の速さで進む。カーソルが空きマスでも範囲のブロックは掘る。
 		for offset in _dig_shape:
 			dug = _board.dig(hovered + offset, amount) or dug
+	_last_hovered = hovered
 	if dug:
 		_streak += delta
 		_idle = 0.0
@@ -113,10 +142,16 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		if _idle > STREAK_RESET_SECONDS:
 			_streak = 0.0
 	if _player.right_edge() < scroll_x:
-		_end(Cause.CAUGHT)
+		if _revives > 0:
+			_revive_caught()
+		else:
+			_end(Cause.CAUGHT)
 	elif time_left <= 0.0:
-		_end(Cause.COLD)
-	else:
+		if _revives > 0:
+			_revive_cold()
+		else:
+			_end(Cause.COLD)
+	if not _over:
 		_refresh()
 
 
@@ -126,8 +161,11 @@ func add_heat(amount: float) -> void:
 	heat += amount
 	total_heat += amount
 	if heat >= Rules.target_heat(phase):
+		var over := heat - Rules.target_heat(phase)
 		phase += 1
-		heat = 0.0
+		heat = over * Cards.erupt_rate(cards)
+		if Cards.erupt_rate(cards) > 0.0:
+			_erupt()
 		time_left = _phase_seconds()
 		Audio.play(&"phase_clear")
 		_hud.show_phase(phase)
@@ -156,6 +194,11 @@ func rain_diamonds() -> void:
 		count -= 1
 
 
+## ドリル中か（カード「ドリルラッシュ」）。
+func is_drilling() -> bool:
+	return _drill_left > 0.0
+
+
 ## 画面を揺らす。強さはピクセル。
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
@@ -173,8 +216,117 @@ func _step_timers(delta: float) -> void:
 			_freeze_left = Cards.freeze_seconds(cards)
 			_hud.show_banner("FREEZE", "スクロール停止")
 			_effects.ring(Vector2(_view_width() / 2.0, BOARD_TOP + 96.0), 150.0, FREEZE_COLOR, 0.5)
+	_drill_left -= delta
+	_golden_left -= delta
+	if _golden_wait > 0.0:
+		_golden_wait -= delta
+		if _golden_wait <= 0.0:
+			# 試作は効いている間に待ちを数えないが、説明どおり「周期ごとに始まる」にする。
+			_golden_wait = Cards.golden_interval(cards)
+			_golden_left = Cards.golden_seconds(cards)
+			_hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
+			Audio.play(&"power")
+	_board.golden = _golden_left > 0.0
+	if _meteor_wait > 0.0:
+		_meteor_wait -= delta
+		if _meteor_wait <= 0.0:
+			_meteor_wait = Cards.meteor_interval(cards)
+			_meteor_shower()
+	if _magnet_wait > 0.0:
+		_magnet_wait -= delta
+		if _magnet_wait <= 0.0:
+			_magnet_wait = Cards.magnet_interval(cards)
+			_magnet()
 	_shake = move_toward(_shake, 0.0, SHAKE_DECAY * delta)
 	position = Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * _shake
+	_effects.origin = _board.position
+
+
+## 画面内のランダムな地点（左3マスと右1マスを避ける）に隕石を落とし、3×3 を壊す。
+func _meteor_shower() -> void:
+	_hud.show_banner("METEOR SHOWER")
+	for i in Cards.meteor_count(cards):
+		var target := Vector2(
+			scroll_x + rng.randf_range(Board.CELL * 3.0, _view_width() - Board.CELL),
+			rng.randf_range(Board.CELL * 0.6, Board.CELL * (ColumnGenerator.ROWS - 0.6)))
+		var cell := _board.cell_of(target)
+		_effects.meteor(target, i * METEOR_STAGGER, METEOR_SECONDS, func() -> void:
+			_effects.ring(_board.position + target, Board.CELL * 2.2, BLAST_COLOR, 0.4)
+			shake(6.0)
+			Audio.play(&"boom")
+			for x in range(-1, 2):
+				for y in range(-1, 2):
+					_board.break_block(cell + Vector2i(x, y), Board.By.METEOR))
+
+
+## 画面内でキャラにいちばん近いブロックを1つ焚き火へ送る。
+func _magnet() -> void:
+	var left := floori(scroll_x / Board.CELL)
+	var best := NO_CELL
+	var best_distance := INF
+	for x in range(left, left + MAGNET_COLUMNS + 1):
+		for y in ColumnGenerator.ROWS:
+			var cell := Vector2i(x, y)
+			if _board.block_at(cell) == Rules.Block.EMPTY:
+				continue
+			var distance := ((Vector2(cell) + Vector2(0.5, 0.5)) * Board.CELL).distance_squared_to(_player.position)
+			if distance < best_distance:
+				best_distance = distance
+				best = cell
+	if best != NO_CELL:
+		_board.break_block(best, Board.By.MAGNET)
+
+
+## 前のフレームのカーソルから今のカーソルまでの通り道を、範囲ごと即座に壊す。
+func _drill(hovered: Vector2i) -> bool:
+	var from := hovered if _last_hovered == NO_CELL else _last_hovered
+	var steps := maxi(1, ceili(Vector2(hovered - from).length() / DRILL_STEP))
+	var dug := false
+	for i in steps + 1:
+		var center := Vector2i(Vector2(from).lerp(Vector2(hovered), float(i) / steps).round())
+		for offset in _dig_shape:
+			var cell := center + offset
+			if cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
+				continue
+			_effects.outline.append(Rect2(Vector2(cell) * Board.CELL, Vector2(Board.CELL, Board.CELL)))
+			if _board.block_at(cell) != Rules.Block.EMPTY:
+				_board.break_block(cell)
+				dug = true
+	return dug
+
+
+func _erupt() -> void:
+	var center := _campfire.position
+	for i in 3:
+		_effects.ring(center, 220.0 + i * 120.0, ERUPT_COLOR, 0.6 + i * 0.15)
+	shake(10.0 + 5.0 * Cards.level(cards, "erupt"))
+	Audio.play(&"boom")
+
+
+## 追いつかれから戻る: 画面を戻してキャラを左から3マス目にし、周りの列の足場を消し、少しスクロールを止める。
+func _revive_caught() -> void:
+	scroll_x = maxf(0.0, _player.position.x - Board.CELL * 3.0)
+	var column := floori(_player.position.x / Board.CELL)
+	for x in range(column - 1, column + 4):
+		for y in ColumnGenerator.ROWS:
+			_board.clear_block(Vector2i(x, y))
+	_freeze_left = maxf(_freeze_left, REVIVE_FREEZE_SECONDS)
+	_board.scroll_to(scroll_x, _view_width())
+	_revived()
+
+
+func _revive_cold() -> void:
+	time_left = REVIVE_SECONDS
+	_revived()
+
+
+func _revived() -> void:
+	_revives -= 1
+	for i in 3:
+		_effects.ring(_player.position + _board.position, 80.0 + i * 60.0, REVIVE_COLOR, 0.5 + i * 0.15)
+	shake(10.0)
+	Audio.play(&"revive")
+	_hud.show_banner("不死鳥の炎", "復活！", 1.2)
 
 
 func _hovered_cell() -> Vector2i:
@@ -187,6 +339,8 @@ func _hovered_cell() -> Vector2i:
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
 	Audio.play(&"break")
 	var amount := _block_heat(block)
+	if _golden_left > 0.0:
+		amount = maxf(amount, GOLDEN_HEAT)
 	if _rolls(Cards.alchemy_chance(cards)):
 		amount = _alchemy_heat(block)
 	_combo += 1
@@ -203,6 +357,13 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		_chain_from(block, cell)
 	if by == Board.By.DIG and _rolls(Cards.blast_chance(cards)):
 		_blast(cell, to_local(from))
+	if Cards.drill_need(cards) > 0 and _drill_left <= 0.0:
+		_drill_count += 1
+		if _drill_count >= Cards.drill_need(cards):
+			_drill_count = 0
+			_drill_left = Cards.drill_seconds(cards)
+			_hud.show_banner("DRILL RUSH!", "カーソルでなぞって掘りまくれ")
+			Audio.play(&"power")
 
 
 ## 素材の温度（目利きを含む）。金は (木の温度) × 5。

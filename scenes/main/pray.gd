@@ -126,6 +126,9 @@ func _tile(draw: Dictionary) -> PanelContainer:
 	var name_label := Label.new()
 	name_label.text = Cards.find(draw.id).name
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 長い名前と「灰+20」が並んでもタイルからはみ出さないように詰める。
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.add_theme_font_size_override("font_size", 12)
 	top.add_child(name_label)
 	var tag_label := Label.new()
