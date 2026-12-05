@@ -134,6 +134,10 @@ func _init() -> void:
 	_check(Campfire.flame_color(0.0) == Campfire.FLAME_COLORS[0], "an empty fire is red")
 	_check(Campfire.flame_color(1.0) == Campfire.FLAME_COLORS[-1], "a fire at the target is white")
 	_check(Campfire.flame_color(3.0) == Campfire.FLAME_COLORS[-1], "the colour stops at white past the target")
+	_check(Campfire.blaze_color(0.5, 1.5, 0.0) == Campfire.flame_color(0.5), "a steady pace keeps the plain colour")
+	_check(Campfire.blaze_color(0.5, 2.0 + 0.999, 0.0).is_equal_approx(Campfire.flame_color(0.5).lerp(Campfire.GOLD_COLOR, 0.999)),
+		"a fast pace turns the fire gold")
+	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
 	var mid := Campfire.flame_color(0.15)
 	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
 
