@@ -21,6 +21,7 @@
 | キャラの移動速度 | 100px/s（試作の 150px/s を 640 幅に合わせた）。カード「軽い足取り」の倍率が掛かる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | ガチャ | 1回 灰×5、排出の重み N 60 / R 28 / SR 10 / SSR 2、払い戻し N 1 / R 3 / SR 8 / SSR 20（試作の値） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0032](decisions/0032-PRAYは今あるカードから引き10枚ごとにR以上を保証する.md) |
 | 100連・1000連 | 作りは対応しているが、ボタンはまだ出さない。値段は 灰×5×回数 の予定 | 出すときに決める | [0032](decisions/0032-PRAYは今あるカードから引き10枚ごとにR以上を保証する.md) |
+| 炎の金・虹 | 勢いが一定のペースの 2倍で金、3倍で虹。勢いは直近2秒で測る | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0042](decisions/0042-炎は温度の入る勢いで金と虹になり火花を上げる.md) |
 | カードの効果 | 試作のコードの値と振る舞い（石砕きは −12l%、採掘範囲は Lv5 まで、錬金術で金はダイヤの温度）。祝福・火の粉・連続採掘・連鎖・SR・SSR の細かい動きも試作どおり（黄金時代は周期ごとに始まるよう直した） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0027](decisions/0027-カードの効果は試作のコードどおりにする.md)、[0035](decisions/0035-SRの8枚は試作のコードどおりにする.md)、[0037](decisions/0037-SSRの6枚は試作のコードどおりにする.md) |
 | 見た目 | 色の四角。木 #7d4e22・石 #737a85 は試作の地の色。ダイヤは試作の地が灰色で石と見分けにくいので、試作の宝石の色 #27bcd6 | ドット絵の素材が届いたら差し替える | [0007](decisions/0007-画面は640x360で下に32pxのマスを6段.md) |
 
@@ -29,5 +30,4 @@
 | 内容 | 分かっていること |
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| 金色・虹色の炎と火の粉 | 共有会話に案がある。[#8](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/8) 炎（[0002](decisions/0002-最初のPRは遊びの芯だけ.md)、[0024](decisions/0024-カードはNとRの15枚から入れSRとSSRは別のissueにする.md)） |
-| スマホ操作、ドット絵の本番素材、BGM | まだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |
+| スマホ操作、ドット絵の本番素材、BGM | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ほかはまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |

@@ -310,6 +310,14 @@ func _run_ssr() -> void:
 	_check(drilled, "drill rush digs the whole path of the cursor at once")
 	mining.queue_free()
 
+	mining = _start()
+	var pace := Rules.target_heat(1) / Rules.phase_seconds
+	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * 2.0)
+	_check(is_equal_approx(mining.momentum(), 2.0), "twice the steady pace is momentum 2")
+	mining.step(Mining.MOMENTUM_SECONDS + 0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.momentum() == 0.0, "momentum fades when no heat comes in")
+	mining.queue_free()
+
 	mining = _start({"erupt": 2})
 	mining.add_heat(Rules.target_heat(1) + 7.0)
 	_check(mining.phase == 2 and mining.heat == 7.0, "eruption carries the heat over the target")

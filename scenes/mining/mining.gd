@@ -39,6 +39,9 @@ const REVIVE_FREEZE_SECONDS := 2.5
 const MAGNET_COLUMNS := 20
 ## ドリル中にカーソルの通り道を区切る細かさ（マス）。
 const DRILL_STEP := 0.5
+## 炎の勢いを測る秒数（直近この秒数に入った温度を見る）。
+const MOMENTUM_SECONDS := 2.0
+const CLEAR_COLOR := Color("fffaeb")
 const NO_CELL := Vector2i(-1, -1)
 ## 左の空き列の中段（マス単位）。
 const START_CELL := Vector2(2.5, 3.0)
@@ -74,6 +77,8 @@ var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
 var _revives := 0
+## 焚き火に入った温度の記録 [経過秒, 温度]（炎の勢い）。フェーズが変わったら空にする。
+var _inflow: Array[Vector2] = []
 
 @onready var _board: Board = %Board
 @onready var _player: Player = %Player
@@ -160,7 +165,10 @@ func add_heat(amount: float) -> void:
 		return
 	heat += amount
 	total_heat += amount
+	_inflow.append(Vector2(elapsed, amount))
 	if heat >= Rules.target_heat(phase):
+		_inflow.clear()
+		_effects.ring(_campfire.position, 120.0, CLEAR_COLOR, 0.6)
 		var over := heat - Rules.target_heat(phase)
 		phase += 1
 		heat = over * Cards.erupt_rate(cards)
@@ -171,6 +179,15 @@ func add_heat(amount: float) -> void:
 		_hud.show_phase(phase)
 		rain_diamonds()
 	_refresh()
+
+
+## 直近 MOMENTUM_SECONDS 秒に入った温度が、一定のペース（目標温度 ÷ フェーズの秒数）の何倍か。
+func momentum() -> float:
+	_inflow.assign(_inflow.filter(func(entry: Vector2) -> bool: return entry.x > elapsed - MOMENTUM_SECONDS))
+	var recent := 0.0
+	for entry in _inflow:
+		recent += entry.y
+	return recent / (Rules.target_heat(phase) / _phase_seconds() * MOMENTUM_SECONDS)
 
 
 ## 採掘速度の倍率（採掘速度と連続採掘のカード）。
@@ -444,6 +461,7 @@ func _end(cause: Cause) -> void:
 
 func _refresh() -> void:
 	_campfire.ratio = heat / Rules.target_heat(phase)
+	_campfire.momentum = momentum()
 	_hud.show_state(heat, Rules.target_heat(phase), time_left, phase, _scroll_speed() / Rules.base_scroll_speed)
 
 
