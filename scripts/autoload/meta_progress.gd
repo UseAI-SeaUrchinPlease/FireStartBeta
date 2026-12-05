@@ -1,0 +1,44 @@
+extends Node
+
+var save_path := "user://beta_meta.json"
+var ash: int = Rules.start_ash
+var best_phase: int = 0
+var last_ash_gain: int = 0
+
+
+func _ready() -> void:
+	load_from_disk()
+
+
+## あきらめたときは earns_ash を false にする。灰は増えないが最高フェーズは記録する。
+func record_run(phase: int, total_heat: float, earns_ash := true) -> int:
+	last_ash_gain = Rules.ash_for(phase, total_heat) if earns_ash else 0
+	ash += last_ash_gain
+	best_phase = maxi(best_phase, phase)
+	save_to_disk()
+	return last_ash_gain
+
+
+func reset_progress() -> void:
+	ash = Rules.start_ash
+	best_phase = 0
+	last_ash_gain = 0
+
+
+func load_from_disk() -> void:
+	if not FileAccess.file_exists(save_path):
+		return
+	var file := FileAccess.open(save_path, FileAccess.READ)
+	var data: Variant = JSON.parse_string(file.get_as_text())
+	if not (data is Dictionary):
+		return
+	ash = int(data.get("ash", Rules.start_ash))
+	best_phase = int(data.get("best_phase", 0))
+
+
+func save_to_disk() -> void:
+	var file := FileAccess.open(save_path, FileAccess.WRITE)
+	file.store_string(JSON.stringify({
+		"ash": ash,
+		"best_phase": best_phase,
+	}))
