@@ -1,18 +1,101 @@
 class_name Title
 extends Control
 ## PLAY でランを始め、PRAY でガチャへ、図鑑でカード図鑑へ行く。
+## タイトルの文字を続けて押すと、データ初期化の確認を出す。
 
 signal play_pressed
 signal pray_pressed
 signal zukan_pressed
 
+## この回数だけ続けて押すと確認を出す。警告は WARN_FROM 回目から。
+const RESET_PRESSES := 5
+const WARN_FROM := 3
+## 押す間がこれよりあくと数え直す。
+const RESET_GAP_MS := 1500
+const PRESS_SCALE := Vector2(0.94, 0.94)
+
+var _presses := 0
+var _last_press_ms := 0
+
 
 func _ready() -> void:
-	%RecordLabel.text = "灰 %d　　最高フェーズ %d" % [MetaProgress.ash, MetaProgress.best_phase]
+	_show_record()
+	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
+	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
+	_trap_focus(%CancelButton, %ConfirmButton)
+	%ResetBody.text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰%d）に戻します。\nこの操作は元に戻せません。" % Rules.start_ash
 	%PlayButton.pressed.connect(_on_play)
 	%PrayButton.pressed.connect(_on_pray)
 	%ZukanButton.pressed.connect(_on_zukan)
+	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec()))
+	%CancelButton.pressed.connect(_close_reset)
+	%ConfirmButton.pressed.connect(_on_confirm_reset)
 	%PlayButton.grab_focus()
+
+
+func _process(_delta: float) -> void:
+	if _presses > 0 and Time.get_ticks_msec() - _last_press_ms > RESET_GAP_MS:
+		# 警告を出していたときだけ消す（「データを初期化しました。」は残す）。
+		if _presses >= WARN_FROM:
+			%WarningLabel.text = ""
+		_presses = 0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if %ResetDialog.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close_reset()
+
+
+## タイトルの文字を押した。now_ms はテストが渡す。押した回数を返す（確認を出したら 0）。
+func press_name(now_ms: int) -> int:
+	Audio.play(&"menu_select")
+	var name_button: Button = %NameButton
+	name_button.pivot_offset = name_button.size / 2.0
+	name_button.scale = PRESS_SCALE
+	name_button.create_tween().tween_property(name_button, "scale", Vector2.ONE, 0.12)
+	if _presses > 0 and now_ms - _last_press_ms > RESET_GAP_MS:
+		_presses = 0
+	_presses += 1
+	_last_press_ms = now_ms
+	if _presses >= RESET_PRESSES:
+		_presses = 0
+		%WarningLabel.text = ""
+		%ResetDialog.show()
+		%CancelButton.grab_focus()
+	elif _presses >= WARN_FROM:
+		%WarningLabel.text = "あと%d回押すとデータ初期化の確認が出ます" % (RESET_PRESSES - _presses)
+	return _presses
+
+
+## 確認の小窓の2つのボタンの間だけで選択が動くようにする。
+func _trap_focus(cancel: Button, confirm: Button) -> void:
+	for button: Button in [cancel, confirm]:
+		var other := confirm if button == cancel else cancel
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			button.set_focus_neighbor(side, button.get_path_to(button))
+		button.set_focus_neighbor(SIDE_RIGHT if button == cancel else SIDE_LEFT, button.get_path_to(other))
+		button.focus_next = button.get_path_to(other)
+		button.focus_previous = button.get_path_to(other)
+
+
+func _close_reset() -> void:
+	Audio.play(&"menu_select")
+	%ResetDialog.hide()
+	%PlayButton.grab_focus()
+
+
+func _on_confirm_reset() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.save_to_disk()
+	_close_reset()
+	_show_record()
+	%WarningLabel.text = "データを初期化しました。"
+	# 数え直しで消えないように、押した回数は 0 のままにする。
+
+
+func _show_record() -> void:
+	%RecordLabel.text = "灰 %d　　最高フェーズ %d" % [MetaProgress.ash, MetaProgress.best_phase]
 
 
 func _on_play() -> void:
