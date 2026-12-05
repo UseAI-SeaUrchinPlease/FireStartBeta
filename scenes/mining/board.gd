@@ -18,8 +18,15 @@ const TEXTURES: Dictionary[Rules.Block, Texture2D] = {
 	Rules.Block.GOLD: preload("res://images/gold.png"),
 	Rules.Block.DIAMOND: preload("res://images/diamond.png"),
 }
-## 絵を切り出す範囲。4px が1点の 32 点ぶんで、4:1 で縮めると点がそろう。
-const TEXTURE_REGION := Rect2(436, 436, 128, 128)
+## 絵を切り出す範囲（素材の中で描かれている所）。木は 128px 角、ほかは 122×128px なので素材ごとに持つ。
+## 範囲いっぱいをマスに描くので、隣り合ってもすき間が出ない（木以外は横が少し伸びる）。
+const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
+	Rules.Block.WOOD: Rect2(436, 436, 128, 128),
+	Rules.Block.STONE: Rect2(439, 436, 122, 128),
+	Rules.Block.COPPER: Rect2(439, 436, 122, 128),
+	Rules.Block.GOLD: Rect2(439, 436, 122, 128),
+	Rules.Block.DIAMOND: Rect2(439, 436, 122, 128),
+}
 ## 掘っている途中のブロックに重ねる明るさ。
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
 const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
@@ -130,7 +137,7 @@ func _draw() -> void:
 			if block == Rules.Block.EMPTY:
 				continue
 			var progress: float = _progress.get(cell, 0.0) / dig_seconds(block)
-			draw_texture_rect_region(TEXTURES[block], rect, TEXTURE_REGION)
+			draw_texture_rect_region(TEXTURES[block], rect, TEXTURE_REGIONS[block])
 			if progress > 0.0:
 				draw_rect(rect, DIGGING_TINT)
 			if golden:
