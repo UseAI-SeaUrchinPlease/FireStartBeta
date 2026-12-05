@@ -15,6 +15,17 @@ const SPARK_DELAY := 0.1
 const STREAK_RESET_SECONDS := 0.4
 ## 連鎖が続く深さの上限（試作）。
 const CHAIN_DEPTH := 12
+## この秒数のうちに次を壊すとコンボが続く（試作）。
+const COMBO_SECONDS := 1.6
+const SAND_LIMIT := 99.0
+## ダイヤの雨を置く列（画面の左端の列からの数。試作の +1〜14 列を 20 列に写した）と、置き場を探す回数。
+const RAIN_COLUMNS := Vector2i(1, 19)
+const RAIN_TRIES := 200
+const PIECE_COLORS: Dictionary[Rules.Block, Color] = {Rules.Block.GOLD: Color("ffe066")}
+const BLAST_COLOR := Color("ffb347")
+const FREEZE_COLOR := Color("9fe8ff")
+const RAIN_COLOR := Color("6ff3ff")
+const SHAKE_DECAY := 30.0
 const NO_CELL := Vector2i(-1, -1)
 ## 左の空き列の中段（マス単位）。
 const START_CELL := Vector2(2.5, 3.0)
@@ -29,12 +40,19 @@ var scroll_x := 0.0
 var cards: Dictionary = {}
 ## 確率の判定。テストは常に当たり・常に外れに差し替える。
 var roll: Callable = func(chance: float) -> bool: return randf() < chance
+## 位置や個数のばらつき（ダイヤの雨など）。テストは seed を決める。
+var rng := RandomNumberGenerator.new()
 
 var _over := false
 var _dig_shape: Array[Vector2i] = []
 var _streak := 0.0
 var _idle := 0.0
 var _chain_depth := 0
+var _combo := 0
+var _combo_left := 0.0
+var _freeze_wait := 0.0
+var _freeze_left := 0.0
+var _shake := 0.0
 
 @onready var _board: Board = %Board
 @onready var _player: Player = %Player
@@ -42,11 +60,13 @@ var _chain_depth := 0
 @onready var _flying: Node2D = %Flying
 @onready var _hud: Hud = %Hud
 @onready var _pause_menu: PauseMenu = %PauseMenu
+@onready var _effects: Effects = %Effects
 
 
 func _ready() -> void:
 	_board.position.y = BOARD_TOP
-	_board.setup(randi(), Cards.diamond_bonus(cards))
+	rng.randomize()
+	_board.setup(randi(), Cards.diamond_bonus(cards), Cards.gold_chance(cards))
 	_board.stone_dig_rate = Cards.stone_dig_rate(cards)
 	_board.block_broken.connect(_on_block_broken)
 	_player.position = START_CELL * Board.CELL
@@ -56,6 +76,8 @@ func _ready() -> void:
 	_pause_menu.show_cards(Cards.lines(cards))
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_board.scroll_to(scroll_x, _view_width())
+	_freeze_wait = Cards.freeze_interval(cards)
+	rain_diamonds()
 	_refresh()
 
 
@@ -73,6 +95,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	elapsed += delta
 	time_left -= delta
+	_step_timers(delta)
 	scroll_x += _scroll_speed() * delta
 	_board.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x + _view_width())
@@ -108,12 +131,50 @@ func add_heat(amount: float) -> void:
 		time_left = _phase_seconds()
 		Audio.play(&"phase_clear")
 		_hud.show_phase(phase)
+		rain_diamonds()
 	_refresh()
 
 
 ## 採掘速度の倍率（採掘速度と連続採掘のカード）。
 func dig_rate() -> float:
 	return Cards.dig_speed(cards) * (1.0 + minf(Cards.streak_cap(cards), 0.1 * _streak))
+
+
+## 見えている列のどこかのブロックをダイヤに変える（カード「ダイヤの雨」）。
+func rain_diamonds() -> void:
+	var left := floori(scroll_x / Board.CELL)
+	var count := Cards.rain_count(cards)
+	var tries := 0
+	while count > 0 and tries < RAIN_TRIES:
+		tries += 1
+		var cell := Vector2i(left + rng.randi_range(RAIN_COLUMNS.x, RAIN_COLUMNS.y), rng.randi_range(0, ColumnGenerator.ROWS - 1))
+		var block := _board.block_at(cell)
+		if block == Rules.Block.EMPTY or block == Rules.Block.DIAMOND:
+			continue
+		_board.set_block(cell, Rules.Block.DIAMOND)
+		_effects.ring(_board.position + (Vector2(cell) + Vector2(0.5, 0.5)) * Board.CELL, Board.CELL, RAIN_COLOR, 0.4)
+		count -= 1
+
+
+## 画面を揺らす。強さはピクセル。
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func _step_timers(delta: float) -> void:
+	_combo_left -= delta
+	if _combo_left <= 0.0:
+		_combo = 0
+	_freeze_left -= delta
+	if _freeze_wait > 0.0:
+		_freeze_wait -= delta
+		if _freeze_wait <= 0.0:
+			_freeze_wait = Cards.freeze_interval(cards)
+			_freeze_left = Cards.freeze_seconds(cards)
+			_hud.show_banner("FREEZE", "スクロール停止")
+			_effects.ring(Vector2(_view_width() / 2.0, BOARD_TOP + 96.0), 150.0, FREEZE_COLOR, 0.5)
+	_shake = move_toward(_shake, 0.0, SHAKE_DECAY * delta)
+	position = Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * _shake
 
 
 func _hovered_cell() -> Vector2i:
@@ -123,14 +184,52 @@ func _hovered_cell() -> Vector2i:
 	return _board.cell_of(_board.to_local(mouse))
 
 
-func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i) -> void:
+func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
 	Audio.play(&"break")
-	var amount: float = Rules.heat[block] + Cards.heat_bonus(cards, block)
+	var amount := _block_heat(block)
+	if _rolls(Cards.alchemy_chance(cards)):
+		amount = _alchemy_heat(block)
+	_combo += 1
+	_combo_left = COMBO_SECONDS
+	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
 	for i in Cards.pieces(cards):
-		_fly(Board.COLORS[block], amount, from, i * PIECE_DELAY)
+		_fly(PIECE_COLORS.get(block, Board.COLORS[block]), amount, from, i * PIECE_DELAY)
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(Cards.SPARK_COLOR, Cards.SPARK_HEAT, from, SPARK_DELAY)
-	_chain_from(block, cell)
+	if Cards.sand_seconds(cards) > 0.0:
+		time_left = minf(SAND_LIMIT, time_left + Cards.sand_seconds(cards))
+	# 試作どおり、連鎖は掘ったときと連鎖したときだけ、爆裂は掘ったときだけ起きる。
+	if by == Board.By.DIG or by == Board.By.CHAIN:
+		_chain_from(block, cell)
+	if by == Board.By.DIG and _rolls(Cards.blast_chance(cards)):
+		_blast(cell, to_local(from))
+
+
+## 素材の温度（目利きを含む）。金は (木の温度) × 5。
+func _block_heat(block: Rules.Block) -> float:
+	if block == Rules.Block.GOLD:
+		return _block_heat(Rules.Block.WOOD) * 5.0
+	return Rules.heat[block] + Cards.heat_bonus(cards, block)
+
+
+## 錬金術で上がった温度。木→石、石と金→ダイヤ、ダイヤ→15。
+func _alchemy_heat(block: Rules.Block) -> float:
+	match block:
+		Rules.Block.WOOD:
+			return _block_heat(Rules.Block.STONE)
+		Rules.Block.DIAMOND:
+			return 15.0
+	return _block_heat(Rules.Block.DIAMOND)
+
+
+func _blast(cell: Vector2i, center: Vector2) -> void:
+	_effects.ring(center, Board.CELL * 2.0, BLAST_COLOR, 0.4)
+	shake(7.0)
+	Audio.play(&"boom")
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			if x != 0 or y != 0:
+				_board.break_block(cell + Vector2i(x, y), Board.By.BLAST)
 
 
 ## 上下左右の同じ素材を連鎖で壊す。壊れたブロックからさらに連鎖する。
@@ -142,7 +241,7 @@ func _chain_from(block: Rules.Block, cell: Vector2i) -> void:
 	for direction: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 		var next := cell + direction
 		if _board.block_at(next) == block and _rolls(chance):
-			_board.break_block(next)
+			_board.break_block(next, Board.By.CHAIN)
 	_chain_depth -= 1
 
 
@@ -192,6 +291,8 @@ func _phase_seconds() -> float:
 
 
 func _scroll_speed() -> float:
+	if _freeze_left > 0.0:
+		return 0.0
 	return Rules.scroll_speed(phase) * Cards.scroll_rate(cards)
 
 

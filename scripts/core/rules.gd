@@ -2,7 +2,8 @@ class_name Rules
 extends RefCounted
 ## 仮決めの数値と式（docs/todo.md）。テストは static var を差し替えて、数値を直しても壊れないようにする。
 
-enum Block { EMPTY, WOOD, STONE, DIAMOND }
+## GOLD はカード「黄金の木」で木から変わる。掘る時間と温度は木から出す（Mining・Board）。
+enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD }
 
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0

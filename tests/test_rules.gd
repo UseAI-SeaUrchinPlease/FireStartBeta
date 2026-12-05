@@ -56,7 +56,7 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 15, "N and R make 15 cards")
+	_check(Cards.ALL.size() == 23, "N, R and SR make 23 cards")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
@@ -74,6 +74,17 @@ func _init() -> void:
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
 	_check(Cards.sanitize(null) == {}, "an old save has no cards")
+
+	var pierced := Cards.range_shape({"pierce": 1})
+	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
+	_check(Cards.range_shape({"range": 1, "pierce": 1}).size() == 6, "piercing does not repeat range cells")
+	var golden := ColumnGenerator.new(42, 0.0, 1.0)
+	var gold_only := true
+	for i in 40:
+		gold_only = gold_only and not golden.column(i).has(Rules.Block.WOOD)
+	_check(gold_only, "golden wood turns every wood into gold at 100%")
+	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
+	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 
 	_check(Gacha.cost(1) == 5 and Gacha.cost(10) == 50, "a pull costs 5 ash")
 	var rng := RandomNumberGenerator.new()

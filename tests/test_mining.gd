@@ -167,12 +167,95 @@ func _run_cards() -> void:
 	mining.queue_free()
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.DIAMOND: 0.2}
 
+	await _run_sr()
+
 	Rules.base_scroll_speed = 100.0
 	mining = _start({"wind": 5})
 	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
+
+
+func _run_sr() -> void:
+	var always := func(_chance: float) -> bool: return true
+	var mining := _start({"blast": 1}, always)
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	var cell := Vector2i(8, 2)
+	board.set_block(cell, Rules.Block.STONE)
+	_check(board.block_at(cell) != Rules.Block.EMPTY, "the blast test starts on a block")
+	mining.step(0.25, Vector2.ZERO, cell)
+	var cleared := true
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			cleared = cleared and board.block_at(cell + Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(cleared, "a blast breaks the 3x3 around the dug block")
+	mining.queue_free()
+
+	mining = _start({"goldw": 1})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	board.set_block(cell, Rules.Block.GOLD)
+	_check(board.dig_seconds(Rules.Block.GOLD) == Rules.dig_seconds[Rules.Block.WOOD], "gold digs like wood")
+	mining.step(0.25, Vector2.ZERO, cell)
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == Rules.heat[Rules.Block.WOOD] * 5.0, "gold is worth five wood")
+	mining.queue_free()
+
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 5.0, Rules.Block.DIAMOND: 10.0}
+	mining = _start({"alch": 1}, always)
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	board.set_block(cell, Rules.Block.STONE)
+	mining.step(0.25, Vector2.ZERO, cell)
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == 10.0, "alchemy turns stone into diamond heat")
+	mining.queue_free()
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.DIAMOND: 1.0}
+
+	mining = _start({"combo": 5, "sand": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	var first := _block_cell(board, 5)
+	var second := _block_cell(board, 6)
+	mining.step(0.25, Vector2.ZERO, first)
+	_check(is_equal_approx(mining.time_left, 10.0 - 0.25 + 1.0), "the sand of time adds time per break")
+	mining.step(0.25, Vector2.ZERO, second)
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(is_equal_approx(mining.heat, 1.3 + 1.5), "combos raise the heat of each break")
+	mining.queue_free()
+
+	mining = _start({"rain": 1})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.rng.seed = 7
+	var before := _count_diamonds(board)
+	mining.rain_diamonds()
+	_check(_count_diamonds(board) == before + 3, "diamond rain turns three blocks into diamonds")
+	mining.queue_free()
+
+	Rules.base_scroll_speed = 1.0
+	mining = _start({"freeze": 5})
+	mining.step(5.9, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	var frozen_at := mining.scroll_x
+	mining.step(1.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at, "freeze stops the scroll")
+	mining.step(3.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x > frozen_at, "the scroll comes back after the freeze")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+func _count_diamonds(board: Board) -> int:
+	var count := 0
+	for x in range(0, 30):
+		for y in ColumnGenerator.ROWS:
+			count += 1 if board.block_at(Vector2i(x, y)) == Rules.Block.DIAMOND else 0
+	return count
 
 
 func _block_cell(board: Board, column: int) -> Vector2i:
