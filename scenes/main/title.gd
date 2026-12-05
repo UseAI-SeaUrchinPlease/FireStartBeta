@@ -20,6 +20,9 @@ var _last_press_ms := 0
 
 func _ready() -> void:
 	_show_record()
+	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
+	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
+	_trap_focus(%CancelButton, %ConfirmButton)
 	%ResetBody.text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰%d）に戻します。\nこの操作は元に戻せません。" % Rules.start_ash
 	%PlayButton.pressed.connect(_on_play)
 	%PrayButton.pressed.connect(_on_pray)
@@ -32,8 +35,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if _presses > 0 and Time.get_ticks_msec() - _last_press_ms > RESET_GAP_MS:
+		# 警告を出していたときだけ消す（「データを初期化しました。」は残す）。
+		if _presses >= WARN_FROM:
+			%WarningLabel.text = ""
 		_presses = 0
-		%WarningLabel.text = ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -61,6 +66,17 @@ func press_name(now_ms: int) -> int:
 	elif _presses >= WARN_FROM:
 		%WarningLabel.text = "あと%d回押すとデータ初期化の確認が出ます" % (RESET_PRESSES - _presses)
 	return _presses
+
+
+## 確認の小窓の2つのボタンの間だけで選択が動くようにする。
+func _trap_focus(cancel: Button, confirm: Button) -> void:
+	for button: Button in [cancel, confirm]:
+		var other := confirm if button == cancel else cancel
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			button.set_focus_neighbor(side, button.get_path_to(button))
+		button.set_focus_neighbor(SIDE_RIGHT if button == cancel else SIDE_LEFT, button.get_path_to(other))
+		button.focus_next = button.get_path_to(other)
+		button.focus_previous = button.get_path_to(other)
 
 
 func _close_reset() -> void:
