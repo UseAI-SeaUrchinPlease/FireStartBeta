@@ -1,5 +1,6 @@
 # main と dev のどちらかに push すると両方を書き出し、main をサイトのトップ、dev を /dev/ に置く。
 # どちらかの書き出しに失敗したら公開しない（docs/decisions/0005）。
+# このリポジトリでは push で動かないため、PR のマージで deploy-on-merge.yml がこれを手動実行の形で起動する（Issue #11、docs/decisions/0022）。
 name: Deploy web build to GitHub Pages
 
 on:
