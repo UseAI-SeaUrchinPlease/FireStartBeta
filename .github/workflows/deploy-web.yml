@@ -1,0 +1,73 @@
+# main と dev のどちらかに push すると両方を書き出し、main をサイトのトップ、dev を /dev/ に置く。
+# どちらかの書き出しに失敗したら公開しない（docs/decisions/0005）。
+name: Deploy web build to GitHub Pages
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - name: Checkout dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          path: dev
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+
+      - name: Verify Godot version
+        run: godot --version
+
+      - name: Export main build to the site root
+        run: |
+          mkdir -p build/web
+          godot --headless --path main --import
+          godot --headless --path main --export-release "Web" "$GITHUB_WORKSPACE/build/web/index.html"
+          test -f build/web/index.html
+
+      - name: Export dev build to /dev/
+        run: |
+          mkdir -p build/web/dev
+          godot --headless --path dev --import
+          godot --headless --path dev --export-release "Web" "$GITHUB_WORKSPACE/build/web/dev/index.html"
+          test -f build/web/dev/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
