@@ -1,0 +1,74 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/main/title.gd" id="1_title"]
+
+[node name="Title" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_title")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Column" type="VBoxContainer" parent="Center"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Name" type="Label" parent="Center/Column"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 40
+text = "FireStartBeta"
+horizontal_alignment = 1
+
+[node name="Tagline" type="Label" parent="Center/Column"]
+layout_mode = 2
+text = "掘って、燃やせ。"
+horizontal_alignment = 1
+
+[node name="RecordLabel" type="Label" parent="Center/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "灰 50　　最高フェーズ 0"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="Center/Column"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="PlayButton" type="Button" parent="Center/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+text = "PLAY"
+
+[node name="PrayColumn" type="VBoxContainer" parent="Center/Column/Buttons"]
+layout_mode = 2
+
+[node name="PrayButton" type="Button" parent="Center/Column/Buttons/PrayColumn"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+disabled = true
+text = "PRAY"
+
+[node name="PrayNote" type="Label" parent="Center/Column/Buttons/PrayColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "準備中"
+horizontal_alignment = 1
+
+[node name="HowTo" type="Label" parent="Center/Column"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc・P で一時停止
+時間内に焚き火を目標温度まで上げよう。左端に追いつかれたら終わり"
+horizontal_alignment = 1
