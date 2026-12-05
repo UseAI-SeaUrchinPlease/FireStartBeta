@@ -95,7 +95,8 @@ func _ready() -> void:
 	_board.position.y = BOARD_TOP
 	rng.randomize()
 	_board.setup(randi(), Cards.diamond_bonus(cards), Cards.gold_chance(cards))
-	_board.stone_dig_rate = Cards.stone_dig_rate(cards)
+	for block: Rules.Block in Cards.CRUSH_IDS:
+		_board.dig_time_rates[block] = Cards.dig_time_rate(cards, block)
 	_board.block_broken.connect(_on_block_broken)
 	_player.position = START_CELL * Board.CELL
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
