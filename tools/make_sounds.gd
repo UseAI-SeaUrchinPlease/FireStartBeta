@@ -2,12 +2,14 @@ extends SceneTree
 ## 効果音の wav を assets/sounds/ に書き出す（0048）。音を直したらこれを動かし、そのあと --import する。
 ##   godot --headless --path . --script res://tools/make_sounds.gd
 ##   godot --headless --path . --import
-## Autoload は読まれないので Audio・Rules は参照しない。名前は Audio.SOUNDS とそろえる（テストで確かめる）。
+## 名前は Audio.SOUNDS とそろえる（テストで確かめる）。Autoload の Audio も動くので、wav がまだないと読めないというエラーが出るが、書き出しはできる。
 
 const DIR := "res://assets/sounds"
 const MIX_RATE := 22050
 ## 鳴らす音量。今までの起動時に作っていた音と同じ。
 const AMPLITUDE := 0.3
+## 終わりの切れ目でプツッと鳴らないように、最後のこの秒数で 0 まで下げる。
+const FADE_OUT := 0.01
 
 var _rng := RandomNumberGenerator.new()
 
@@ -160,8 +162,10 @@ func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 		peak = maxf(peak, absf(sample))
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
+	var fade := int(MIX_RATE * FADE_OUT)
 	for i in samples.size():
-		bytes.encode_s16(i * 2, int(samples[i] / peak * AMPLITUDE * 32767.0))
+		var tail := minf(1.0, float(samples.size() - 1 - i) / fade)
+		bytes.encode_s16(i * 2, int(samples[i] / peak * AMPLITUDE * tail * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = MIX_RATE
