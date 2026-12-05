@@ -9,12 +9,19 @@ const TILE_SIZE := Vector2(108, 40)
 const TILE_BACKGROUND := Color("1b1620")
 
 var _detail_open := false
+var _opened_from: Button
 
 
 func _ready() -> void:
 	%BackButton.pressed.connect(_on_back)
 	%CloseButton.pressed.connect(_close_detail)
 	%Dim.gui_input.connect(_on_dim_input)
+	# 小窓が開いている間、キーボードの選択が後ろの一覧へ抜けないようにする。
+	var close_path := ^"."
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		%CloseButton.set_focus_neighbor(side, close_path)
+	%CloseButton.focus_next = close_path
+	%CloseButton.focus_previous = close_path
 	var owned := 0
 	var first: Button = null
 	for rarity in Gacha.RARITY_ORDER:
@@ -58,7 +65,9 @@ func _tile(card: Dictionary, lv: int) -> Button:
 		style.set_border_width_all(2)
 		style.draw_center = state != "focus"
 		tile.add_theme_stylebox_override(state, style)
-	tile.pressed.connect(_open_detail.bind(card, lv))
+	tile.pressed.connect(func() -> void:
+		_opened_from = tile
+		_open_detail(card, lv))
 	return tile
 
 
@@ -74,7 +83,8 @@ func _close_detail() -> void:
 	Audio.play(&"menu_select")
 	%Detail.hide()
 	_detail_open = false
-	%Grid.get_child(0).grab_focus()
+	if _opened_from:
+		_opened_from.grab_focus()
 
 
 func _on_dim_input(event: InputEvent) -> void:
