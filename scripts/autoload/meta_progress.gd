@@ -21,6 +21,17 @@ func record_run(phase: int, total_heat: float, earns_ash := true) -> int:
 	return last_ash_gain
 
 
+## 灰を払ってカードを引き、保存する。灰が足りなければ何もせず {} を返す。
+func pray(count: int, rng: RandomNumberGenerator) -> Dictionary:
+	if ash < Gacha.cost(count):
+		return {}
+	var result := Gacha.pull(cards, count, rng)
+	ash += result.refund - Gacha.cost(count)
+	cards = result.cards
+	save_to_disk()
+	return result
+
+
 func reset_progress() -> void:
 	ash = Rules.start_ash
 	best_phase = 0

@@ -75,6 +75,45 @@ func _init() -> void:
 		"loading keeps known cards and clamps levels to 1-5")
 	_check(Cards.sanitize(null) == {}, "an old save has no cards")
 
+	_check(Gacha.cost(1) == 5 and Gacha.cost(10) == 50, "a pull costs 5 ash")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var owned := {"mspd": 2}
+	var pulled := Gacha.pull(owned, 1000, rng)
+	var draws: Array[Dictionary] = pulled.draws
+	_check(owned == {"mspd": 2}, "pulling does not change the cards it was given")
+	_check(draws.size() == 1000, "1000 pulls give 1000 cards")
+	var rarities_match := true
+	var guaranteed := true
+	for block in 100:
+		var rare := false
+		for i in range(block * 10, block * 10 + 10):
+			rare = rare or draws[i].rarity != "N"
+			rarities_match = rarities_match and Cards.find(draws[i].id).rarity == draws[i].rarity
+		guaranteed = guaranteed and rare
+	_check(rarities_match, "each card comes from its own rarity")
+	_check(guaranteed, "every 10 pulls hold an R or better")
+	var capped := true
+	for id in pulled.cards:
+		capped = capped and pulled.cards[id] >= 1 and pulled.cards[id] <= Cards.MAX_LEVEL
+	_check(capped, "levels stay between 1 and the cap")
+	var full := {}
+	for card in Cards.ALL:
+		full[card.id] = Cards.MAX_LEVEL
+	var refunded := Gacha.pull(full, 10, rng)
+	var expected_refund := 0
+	for draw: Dictionary in refunded.draws:
+		expected_refund += Gacha.REFUNDS[draw.rarity]
+	_check(refunded.refund == expected_refund and refunded.cards == full, "cards at the cap turn into ash")
+	var rows := Gacha.summarize({}, draws)
+	var total := 0
+	var order_ok := true
+	for i in rows.size():
+		total += rows[i].count
+		if i > 0:
+			order_ok = order_ok and Gacha.RARITY_ORDER.find(rows[i - 1].rarity) <= Gacha.RARITY_ORDER.find(rows[i].rarity)
+	_check(total == 1000 and order_ok, "the summary counts every card, rarest first")
+
 	_check(Campfire.flame_color(0.0) == Campfire.FLAME_COLORS[0], "an empty fire is red")
 	_check(Campfire.flame_color(1.0) == Campfire.FLAME_COLORS[-1], "a fire at the target is white")
 	_check(Campfire.flame_color(3.0) == Campfire.FLAME_COLORS[-1], "the colour stops at white past the target")

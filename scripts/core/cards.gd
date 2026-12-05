@@ -36,6 +36,13 @@ const RANGE_STEPS := [
 ]
 
 
+static func find(id: String) -> Dictionary:
+	for card in ALL:
+		if card.id == id:
+			return card
+	return {}
+
+
 static func level(cards: Dictionary, id: String) -> int:
 	return cards.get(id, 0)
 
