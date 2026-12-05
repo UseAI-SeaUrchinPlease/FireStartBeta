@@ -6,19 +6,19 @@
 
 | 内容 | 値 | 見直すきっかけ | 記録 |
 |---|---|---|---|
-| フェーズの長さ | 30秒 | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 温度の始まり | 各フェーズの始めに 0（試作は 2） | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 目標に届いたとき | 制限時間を待たずにすぐ次のフェーズ | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 目標温度 | 100 + 25(n−1) + (n−1)(n−2) | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| スクロール速度 | 24px/s ×(1 + 0.12(n−1))、上限なし（試作の 36px/s を 640 幅に合わせた） | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 掘る時間 | 木 0.3秒、石 0.6秒、ダイヤ 1.2秒 | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 素材の温度 | 木 1℃、石 5℃、ダイヤ 10℃ | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 盤面の生成 | 最初の5列は空き。各マス 3% で空き。ダイヤ率 min(0.26, 0.015+0.0018d)、木率 max(0.12, 0.72−0.012d)、残りは石（d = 列 − 5） | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md)、[0013](decisions/0013-盤面はフェーズをまたいでつながる.md) |
+| フェーズの長さ | 30秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 温度の始まり | 各フェーズの始めに 0（試作は 2） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 目標に届いたとき | 制限時間を待たずにすぐ次のフェーズ | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 目標温度 | 100 + 25(n−1) + (n−1)(n−2) | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| スクロール速度 | 24px/s ×(1 + 0.12(n−1))、上限なし（試作の 36px/s を 640 幅に合わせた） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 掘る時間 | 木 0.3秒、石 0.6秒、ダイヤ 1.2秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 素材の温度 | 木 1℃、石 5℃、ダイヤ 10℃ | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 盤面の生成 | 最初の5列は空き。各マス 3% で空き。ダイヤ率 min(0.26, 0.015+0.0018d)、木率 max(0.12, 0.72−0.012d)、残りは石（d = 列 − 5） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md)、[0013](decisions/0013-盤面はフェーズをまたいでつながる.md) |
 | 目標を超えた分 | 次のフェーズに持ち越さない（試作も、カード「噴火」がないときは持ち越さない） | カードの PR | [0014](decisions/0014-温度は素材が焚き火に着いたときに上がる.md) |
 | タイトルの文言 | ひとこと「掘って、燃やせ。」（試作から）と2行の操作説明 | チームで確認する | [0009](decisions/0009-タイトルはPLAYだけ押せてPRAYは準備中.md) |
 | 灰 | max(1, floor((n−1)×8 + 集めた温度 ÷ 12 + 2)) | ガチャの PR | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 新しいセーブの灰 | 50（ガチャがないので今は意味がない） | ガチャの PR | [0015](decisions/0015-灰と最高フェーズだけを保存し新しいセーブは灰50から.md) |
-| キャラの移動速度 | 100px/s（試作の 150px/s を 640 幅に合わせた） | 遊んで決める | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| キャラの移動速度 | 100px/s（試作の 150px/s を 640 幅に合わせた） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 採掘範囲 | 1マス（値として持つが、強化の手段はまだない） | カードの PR | [0006](decisions/0006-マウスを重ねて掘りWASDで空きマスを動く.md) |
 | 見た目 | 色の四角。木 #7d4e22・石 #737a85 は試作の地の色。ダイヤは試作の地が灰色で石と見分けにくいので、試作の宝石の色 #27bcd6 | ドット絵の素材が届いたら差し替える | [0007](decisions/0007-画面は640x360で下に32pxのマスを6段.md) |
 
@@ -27,5 +27,6 @@
 | 内容 | 分かっていること |
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| カード29枚とレア度、ガチャ、カード図鑑、金色・虹色の炎と火の粉、データ初期化 | 共有会話に案がある。後の PR（[0002](decisions/0002-最初のPRは遊びの芯だけ.md)） |
-| スマホ操作、ドット絵の本番素材、BGM | まだ何も決めていない |
+| カード29枚とレア度、ガチャ、カード図鑑、金色・虹色の炎と火の粉、データ初期化 | 共有会話に案がある。この順に取り組む: [#4](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/4) カード、[#5](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/5) ガチャ、[#6](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/6) 図鑑、[#7](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/7) データ初期化、[#8](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/8) 炎（[0002](decisions/0002-最初のPRは遊びの芯だけ.md)） |
+| スマホ操作、ドット絵の本番素材、BGM | まだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |
+| push で公開が動かない | GitHub が push のイベントを作っていないように見える。直るまでマージのたびに公開を手で動かす（[#11](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/11)） |
