@@ -79,11 +79,112 @@ func _run() -> void:
 	MetaProgress.reset_progress()
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash + gain and MetaProgress.best_phase == 5, "ash and best phase survive a reload")
+	MetaProgress.cards = {"ash": 1, "bless": 2}
+	_check(MetaProgress.record_run(3, 120.0) == Rules.ash_for(3, 120.0, 1.1), "ash cards raise the ash")
+	MetaProgress.reset_progress()
+	_check(MetaProgress.cards.is_empty(), "resetting removes the cards")
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.cards == {"ash": 1, "bless": 2}, "cards survive a reload")
+	MetaProgress.reset_progress()
+
+	await _run_cards()
 
 
-func _start() -> Mining:
+func _run_cards() -> void:
+	var mining := _start({"time": 3, "move": 5, "bless": 2})
+	_check(mining.time_left == 13.0, "extension adds to the phase time")
+	_check(mining.get_node("%Player").speed == Rules.player_speed * 1.5, "light steps speed up the player")
+	_check((mining.get_node("%CardList") as Label).text.contains("祝福 Lv2"), "the pause menu lists the cards")
+	mining.add_heat(Rules.target_heat(1))
+	_check(mining.time_left == 13.0, "extension also applies to the next phase")
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	var cell := _block_cell(board, 5)
+	mining.step(0.25, Vector2.ZERO, cell)
+	_check(mining.get_node("%Flying").get_child_count() == 3, "blessing sends 1 + level pieces")
+	await get_tree().create_timer(Mining.FLY_SECONDS + 2 * Mining.PIECE_DELAY + 0.2).timeout
+	_check(mining.heat == 3.0, "each blessed piece carries the full heat")
+	mining.queue_free()
+
+	mining = _start({"spark": 1}, func(_chance: float) -> bool: return true)
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
+	_check(mining.get_node("%Flying").get_child_count() == 2, "a spark flies with the piece")
+	await get_tree().create_timer(Mining.FLY_SECONDS + Mining.SPARK_DELAY + 0.2).timeout
+	_check(mining.heat == 1.0 + Cards.SPARK_HEAT, "a spark adds its heat")
+	mining.queue_free()
+
+	mining = _start({"range": 1, "mspd": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	var beyond := cell + Vector2i(1, 0)
+	var beyond_block := board.block_at(beyond)
+	mining.step(0.11, Vector2.ZERO, cell - Vector2i(1, 0))
+	_check(board.block_at(cell) == Rules.Block.EMPTY, "the range digs a block next to an empty cursor cell, faster with digging speed")
+	_check(board.block_at(beyond) == beyond_block, "the range stops at its shape")
+	mining.queue_free()
+
+	for always in [true, false]:
+		mining = _start({"chain": 1}, func(_chance: float) -> bool: return always)
+		board = mining.get_node("%Board")
+		board.setup(1)
+		var pair := _same_pair(board)
+		mining.step(0.25, Vector2.ZERO, pair[0])
+		var chained := board.block_at(pair[1]) == Rules.Block.EMPTY
+		_check(chained == always, "a chain breaks the same block next door only when it rolls")
+		mining.queue_free()
+
+	Rules.dig_seconds[Rules.Block.WOOD] = 100.0
+	Rules.dig_seconds[Rules.Block.STONE] = 100.0
+	Rules.dig_seconds[Rules.Block.DIAMOND] = 100.0
+	mining = _start({"streak": 1, "crush": 5})
+	board = mining.get_node("%Board")
+	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 40.0), "stone crusher shortens stone")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	for i in 3:
+		mining.step(1.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 1.3), "streak speeds up digging while digging")
+	mining.step(5.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 1.5), "streak stops at its cap")
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.dig_rate(), 1.0), "streak resets after a pause")
+	mining.queue_free()
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.DIAMOND: 0.2}
+
+	Rules.base_scroll_speed = 100.0
+	mining = _start({"wind": 5})
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+func _block_cell(board: Board, column: int) -> Vector2i:
+	var cell := Vector2i(column, 0)
+	while board.block_at(cell) == Rules.Block.EMPTY:
+		cell.y += 1
+	return cell
+
+
+## 縦に並んだ同じ素材の2マス。
+func _same_pair(board: Board) -> Array[Vector2i]:
+	for x in range(ColumnGenerator.OPEN_COLUMNS, 40):
+		for y in ColumnGenerator.ROWS - 1:
+			var block := board.block_at(Vector2i(x, y))
+			if block != Rules.Block.EMPTY and board.block_at(Vector2i(x, y + 1)) == block:
+				return [Vector2i(x, y), Vector2i(x, y + 1)]
+	return []
+
+
+func _start(cards := {}, roll := Callable()) -> Mining:
 	_result = {}
 	var mining: Mining = MINING.instantiate()
+	mining.cards = cards
+	if roll.is_valid():
+		mining.roll = roll
 	add_child(mining)
 	mining.set_process(false)
 	mining.finished.connect(func(result: Dictionary) -> void: _result = result)

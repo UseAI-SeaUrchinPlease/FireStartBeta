@@ -2,7 +2,7 @@ class_name Board
 extends Node2D
 ## 盤面のマスと掘る途中の進み具合。座標はこのノードのローカルで、列と行に CELL をかけた位置。
 
-signal block_broken(block: Rules.Block, global_center: Vector2)
+signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i)
 
 const CELL := 32
 const EMPTY_COLOR := Color("1b1620")
@@ -14,6 +14,9 @@ const COLORS: Dictionary[Rules.Block, Color] = {
 const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
 const CRACK_DIRECTIONS: Array[Vector2] = [Vector2(-0.8, -0.6), Vector2(0.7, 0.7), Vector2(0.6, -0.8)]
 
+## 石の採掘時間に掛ける倍率（カード「石砕き」）。
+var stone_dig_rate := 1.0
+
 var _generator: ColumnGenerator
 var _columns: Array[Array] = []
 var _progress: Dictionary[Vector2i, float] = {}
@@ -21,8 +24,8 @@ var _view_left := 0.0
 var _view_width := 640.0
 
 
-func setup(seed_value: int) -> void:
-	_generator = ColumnGenerator.new(seed_value)
+func setup(seed_value: int, diamond_bonus := 0.0) -> void:
+	_generator = ColumnGenerator.new(seed_value, diamond_bonus)
 	_columns.clear()
 	_progress.clear()
 
@@ -46,16 +49,28 @@ func cell_of(local_position: Vector2) -> Vector2i:
 	return Vector2i((local_position / CELL).floor())
 
 
-func dig(cell: Vector2i, amount: float) -> void:
+## ブロックがあれば掘り進めて true を返す。
+func dig(cell: Vector2i, amount: float) -> bool:
 	var block := block_at(cell)
 	if block == Rules.Block.EMPTY:
-		return
+		return false
 	_progress[cell] = _progress.get(cell, 0.0) + amount
-	if _progress[cell] >= Rules.dig_seconds[block]:
-		_progress.erase(cell)
-		_columns[cell.x][cell.y] = Rules.Block.EMPTY
-		block_broken.emit(block, to_global((Vector2(cell) + Vector2(0.5, 0.5)) * CELL))
+	if _progress[cell] >= dig_seconds(block):
+		break_block(cell)
 	queue_redraw()
+	return true
+
+
+func break_block(cell: Vector2i) -> void:
+	var block := block_at(cell)
+	_progress.erase(cell)
+	_columns[cell.x][cell.y] = Rules.Block.EMPTY
+	queue_redraw()
+	block_broken.emit(block, to_global((Vector2(cell) + Vector2(0.5, 0.5)) * CELL), cell)
+
+
+func dig_seconds(block: Rules.Block) -> float:
+	return Rules.dig_seconds[block] * (stone_dig_rate if block == Rules.Block.STONE else 1.0)
 
 
 func scroll_to(left: float, width: float) -> void:
@@ -76,7 +91,7 @@ func _draw() -> void:
 			var block := block_at(cell)
 			if block == Rules.Block.EMPTY:
 				continue
-			var progress: float = _progress.get(cell, 0.0) / Rules.dig_seconds[block]
+			var progress: float = _progress.get(cell, 0.0) / dig_seconds(block)
 			draw_rect(rect.grow(-1), COLORS[block].lightened(0.25) if progress > 0.0 else COLORS[block])
 			for i in ceili(progress * CRACK_DIRECTIONS.size()):
 				draw_line(rect.get_center(), rect.get_center() + CRACK_DIRECTIONS[i] * CELL * 0.4, CRACK_COLOR, 2.0)

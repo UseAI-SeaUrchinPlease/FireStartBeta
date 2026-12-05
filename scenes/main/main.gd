@@ -20,6 +20,7 @@ func _show_title() -> void:
 
 func _start_run() -> void:
 	var mining: Mining = MINING.instantiate()
+	mining.cards = MetaProgress.cards
 	mining.finished.connect(_on_run_finished)
 	_swap(mining)
 
