@@ -9,13 +9,19 @@ enum By { DIG, CHAIN, BLAST, METEOR, MAGNET }
 
 const CELL := 32
 const EMPTY_COLOR := Color("1b1620")
-const COLORS: Dictionary[Rules.Block, Color] = {
-	Rules.Block.WOOD: Color("7d4e22"),
-	Rules.Block.STONE: Color("737a85"),
-	Rules.Block.DIAMOND: Color("27bcd6"),
-	Rules.Block.GOLD: Color("c48f18"),
-	Rules.Block.COPPER: Color("c47a2c"),
+## 素材の絵（images/。1000×1000 の真ん中に描かれている）。
+## shortcut: 1000×1000 のまま読んで切り出して描く。重ければ 32px に縮めた版を作る。
+const TEXTURES: Dictionary[Rules.Block, Texture2D] = {
+	Rules.Block.WOOD: preload("res://images/wood_planks.png"),
+	Rules.Block.STONE: preload("res://images/stone.png"),
+	Rules.Block.COPPER: preload("res://images/copper.png"),
+	Rules.Block.GOLD: preload("res://images/gold.png"),
+	Rules.Block.DIAMOND: preload("res://images/diamond.png"),
 }
+## 絵を切り出す範囲。4px が1点の 32 点ぶんで、4:1 で縮めると点がそろう。
+const TEXTURE_REGION := Rect2(436, 436, 128, 128)
+## 掘っている途中のブロックに重ねる明るさ。
+const DIGGING_TINT := Color(1, 1, 1, 0.25)
 const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
 const CRACK_DIRECTIONS: Array[Vector2] = [Vector2(-0.8, -0.6), Vector2(0.7, 0.7), Vector2(0.6, -0.8)]
 
@@ -124,8 +130,10 @@ func _draw() -> void:
 			if block == Rules.Block.EMPTY:
 				continue
 			var progress: float = _progress.get(cell, 0.0) / dig_seconds(block)
-			draw_rect(rect.grow(-1), COLORS[block].lightened(0.25) if progress > 0.0 else COLORS[block])
+			draw_texture_rect_region(TEXTURES[block], rect, TEXTURE_REGION)
+			if progress > 0.0:
+				draw_rect(rect, DIGGING_TINT)
 			if golden:
-				draw_rect(rect.grow(-1), GOLDEN_TINT)
+				draw_rect(rect, GOLDEN_TINT)
 			for i in ceili(progress * CRACK_DIRECTIONS.size()):
 				draw_line(rect.get_center(), rect.get_center() + CRACK_DIRECTIONS[i] * CELL * 0.4, CRACK_COLOR, 2.0)

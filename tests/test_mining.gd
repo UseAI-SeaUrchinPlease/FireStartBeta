@@ -51,15 +51,14 @@ func _run() -> void:
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
 
 	var player: Player = mining.get_node("%Player")
-	var wall := false
-	for row in [2, 3]:
-		wall = wall or board.is_solid(Vector2i(5, row))
+	var overlapped := false
 	for i in 60:
 		mining.step(0.05, Vector2.RIGHT, Mining.NO_CELL)
-	_check(not wall or player.right_edge() <= 5 * Board.CELL, "the player cannot walk into blocks")
+		overlapped = overlapped or player._blocked(player.position, board)
+	_check(not overlapped, "the player never overlaps a block")
 	for i in 60:
 		mining.step(0.05, Vector2.UP, Mining.NO_CELL)
-	_check(player.position.y >= Player.SIZE / 2.0, "the player stays inside the board")
+	_check(player.position.y >= Player.SIZE.y / 2.0, "the player stays inside the board")
 	mining.queue_free()
 
 	Rules.base_scroll_speed = 1000.0
@@ -201,6 +200,7 @@ func _run_cards() -> void:
 	mining.queue_free()
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
 
+	await _run_corridor()
 	await _run_sr()
 	await _run_ssr()
 
@@ -210,6 +210,32 @@ func _run_cards() -> void:
 	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
+
+
+## 列 5 を行 3 だけ空けた壁にして、通り道へ入る補助を確かめる。
+func _run_corridor() -> void:
+	var cases := [
+		[102.0, Vector2.RIGHT, true, "a player 10px off the lane slides into the corridor"],
+		[96.0, Vector2.RIGHT, false, "a player half a cell off does not slide"],
+		[102.0, Vector2(1, -1).normalized(), false, "a diagonal input does not slide"],
+	]
+	for case: Array in cases:
+		var mining := _start()
+		var board: Board = mining.get_node("%Board")
+		board.setup(1)
+		for row in ColumnGenerator.ROWS:
+			board.block_at(Vector2i(6, row))
+			board._columns[5][row] = Rules.Block.EMPTY if row == 3 else Rules.Block.STONE
+			board._columns[6][row] = Rules.Block.EMPTY if row == 3 else Rules.Block.STONE
+		var player: Player = mining.get_node("%Player")
+		player.position = Vector2(140.0, case[0])
+		for i in 40:
+			mining.step(0.025, case[1], Mining.NO_CELL)
+		var entered := player.position.x > 5 * Board.CELL
+		_check(entered == case[2] and not player._blocked(player.position, board), case[3])
+		if case[2]:
+			_check(player.position.y == 3.5 * Board.CELL, "the slide lines the player up with the lane")
+		mining.queue_free()
 
 
 func _run_sr() -> void:
