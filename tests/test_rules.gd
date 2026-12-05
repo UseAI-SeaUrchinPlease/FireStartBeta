@@ -64,11 +64,14 @@ func _init() -> void:
 	_check(described, "every card describes every level")
 	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.4), "stone crusher Lv5 cuts 60%")
 	_check(Cards.dig_time_rate({"crush": 5}, Rules.Block.COPPER) == 1.0, "stone crusher leaves copper alone")
+	var crushers := {"crushw": Rules.Block.WOOD, "crush": Rules.Block.STONE, "crushc": Rules.Block.COPPER,
+		"crushg": Rules.Block.GOLD, "crushd": Rules.Block.DIAMOND}
 	var crushers_ok := true
-	for block: Rules.Block in Cards.CRUSH_IDS:
-		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({Cards.CRUSH_IDS[block]: 2}, block), 0.76)
+	for id: String in crushers:
+		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), 0.76)
 	_check(crushers_ok, "every material has its own crusher")
-	_check(Cards.find("crushg").rarity == "R" and Cards.find("crushd").rarity == "SR", "harder materials have rarer crushers")
+	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
+		"harder materials have rarer crushers")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
