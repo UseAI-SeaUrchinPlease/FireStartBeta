@@ -168,6 +168,7 @@ func _run_cards() -> void:
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.DIAMOND: 0.2}
 
 	await _run_sr()
+	await _run_ssr()
 
 	Rules.base_scroll_speed = 100.0
 	mining = _start({"wind": 5})
@@ -248,6 +249,81 @@ func _run_sr() -> void:
 	_check(mining.scroll_x > frozen_at, "the scroll comes back after the freeze")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
+
+
+func _run_ssr() -> void:
+	var mining := _start({"meteor": 5})
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	mining.rng.seed = 11
+	var blocks_before := _count_blocks(board)
+	mining.step(6.0, Vector2.ZERO, Mining.NO_CELL)
+	await get_tree().create_timer(Mining.METEOR_SECONDS + 8 * Mining.METEOR_STAGGER + 0.2).timeout
+	_check(_count_blocks(board) < blocks_before, "meteors break blocks where they land")
+	mining.queue_free()
+
+	mining = _start({"drill": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(5, 40):
+		for y in ColumnGenerator.ROWS:
+			if not mining.is_drilling():
+				board.break_block(Vector2i(x, y))
+	_check(mining.is_drilling(), "drill rush starts after enough breaks")
+	board.setup(2)
+	mining.step(0.01, Vector2.ZERO, Vector2i(6, 0))
+	mining.step(0.01, Vector2.ZERO, Vector2i(14, 0))
+	var drilled := true
+	for x in range(6, 15):
+		drilled = drilled and board.block_at(Vector2i(x, 0)) == Rules.Block.EMPTY
+	_check(drilled, "drill rush digs the whole path of the cursor at once")
+	mining.queue_free()
+
+	mining = _start({"erupt": 2})
+	mining.add_heat(Rules.target_heat(1) + 7.0)
+	_check(mining.phase == 2 and mining.heat == 7.0, "eruption carries the heat over the target")
+	mining.queue_free()
+
+	Rules.phase_seconds = 30.0
+	mining = _start({"golden": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(Cards.golden_interval({"golden": 5}), Vector2.ZERO, Mining.NO_CELL)
+	_check(board.golden, "the golden age begins on time")
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == Mining.GOLDEN_HEAT, "every block is worth 10 in the golden age")
+	mining.queue_free()
+	Rules.phase_seconds = 10.0
+
+	mining = _start({"magnet": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(Cards.magnet_interval({"magnet": 5}), Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.get_node("%Flying").get_child_count() == 1, "the magnet sends one block to the fire")
+	mining.queue_free()
+
+	Rules.base_scroll_speed = 1000.0
+	mining = _start({"phoenix": 1})
+	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty(), "the phoenix saves the player from the scroll")
+	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the phoenix saves only as many times as its level")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+	mining = _start({"phoenix": 1})
+	mining.step(10.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty() and mining.time_left == Mining.REVIVE_SECONDS, "the phoenix gives 15 seconds when the heat falls short")
+	mining.queue_free()
+
+
+func _count_blocks(board: Board) -> int:
+	var count := 0
+	for x in range(0, 30):
+		for y in ColumnGenerator.ROWS:
+			count += 1 if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY else 0
+	return count
 
 
 func _count_diamonds(board: Board) -> int:
