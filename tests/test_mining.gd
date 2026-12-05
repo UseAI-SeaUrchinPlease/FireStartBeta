@@ -87,6 +87,19 @@ func _run() -> void:
 	_check(MetaProgress.cards == {"ash": 1, "bless": 2}, "cards survive a reload")
 	MetaProgress.reset_progress()
 
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	MetaProgress.ash = Gacha.cost(1) - 1
+	_check(MetaProgress.pray(1, rng).is_empty() and MetaProgress.ash == Gacha.cost(1) - 1, "a pull needs enough ash")
+	MetaProgress.ash = Gacha.cost(10)
+	var prayed := MetaProgress.pray(10, rng)
+	_check(MetaProgress.ash == prayed.refund and not MetaProgress.cards.is_empty(), "a pull spends ash and adds cards")
+	var drawn := MetaProgress.cards.duplicate()
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.cards == drawn, "pulled cards are saved")
+	MetaProgress.reset_progress()
+
 	await _run_cards()
 
 

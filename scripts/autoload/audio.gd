@@ -16,6 +16,11 @@ func _ready() -> void:
 	_streams[&"phase_clear"] = _to_stream(_notes([523.0, 659.0, 784.0, 1047.0], 0.1, true))
 	_streams[&"game_over"] = _to_stream(_notes([392.0, 330.0, 262.0], 0.16, false))
 	_streams[&"menu_select"] = _to_stream(_sweep(600.0, 900.0, 0.08, 15.0, true))
+	# ガチャで出たレア度（試作の音の高さ）。
+	_streams[&"rarity_N"] = _to_stream(_notes([440.0], 0.12, false))
+	_streams[&"rarity_R"] = _to_stream(_notes([440.0, 587.0], 0.08, false))
+	_streams[&"rarity_SR"] = _to_stream(_notes([440.0, 587.0, 740.0, 988.0], 0.07, false))
+	_streams[&"rarity_SSR"] = _to_stream(_mix(_notes([523.0, 659.0, 784.0, 1047.0, 1319.0, 1568.0], 0.07, false), _noise(0.6, 4.0)))
 	for i in POOL_SIZE:
 		var player := AudioStreamPlayer.new()
 		add_child(player)

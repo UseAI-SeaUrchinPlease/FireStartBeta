@@ -51,20 +51,11 @@ custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 text = "PLAY"
 
-[node name="PrayColumn" type="VBoxContainer" parent="Center/Column/Buttons"]
-layout_mode = 2
-
-[node name="PrayButton" type="Button" parent="Center/Column/Buttons/PrayColumn"]
+[node name="PrayButton" type="Button" parent="Center/Column/Buttons"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
-disabled = true
 text = "PRAY"
-
-[node name="PrayNote" type="Label" parent="Center/Column/Buttons/PrayColumn"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "準備中"
-horizontal_alignment = 1
 
 [node name="HowTo" type="Label" parent="Center/Column"]
 layout_mode = 2
