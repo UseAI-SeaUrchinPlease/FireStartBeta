@@ -286,6 +286,8 @@ func _drill(hovered: Vector2i) -> bool:
 		var center := Vector2i(Vector2(from).lerp(Vector2(hovered), float(i) / steps).round())
 		for offset in _dig_shape:
 			var cell := center + offset
+			if cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
+				continue
 			_effects.outline.append(Rect2(Vector2(cell) * Board.CELL, Vector2(Board.CELL, Board.CELL)))
 			if _board.block_at(cell) != Rules.Block.EMPTY:
 				_board.break_block(cell)
