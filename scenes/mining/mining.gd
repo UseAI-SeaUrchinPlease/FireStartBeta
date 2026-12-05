@@ -385,7 +385,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 			Audio.play(&"power")
 
 
-## 素材の温度（目利きを含む）。金は (木の温度) × 5。
+## 素材の温度（目利きを含む）。
 func _block_heat(block: Rules.Block) -> float:
 	return Rules.heat[block] + Cards.heat_bonus(cards, block)
 
