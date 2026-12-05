@@ -1,10 +1,11 @@
 extends Node
-## タイトル・ラン・ゲームオーバー・PRAY の画面を入れ替える。
+## タイトル・ラン・ゲームオーバー・PRAY・図鑑の画面を入れ替える。
 
 const TITLE := preload("res://scenes/main/Title.tscn")
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const GAME_OVER := preload("res://scenes/main/GameOver.tscn")
 const PRAY := preload("res://scenes/main/Pray.tscn")
+const ZUKAN := preload("res://scenes/main/Zukan.tscn")
 
 var _screen: Node
 
@@ -17,13 +18,22 @@ func _show_title() -> void:
 	var title: Title = TITLE.instantiate()
 	title.play_pressed.connect(_start_run)
 	title.pray_pressed.connect(_show_pray)
+	title.zukan_pressed.connect(_show_zukan.bind(_show_title))
 	_swap(title)
 
 
 func _show_pray() -> void:
 	var pray: Pray = PRAY.instantiate()
 	pray.back_pressed.connect(_show_title)
+	pray.zukan_pressed.connect(_show_zukan.bind(_show_pray))
 	_swap(pray)
+
+
+## 図鑑の「戻る」は来た画面へ戻る。
+func _show_zukan(back_to: Callable) -> void:
+	var zukan: Zukan = ZUKAN.instantiate()
+	zukan.back_pressed.connect(back_to)
+	_swap(zukan)
 
 
 func _start_run() -> void:
