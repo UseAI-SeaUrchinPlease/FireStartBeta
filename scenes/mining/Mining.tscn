@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scenes/mining/mining.gd" id="1_mining"]
 [ext_resource type="Script" path="res://scenes/mining/board.gd" id="2_board"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scenes/mining/campfire.gd" id="4_campfire"]
 [ext_resource type="Script" path="res://scenes/mining/hud.gd" id="5_hud"]
 [ext_resource type="Script" path="res://scenes/mining/pause_menu.gd" id="6_pause"]
+[ext_resource type="Script" path="res://scenes/mining/effects.gd" id="7_effects"]
 
 [node name="Mining" type="Node2D"]
 script = ExtResource("1_mining")
@@ -25,6 +26,10 @@ script = ExtResource("4_campfire")
 
 [node name="Flying" type="Node2D" parent="."]
 unique_name_in_owner = true
+
+[node name="Effects" type="Node2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("7_effects")
 
 [node name="Ui" type="CanvasLayer" parent="."]
 
@@ -97,6 +102,19 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 32
 text = "PHASE 2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BannerSub" type="Label" parent="Ui/Hud"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+offset_left = 120.0
+offset_top = 104.0
+offset_right = 520.0
+offset_bottom = 124.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
 horizontal_alignment = 1
 vertical_alignment = 1
 

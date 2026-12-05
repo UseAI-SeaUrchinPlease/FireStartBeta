@@ -1,6 +1,6 @@
 class_name Cards
 extends RefCounted
-## カードの定義（試作の CARDS のうち N と R の15枚）と、持っているカードのレベルから効果の値を出す式。
+## カードの定義（試作の CARDS）と、持っているカードのレベルから効果の値を出す式。
 ## レベルの辞書は {id: レベル}。数値は試作の値の仮決め（docs/todo.md）。
 
 const MAX_LEVEL := 5
@@ -23,6 +23,14 @@ const ALL: Array[Dictionary] = [
 	{"id": "dia", "name": "ダイヤの輝き", "rarity": "R"},
 	{"id": "chain", "name": "連鎖", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
+	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
+	{"id": "pierce", "name": "貫通掘り", "rarity": "SR"},
+	{"id": "goldw", "name": "黄金の木", "rarity": "SR"},
+	{"id": "alch", "name": "錬金術", "rarity": "SR"},
+	{"id": "combo", "name": "コンボ炎", "rarity": "SR"},
+	{"id": "sand", "name": "時の砂", "rarity": "SR"},
+	{"id": "rain", "name": "ダイヤの雨", "rarity": "SR"},
+	{"id": "freeze", "name": "氷結", "rarity": "SR"},
 ]
 ## 採掘範囲のレベルごとに足すマス（カーソルのマスからのずれ）。Lv0 1・Lv1 5・Lv2 9・Lv3 13・Lv4 21・Lv5 25マス。
 const RANGE_STEPS := [
@@ -56,6 +64,10 @@ static func range_shape(cards: Dictionary) -> Array[Vector2i]:
 	for step: Array in RANGE_STEPS.slice(0, level(cards, "range") + 1):
 		for offset: Vector2i in step:
 			shape.append(offset)
+	# 貫通掘りは右隣のマスを足す。
+	for x in range(1, pierce(cards) + 1):
+		if not shape.has(Vector2i(x, 0)):
+			shape.append(Vector2i(x, 0))
 	return shape
 
 
@@ -108,6 +120,45 @@ static func chain_chance(cards: Dictionary) -> float:
 	return 0.1 * level(cards, "chain")
 
 
+static func blast_chance(cards: Dictionary) -> float:
+	return 0.05 * level(cards, "blast")
+
+
+static func pierce(cards: Dictionary) -> int:
+	return 2 * level(cards, "pierce")
+
+
+static func gold_chance(cards: Dictionary) -> float:
+	return 0.1 * level(cards, "goldw")
+
+
+static func alchemy_chance(cards: Dictionary) -> float:
+	return 0.05 * level(cards, "alch")
+
+
+## コンボの数に応じて温度に掛ける倍率。
+static func combo_rate(cards: Dictionary, combo: int) -> float:
+	return minf(3.0, 1.0 + 0.05 * level(cards, "combo") * combo)
+
+
+static func sand_seconds(cards: Dictionary) -> float:
+	return 0.2 * level(cards, "sand")
+
+
+static func rain_count(cards: Dictionary) -> int:
+	return 3 * level(cards, "rain")
+
+
+## 氷結が来る間隔。0 ならカードがない。
+static func freeze_interval(cards: Dictionary) -> float:
+	var lv := level(cards, "freeze")
+	return 11.0 - lv if lv > 0 else 0.0
+
+
+static func freeze_seconds(cards: Dictionary) -> float:
+	return 2.0 + 0.5 * (level(cards, "freeze") - 1)
+
+
 ## 一時停止に出す行。持っているカードだけを定義順に「レア度 名前 LvN　今の効果」。
 static func lines(cards: Dictionary) -> PackedStringArray:
 	var result := PackedStringArray()
@@ -151,6 +202,22 @@ static func describe(id: String, lv: int) -> String:
 			return "隣の同じブロックが%d%%で連鎖して壊れる" % (10 * lv)
 		"ashr":
 			return "獲得する灰 +%d%%" % (25 * lv)
+		"blast":
+			return "掘って壊すと%d%%で周囲3×3を壊す" % (5 * lv)
+		"pierce":
+			return "右隣%dマスも同時に掘る" % pierce(only)
+		"goldw":
+			return "木の%d%%が金ブロック（温度×5）" % (10 * lv)
+		"alch":
+			return "壊すたび%d%%で上位素材の温度になる" % (5 * lv)
+		"combo":
+			return "コンボ1つにつき温度 +%d%%（最大×3）" % (5 * lv)
+		"sand":
+			return "壊すたび制限時間 +%.1f秒" % sand_seconds(only)
+		"rain":
+			return "フェーズ開始時にダイヤが%d個出現" % rain_count(only)
+		"freeze":
+			return "%d秒ごとにスクロールが%.1f秒停止" % [roundi(freeze_interval(only)), freeze_seconds(only)]
 	return ""
 
 

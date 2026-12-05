@@ -16,6 +16,7 @@ func _ready() -> void:
 	_streams[&"phase_clear"] = _to_stream(_notes([523.0, 659.0, 784.0, 1047.0], 0.1, true))
 	_streams[&"game_over"] = _to_stream(_notes([392.0, 330.0, 262.0], 0.16, false))
 	_streams[&"menu_select"] = _to_stream(_sweep(600.0, 900.0, 0.08, 15.0, true))
+	_streams[&"boom"] = _to_stream(_mix(_noise(0.45, 5.0), _sweep(110.0, 40.0, 0.4, 5.0, true)))
 	# ガチャで出たレア度（試作の音の高さ）。
 	_streams[&"rarity_N"] = _to_stream(_notes([440.0], 0.12, false))
 	_streams[&"rarity_R"] = _to_stream(_notes([440.0, 587.0], 0.08, false))
