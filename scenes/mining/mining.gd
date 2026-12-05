@@ -21,7 +21,8 @@ const SAND_LIMIT := 99.0
 ## ダイヤの雨を置く列（画面の左端の列からの数。試作の +1〜14 列を 20 列に写した）と、置き場を探す回数。
 const RAIN_COLUMNS := Vector2i(1, 19)
 const RAIN_TRIES := 200
-const PIECE_COLORS: Dictionary[Rules.Block, Color] = {Rules.Block.GOLD: Color("ffe066")}
+## 焚き火へ飛ぶ素材の絵の大きさ（px）。
+const PIECE_SIZE := 12.0
 const BLAST_COLOR := Color("ffb347")
 const FREEZE_COLOR := Color("9fe8ff")
 const RAIN_COLOR := Color("6ff3ff")
@@ -45,8 +46,8 @@ const DRILL_STEP := 0.5
 const MOMENTUM_SECONDS := 2.0
 const CLEAR_COLOR := Color("fffaeb")
 const NO_CELL := Vector2i(-1, -1)
-## 左の空き列の中段（マス単位）。
-const START_CELL := Vector2(2.5, 3.0)
+## 左の空き列の行の真ん中（マス単位）。通り道の補助が効くように行の境目にしない。
+const START_CELL := Vector2(2.5, 2.5)
 
 var phase := 1
 var heat := 0.0
@@ -367,9 +368,9 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	_combo_left = COMBO_SECONDS
 	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
 	for i in Cards.pieces(cards):
-		_fly(PIECE_COLORS.get(block, Board.COLORS[block]), amount, from, i * PIECE_DELAY)
+		_fly(_block_piece(block), amount, from, i * PIECE_DELAY)
 	if _rolls(Cards.spark_chance(cards)):
-		_fly(Cards.SPARK_COLOR, Cards.SPARK_HEAT, from, SPARK_DELAY)
+		_fly(_spark_piece(), Cards.SPARK_HEAT, from, SPARK_DELAY)
 	if Cards.sand_seconds(cards) > 0.0:
 		time_left = minf(SAND_LIMIT, time_left + Cards.sand_seconds(cards))
 	# 試作どおり、連鎖は掘ったときと連鎖したときだけ、爆裂は掘ったときだけ起きる。
@@ -428,17 +429,32 @@ func _chain_from(block: Rules.Block, cell: Vector2i) -> void:
 	_chain_depth -= 1
 
 
-func _fly(color: Color, amount: float, from: Vector2, delay: float) -> void:
+## 壊したブロックの小さな絵。
+func _block_piece(block: Rules.Block) -> Node2D:
+	var piece := Sprite2D.new()
+	piece.texture = Board.TEXTURES[block]
+	piece.region_enabled = true
+	piece.region_rect = Board.TEXTURE_REGION
+	piece.scale = Vector2.ONE * PIECE_SIZE / Board.TEXTURE_REGION.size.x
+	return piece
+
+
+## カード「火の粉」の粒（オレンジの四角）。
+func _spark_piece() -> Node2D:
 	var piece := Polygon2D.new()
 	piece.polygon = PackedVector2Array([Vector2(-4, -4), Vector2(4, -4), Vector2(4, 4), Vector2(-4, 4)])
-	piece.color = color
+	piece.color = Cards.SPARK_COLOR
+	return piece
+
+
+func _fly(piece: Node2D, amount: float, from: Vector2, delay: float) -> void:
 	piece.position = from
 	_flying.add_child(piece)
 	var tween := piece.create_tween()
 	tween.tween_interval(delay)
 	tween.tween_property(piece, "position", _campfire.position, FLY_SECONDS) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.parallel().tween_property(piece, "scale", Vector2(0.4, 0.4), FLY_SECONDS)
+	tween.parallel().tween_property(piece, "scale", piece.scale * 0.4, FLY_SECONDS)
 	tween.tween_callback(func() -> void:
 		piece.queue_free()
 		add_heat(amount))

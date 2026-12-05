@@ -23,11 +23,10 @@
 | 100連・1000連 | 作りは対応しているが、ボタンはまだ出さない。値段は 灰×5×回数 の予定 | 出すときに決める | [0032](decisions/0032-PRAYは今あるカードから引き10枚ごとにR以上を保証する.md) |
 | 炎の金・虹 | 勢いが一定のペースの 2倍で金、3倍で虹。勢いは直近2秒で測る | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0042](decisions/0042-炎は温度の入る勢いで金と虹になり火花を上げる.md) |
 | カードの効果 | 試作のコードの値と振る舞い（石砕きなど素材ごとの砕きは −12l%、採掘範囲は Lv5 まで、錬金術は 木→石→銅→金→ダイヤ→15℃）。祝福・火の粉・連続採掘・連鎖・SR・SSR の細かい動きも試作どおり（黄金時代は周期ごとに始まるよう直した） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0027](decisions/0027-カードの効果は試作のコードどおりにする.md)、[0035](decisions/0035-SRの8枚は試作のコードどおりにする.md)、[0037](decisions/0037-SSRの6枚は試作のコードどおりにする.md)、[0045](decisions/0045-素材ごとの砕きのカードを足し高い素材ほどレアにする.md) |
-| 見た目 | 色の四角。木 #7d4e22・石 #737a85 は試作の地の色。ダイヤは試作の地が灰色で石と見分けにくいので、試作の宝石の色 #27bcd6 | ドット絵の素材が届いたら差し替える | [0007](decisions/0007-画面は640x360で下に32pxのマスを6段.md) |
 
 ## 未決
 
 | 内容 | 分かっていること |
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| スマホ操作、ドット絵の本番素材、BGM | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ほかはまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |
+| スマホ操作、焚き火のドット絵、BGM、効果音 | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。ほかはまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |

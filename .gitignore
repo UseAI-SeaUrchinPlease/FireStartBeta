@@ -7,3 +7,6 @@
 
 # Local web export output (CI builds and deploys this fresh)
 /build/
+
+# macOS
+.DS_Store
