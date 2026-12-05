@@ -56,13 +56,19 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 30, "the 30 cards are all defined")
+	_check(Cards.ALL.size() == 34, "the 34 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
 			described = described and Cards.describe(card.id, lv) != ""
 	_check(described, "every card describes every level")
-	_check(is_equal_approx(Cards.stone_dig_rate({"crush": 5}), 0.4), "stone crusher Lv5 cuts 60%")
+	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.4), "stone crusher Lv5 cuts 60%")
+	_check(Cards.dig_time_rate({"crush": 5}, Rules.Block.COPPER) == 1.0, "stone crusher leaves copper alone")
+	var crushers_ok := true
+	for block: Rules.Block in Cards.CRUSH_IDS:
+		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({Cards.CRUSH_IDS[block]: 2}, block), 0.76)
+	_check(crushers_ok, "every material has its own crusher")
+	_check(Cards.find("crushg").rarity == "R" and Cards.find("crushd").rarity == "SR", "harder materials have rarer crushers")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
