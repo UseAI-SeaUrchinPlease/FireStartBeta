@@ -132,7 +132,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_step_timers(delta)
 	scroll_x += _scroll_speed() * delta
 	_board.scroll_to(scroll_x, _view_width())
-	_player.move(direction, delta, _board, scroll_x + _view_width())
+	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	var dug := false
 	_effects.outline.clear()
 	if hovered != NO_CELL and _drill_left > 0.0:
