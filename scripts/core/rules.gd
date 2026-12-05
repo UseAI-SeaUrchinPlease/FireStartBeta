@@ -1,0 +1,33 @@
+class_name Rules
+extends RefCounted
+## 仮決めの数値と式（docs/todo.md）。テストは static var を差し替えて、数値を直しても壊れないようにする。
+
+enum Block { EMPTY, WOOD, STONE, DIAMOND }
+
+static var phase_seconds := 30.0
+static var base_scroll_speed := 24.0
+static var player_speed := 100.0
+static var start_ash := 50
+static var dig_seconds: Dictionary[Block, float] = {
+	Block.WOOD: 0.3,
+	Block.STONE: 0.6,
+	Block.DIAMOND: 1.2,
+}
+static var heat: Dictionary[Block, float] = {
+	Block.WOOD: 1.0,
+	Block.STONE: 5.0,
+	Block.DIAMOND: 10.0,
+}
+
+
+static func target_heat(phase: int) -> float:
+	var n := phase - 1
+	return 100.0 + 25.0 * n + n * (n - 1)
+
+
+static func scroll_speed(phase: int) -> float:
+	return base_scroll_speed * (1.0 + 0.12 * (phase - 1))
+
+
+static func ash_for(phase: int, total_heat: float) -> int:
+	return maxi(1, floori((phase - 1) * 8 + total_heat / 12.0 + 2.0))

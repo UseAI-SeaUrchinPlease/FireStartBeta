@@ -25,6 +25,11 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/stretch/scale_mode="integer"
 
+[autoload]
+
+MetaProgress="*res://scripts/autoload/meta_progress.gd"
+Audio="*res://scripts/autoload/audio.gd"
+
 [gui]
 
 theme/custom_font="res://assets/fonts/DotGothic16-Regular.ttf"
@@ -64,6 +69,7 @@ pause={
 
 [rendering]
 
+environment/defaults/default_clear_color=Color(0.09, 0.07, 0.13, 1)
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.web="gl_compatibility"
