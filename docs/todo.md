@@ -21,7 +21,6 @@
 | キャラの移動速度 | 100px/s（試作の 150px/s を 640 幅に合わせた） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 採掘範囲 | 1マス（値として持つが、強化の手段はまだない） | カードの PR | [0006](decisions/0006-マウスを重ねて掘りWASDで空きマスを動く.md) |
 | 見た目 | 色の四角。木 #7d4e22・石 #737a85 は試作の地の色。ダイヤは試作の地が灰色で石と見分けにくいので、試作の宝石の色 #27bcd6 | ドット絵の素材が届いたら差し替える | [0007](decisions/0007-画面は640x360で下に32pxのマスを6段.md) |
-| 公開のきっかけ | push に加えて main・dev への PR のマージ（push のイベントが作られないため。Issue #11） | GitHub で push のイベントが出るようになったら `deploy-on-merge.yml` を消す | [0022](decisions/0022-公開ワークフローはPRのマージでも動かす.md) |
 
 ## 未決
 
@@ -30,4 +29,3 @@
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
 | カード29枚とレア度、ガチャ、カード図鑑、金色・虹色の炎と火の粉、データ初期化 | 共有会話に案がある。この順に取り組む: [#4](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/4) カード、[#5](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/5) ガチャ、[#6](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/6) 図鑑、[#7](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/7) データ初期化、[#8](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/8) 炎（[0002](decisions/0002-最初のPRは遊びの芯だけ.md)） |
 | スマホ操作、ドット絵の本番素材、BGM | まだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |
-| push で公開が動かない | GitHub が push のイベントを作っていないように見える。原因はまだ分からない。直るまでの回避策は仮決めの「公開のきっかけ」（[#11](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/11)） |
