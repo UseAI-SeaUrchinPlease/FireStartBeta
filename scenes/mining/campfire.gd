@@ -50,8 +50,9 @@ static func blaze_color(value: float, pace: float, time: float) -> Color:
 func _process(delta: float) -> void:
 	_time += delta
 	_spark_wait -= delta
-	if _spark_wait <= 0.0:
-		_spark_wait = 1.0 / (4.0 + 16.0 * ratio + 12.0 * maxf(0.0, momentum - 1.0))
+	# 端数を持ち越して、1フレームに何個でも出す（60fps でも多いほど増える）。
+	while _spark_wait <= 0.0:
+		_spark_wait += 1.0 / (4.0 + 16.0 * ratio + 12.0 * maxf(0.0, momentum - 1.0))
 		_sparks.append({
 			"position": Vector2(randf_range(-10.0, 10.0), -12.0),
 			"velocity": Vector2(randf_range(-12.0, 12.0), randf_range(-70.0, -40.0)),
