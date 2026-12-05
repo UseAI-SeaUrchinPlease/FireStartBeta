@@ -14,6 +14,7 @@ func _init() -> void:
 
 	_check(Rules.ash_for(1, 0.0) == 2, "a run that dies at once still gives 2 ash")
 	_check(Rules.ash_for(3, 120.0) == 28, "ash is (n-1)*8 + heat/12 + 2")
+	_check(Rules.ash_for(3, 120.0, 1.35) == 37, "the card multiplier applies before rounding down")
 
 	var a := ColumnGenerator.new(42)
 	var b := ColumnGenerator.new(42)
@@ -34,6 +35,45 @@ func _init() -> void:
 	for i in 40:
 		differs = differs or other.column(i) != ColumnGenerator.new(42).column(i)
 	_check(differs, "another seed gives another board")
+	var plain := ColumnGenerator.new(42)
+	var shiny := ColumnGenerator.new(42, 0.15)
+	var plain_diamonds := 0
+	var shiny_diamonds := 0
+	for i in 40:
+		plain_diamonds += plain.column(i).count(Rules.Block.DIAMOND)
+		shiny_diamonds += shiny.column(i).count(Rules.Block.DIAMOND)
+	_check(shiny_diamonds > plain_diamonds, "the diamond bonus gives more diamonds")
+
+	var sizes: Array[int] = []
+	var inside := true
+	for lv in Cards.MAX_LEVEL + 1:
+		var shape := Cards.range_shape({"range": lv})
+		sizes.append(shape.size())
+		var unique := {}
+		for offset in shape:
+			unique[offset] = true
+			inside = inside and absi(offset.x) <= 2 and absi(offset.y) <= 2
+		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
+	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
+	_check(inside, "the range stays inside 5x5")
+	_check(Cards.ALL.size() == 15, "N and R make 15 cards")
+	var described := true
+	for card in Cards.ALL:
+		for lv in range(1, Cards.MAX_LEVEL + 1):
+			described = described and Cards.describe(card.id, lv) != ""
+	_check(described, "every card describes every level")
+	_check(is_equal_approx(Cards.stone_dig_rate({"crush": 5}), 0.4), "stone crusher Lv5 cuts 60%")
+	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
+	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.35), "both ash cards add up")
+	_check(Cards.lines({}).is_empty(), "no cards, no lines")
+	_check(Cards.lines({"bless": 2, "mspd": 1}) == PackedStringArray(["N 採掘速度 Lv1　採掘速度 +20%", "R 祝福 Lv2　1ブロックで3個"]),
+		"lines follow the card order")
+	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
+		"loading keeps known cards and clamps levels to 1-5")
+	_check(Cards.sanitize(null) == {}, "an old save has no cards")
 
 	_check(Campfire.flame_color(0.0) == Campfire.FLAME_COLORS[0], "an empty fire is red")
 	_check(Campfire.flame_color(1.0) == Campfire.FLAME_COLORS[-1], "a fire at the target is white")

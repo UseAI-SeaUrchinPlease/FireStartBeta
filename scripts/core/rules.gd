@@ -29,5 +29,6 @@ static func scroll_speed(phase: int) -> float:
 	return base_scroll_speed * (1.0 + 0.12 * (phase - 1))
 
 
-static func ash_for(phase: int, total_heat: float) -> int:
-	return maxi(1, floori((phase - 1) * 8 + total_heat / 12.0 + 2.0))
+## multiplier はカード（灰拾い・灰の恵み）の倍率。切り捨ての前に掛ける。
+static func ash_for(phase: int, total_heat: float, multiplier := 1.0) -> int:
+	return maxi(1, floori(((phase - 1) * 8 + total_heat / 12.0 + 2.0) * multiplier))

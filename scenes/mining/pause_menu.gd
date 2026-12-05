@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends Control
-## Esc か P で開く一時停止。「再開 / あきらめる」。
+## Esc か P で開く一時停止。左に持っているカード、右に「再開 / あきらめる」。
 
 signal gave_up
 
@@ -10,6 +10,10 @@ signal gave_up
 func _ready() -> void:
 	%ResumeButton.pressed.connect(close)
 	%GiveUpButton.pressed.connect(_on_give_up)
+
+
+func show_cards(lines: PackedStringArray) -> void:
+	%CardList.text = "\n".join(lines) if not lines.is_empty() else "カードはまだない"
 
 
 func open() -> void:
