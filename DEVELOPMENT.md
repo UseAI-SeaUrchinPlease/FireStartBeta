@@ -192,5 +192,5 @@ res://
 
 - 既定ブランチは `dev`。PR は `dev` へ出す
 - `main` と `dev` へのマージには承認が1件要る。ブランチの削除と force push はできない（[0020](docs/decisions/0020-mainとdevへのマージにはレビューを1件要る.md)）
-- `main` か `dev` への push か PR のマージで両方を書き出し、`main` をトップ、`dev` を `/dev/` に置く。片方でも書き出しに失敗したら公開しない。PR のマージでは `deploy-on-merge.yml` が公開ワークフローを workflow_dispatch で起動する。このリポジトリで push のイベントが作られないため（[0022](docs/decisions/0022-公開ワークフローはPRのマージでも動かす.md)）
+- `main` か `dev` への push で両方を書き出し、`main` をトップ、`dev` を `/dev/` に置く。片方でも書き出しに失敗したら公開しない
 - Pages の Source は「GitHub Actions」。`github-pages` 環境で `dev` と `main` を許す

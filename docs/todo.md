@@ -24,7 +24,6 @@
 | 炎の金・虹 | 勢いが一定のペースの 2倍で金、3倍で虹。勢いは直近2秒で測る | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0042](decisions/0042-炎は温度の入る勢いで金と虹になり火花を上げる.md) |
 | カードの効果 | 試作のコードの値と振る舞い（石砕きは −12l%、採掘範囲は Lv5 まで、錬金術で金はダイヤの温度）。祝福・火の粉・連続採掘・連鎖・SR・SSR の細かい動きも試作どおり（黄金時代は周期ごとに始まるよう直した） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0027](decisions/0027-カードの効果は試作のコードどおりにする.md)、[0035](decisions/0035-SRの8枚は試作のコードどおりにする.md)、[0037](decisions/0037-SSRの6枚は試作のコードどおりにする.md) |
 | 見た目 | 色の四角。木 #7d4e22・石 #737a85 は試作の地の色。ダイヤは試作の地が灰色で石と見分けにくいので、試作の宝石の色 #27bcd6 | ドット絵の素材が届いたら差し替える | [0007](decisions/0007-画面は640x360で下に32pxのマスを6段.md) |
-| 公開のきっかけ | push に加えて main・dev への PR のマージ（push のイベントが作られないため。Issue #11） | GitHub で push のイベントが出るようになったら `deploy-on-merge.yml` を消す | [0022](decisions/0022-公開ワークフローはPRのマージでも動かす.md) |
 
 ## 未決
 
@@ -32,4 +31,3 @@
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
 | スマホ操作、ドット絵の本番素材、BGM | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ほかはまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) ドット絵と BGM |
-| push で公開が動かない | GitHub が push のイベントを作っていないように見える。原因はまだ分からない。直るまでの回避策は仮決めの「公開のきっかけ」（[#11](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/11)） |
