@@ -30,12 +30,12 @@ func setup(start: int, framed := false, prefix := "", font_size := 16) -> AshCou
 	row.add_theme_constant_override("separation", 0)
 	add_child(row)
 	if prefix != "":
-		var sign := Label.new()
-		sign.text = prefix
-		sign.add_theme_color_override("font_color", NUMBER_COLOR)
-		sign.add_theme_font_size_override("font_size", font_size)
-		sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(sign)
+		var plus := Label.new()
+		plus.text = prefix
+		plus.add_theme_color_override("font_color", NUMBER_COLOR)
+		plus.add_theme_font_size_override("font_size", font_size)
+		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(plus)
 	icon_rect.texture = ICON
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	icon_rect.pivot_offset = Vector2(ICON.get_size()) / 2.0

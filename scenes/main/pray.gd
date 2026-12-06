@@ -84,7 +84,10 @@ func _has_rarity(rarity: String) -> bool:
 func _refresh() -> void:
 	_ash.count_to(MetaProgress.ash)
 	for count in _buttons:
-		_buttons[count].disabled = MetaProgress.ash < Gacha.cost(count)
+		var button := _buttons[count]
+		button.disabled = MetaProgress.ash < Gacha.cost(count)
+		# 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
+		button.get_child(0).modulate.a = 0.4 if button.disabled else 1.0
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused is Button and focused.disabled:
 		%BackButton.grab_focus()

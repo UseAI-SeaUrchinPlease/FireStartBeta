@@ -30,7 +30,7 @@ func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 	# 灰は灰の部品で出し、残高は得る前の数から数え上げる（0071）。
 	for child in %AshRows.get_children():
 		child.free()
-	balance = AshCount.new().setup(ash_total - ash_gain)
+	balance = AshCount.new().setup(ash_total - ash_gain, true)
 	for row in [["得た灰", AshCount.new().setup(ash_gain, false, "+")], ["灰の残高", balance]]:
 		var label := Label.new()
 		label.text = row[0]

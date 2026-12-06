@@ -139,7 +139,6 @@ func _run() -> void:
 	await _run_cards()
 
 
-## BGM（0060）。Audio の音量はテストから step で進める。
 ## 灰の数（0071）。絵と数で出し、増え減りは前の数から数える。
 func _run_ash_count() -> void:
 	var ash := AshCount.new().setup(50, true)
@@ -160,6 +159,8 @@ func _run_ash_count() -> void:
 	_check(pray._ash.value == Gacha.cost(1) + 3, "PRAY shows the ash you have")
 	pray._on_pull(1)
 	_check(pray._ash.value == MetaProgress.ash, "a pull counts the ash down to what is left")
+	var ten: Button = pray._buttons[10]
+	_check(ten.disabled and ten.get_child(0).modulate.a < 1.0, "a price you cannot pay is dimmed")
 	pray.queue_free()
 	MetaProgress.reset_progress()
 
@@ -170,6 +171,7 @@ func _run_ash_count() -> void:
 	screen.queue_free()
 
 
+## BGM（0060）。Audio の音量はテストから step で進める。
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV
