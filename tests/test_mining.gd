@@ -201,6 +201,7 @@ func _run_cards() -> void:
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
 
 	await _run_corridor()
+	_run_slide()
 	await _run_sr()
 	await _run_ssr()
 
@@ -237,6 +238,42 @@ func _run_corridor() -> void:
 		if case[2]:
 			_check(player.position.y == 3.5 * Board.CELL, "the slide lines the player up with the lane")
 		mining.queue_free()
+
+
+## 通り道の補助の端（0047）。盤面を空にして、ブロックを置いたところだけを壁にする。
+func _run_slide() -> void:
+	var mining := _start()
+	var board: Board = mining.get_node("%Board")
+	var player: Player = mining.get_node("%Player")
+	_check(player.position == Mining.START_CELL * Board.CELL, "the player starts in the middle of a cell in the open columns")
+	board.setup(1)
+	for x in 40:
+		board.block_at(Vector2i(x, 0))
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if x == 5 and row != 3 else Rules.Block.EMPTY
+	# 壁まで 1.2px（1フレームで進む 1.67px より短い）。前が壁の行なので、寄せたあとの位置では補助が効かない。
+	player.position = Vector2(5 * Board.CELL - Player.SIZE.x / 2.0 - 1.2, 70.0)
+	mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.position.y == 70.0, "a wall ahead in the lane does not pull the player even before touching it")
+	# 上へ進んで、横の壁の切れ目（列 3）の真ん中へ滑る。
+	for x in 40:
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if row == 1 and x != 3 else Rules.Block.EMPTY
+	player.position = Vector2(3.5 * Board.CELL + 10.0, 100.0)
+	for i in 40:
+		mining.step(0.025, Vector2.UP, Mining.NO_CELL)
+	# 体の幅は 16px なので、真ん中まで寄りきる前に通れる位置で上へ進む。
+	var inside := player.position.x - Player.SIZE.x / 2.0 >= 3 * Board.CELL and player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL
+	_check(inside and player.position.y < Board.CELL, "moving up slides into the gap above")
+	# 画面の右端は壁ではないので、押しつけても補助は効かない。
+	for x in 40:
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.EMPTY
+	player.position = Vector2(mining.scroll_x + mining._view_width() - Player.SIZE.x / 2.0, 70.0)
+	for i in 10:
+		mining.step(0.025, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.position.y == 70.0, "the right edge of the screen is not a wall for the slide")
+	mining.queue_free()
 
 
 func _run_sr() -> void:
