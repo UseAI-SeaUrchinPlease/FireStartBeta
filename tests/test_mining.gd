@@ -133,7 +133,7 @@ func _run() -> void:
 	_run_title_reset()
 	_run_sounds()
 	_run_music()
-	_run_card_art()
+	await _run_card_art()
 
 	await _run_cards()
 
@@ -172,6 +172,28 @@ func _run_card_art() -> void:
 	esc.pressed = true
 	pray._unhandled_input(esc)
 	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
+
+	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。
+	var fake: Array[Dictionary] = [
+		{"id": "mspd", "rarity": "N", "level": 1, "new": true, "refund": 0},
+		{"id": "drill", "rarity": "SSR", "level": 1, "new": true, "refund": 0},
+		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
+	]
+	layer.show()
+	pray._show_tiles(fake)
+	await get_tree().create_timer(Pray.POP_SECONDS + 0.05).timeout
+	var popped := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(popped[0].modulate.a == 1.0 and popped[1].modulate.a == 0.0 and popped[2].modulate.a == 0.0,
+		"an SSR holds back while the cards after it wait")
+	_check(pray._effects.any(func(effect: Node) -> bool: return is_instance_valid(effect) and effect is PrayBurst and effect.mode == PrayBurst.Mode.GLOW),
+		"an SSR glows before it shows")
+	_check(pray.is_presenting(), "the result is still being shown")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	pray._input(click)
+	_check(not pray.is_presenting() and popped.all(func(card: CardView) -> bool: return card.modulate.a == 1.0 and card.scale == Vector2.ONE),
+		"a click shows every card at once")
 	pray.queue_free()
 	MetaProgress.reset_progress()
 

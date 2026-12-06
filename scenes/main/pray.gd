@@ -2,6 +2,8 @@ class_name Pray
 extends Control
 ## PRAY（カードガチャ）。回数ごとのボタンで灰を払って引き、結果を画面いっぱいの窓に出す（0061）。
 ## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
+## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
+## 見せている途中にクリック・Enter・Space で残りを飛ばす。
 
 signal back_pressed
 signal zukan_pressed
@@ -14,10 +16,21 @@ const TILE_DELAY := 0.09
 const POP_SECONDS := 0.45
 ## 「NEW」「UP」「灰+n」の色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
+## SSR の前ぶれと、出た瞬間の光の秒数。SSR のあとのカードは、この2つが終わるまで待つ。
+const SSR_GLOW_SECONDS := 0.45
+const BURST_SECONDS := 0.55
+## フラッシュの濃さと秒数、SSR の揺れの大きさ（px）。
+const SSR_FLASH := 0.5
+const SR_FLASH := 0.25
+const FLASH_SECONDS := 0.3
+const SHAKE_PX := 4.0
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
 var _pulled_with := 1
+## 見せている途中の Tween と光。飛ばすときに止めて消す。
+var _presenting: Array[Tween] = []
+var _effects: Array[Node] = []
 
 
 func _ready() -> void:
@@ -39,6 +52,15 @@ func _ready() -> void:
 	]
 	_refresh()
 	_buttons[Gacha.PULL_COUNTS[0]].grab_focus()
+
+
+## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
+func _input(event: InputEvent) -> void:
+	if not %ResultLayer.visible or not is_presenting():
+		return
+	if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
+		get_viewport().set_input_as_handled()
+		skip_presentation()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -100,6 +122,7 @@ func _on_pull(count: int) -> void:
 ## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
 func close_results() -> void:
 	Audio.play(&"menu_select")
+	skip_presentation()
 	%ResultLayer.hide()
 	$Margin.show()
 	for child in %Results.get_children():
@@ -116,6 +139,7 @@ func _show_tiles(draws: Array[Dictionary]) -> CardView:
 	grid.add_theme_constant_override("v_separation", 8)
 	%Results.add_child(grid)
 	var first: CardView = null
+	var start := 0.0
 	for i in draws.size():
 		var draw := draws[i]
 		# GridContainer は子の scale を戻すので、枠だけを置いて中のタイルを弾ませる。
@@ -130,11 +154,77 @@ func _show_tiles(draws: Array[Dictionary]) -> CardView:
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
 		var tween := tile.create_tween()
-		tween.tween_interval(i * TILE_DELAY)
+		_presenting.append(tween)
+		tween.tween_interval(start)
+		if draw.rarity == "SSR":
+			tween.tween_callback(_glow.bind(slot))
+			tween.tween_interval(SSR_GLOW_SECONDS)
 		tween.tween_callback(Audio.play.bind(StringName("rarity_" + draw.rarity)))
+		if draw.rarity == "SR" or draw.rarity == "SSR":
+			tween.tween_callback(_burst.bind(slot, draw.rarity))
 		tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
+		start += SSR_GLOW_SECONDS + BURST_SECONDS if draw.rarity == "SSR" else TILE_DELAY
 	return first
+
+
+func is_presenting() -> bool:
+	return _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
+
+
+## 残りの見せ方を飛ばして、全部のカードをすぐ出す。
+func skip_presentation() -> void:
+	for tween in _presenting:
+		if tween.is_valid():
+			tween.kill()
+	_presenting.clear()
+	for effect in _effects:
+		if is_instance_valid(effect):
+			effect.queue_free()
+	_effects.clear()
+	$ResultLayer/Margin.position = Vector2.ZERO
+	for tile in %Results.find_children("*", "CardView", true, false):
+		tile.scale = Vector2.ONE
+		tile.modulate.a = 1.0
+
+
+## SSR の前ぶれ: めくる前のカードの場所で光が脈打つ。
+func _glow(slot: Control) -> void:
+	var glow := PrayBurst.new().setup(PrayBurst.Mode.GLOW, RARITY_COLORS["SSR"])
+	_add_effect(glow, slot, SSR_GLOW_SECONDS)
+
+
+## 出た瞬間の光。SSR は光線と強いフラッシュと揺れ、SR は輪と小さなフラッシュ。
+func _burst(slot: Control, rarity: String) -> void:
+	var ssr := rarity == "SSR"
+	_add_effect(PrayBurst.new().setup(PrayBurst.Mode.BURST, RARITY_COLORS[rarity], ssr), slot, BURST_SECONDS)
+	var flash := ColorRect.new()
+	flash.color = Color(1, 0.93, 0.75, SSR_FLASH) if ssr else Color(1, 1, 1, SR_FLASH)
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	%ResultLayer.add_child(flash)
+	_effects.append(flash)
+	var fade := flash.create_tween()
+	_presenting.append(fade)
+	fade.tween_property(flash, "color:a", 0.0, FLASH_SECONDS)
+	fade.tween_callback(flash.queue_free)
+	if ssr:
+		var margin: Control = $ResultLayer/Margin
+		var shake := margin.create_tween()
+		_presenting.append(shake)
+		for offset in [Vector2(SHAKE_PX, -SHAKE_PX), Vector2(-SHAKE_PX, SHAKE_PX * 0.5), Vector2(SHAKE_PX * 0.5, 0), Vector2.ZERO]:
+			shake.tween_property(margin, "position", offset, 0.05)
+
+
+## 光をカードの真ん中に置き、progress を 0 から 1 へ進めて消す。
+func _add_effect(effect: PrayBurst, slot: Control, seconds: float) -> void:
+	%ResultLayer.add_child(effect)
+	effect.position = slot.global_position + CardView.SIZE / 2.0
+	_effects.append(effect)
+	var tween := effect.create_tween()
+	_presenting.append(tween)
+	tween.tween_property(effect, "progress", 1.0, seconds)
+	tween.tween_callback(effect.queue_free)
 
 
 func _tile(draw: Dictionary) -> CardView:
