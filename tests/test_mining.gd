@@ -433,7 +433,12 @@ func _run_cards() -> void:
 	var mining := _start({"time": 3, "move": 5, "bless": 2})
 	_check(mining.time_left == 13.0, "extension adds to the phase time")
 	_check(mining.get_node("%Player").speed == Rules.player_speed * 1.5, "light steps speed up the player")
-	_check((mining.get_node("%CardList") as Label).text.contains("祝福 Lv2"), "the pause menu lists the cards")
+	# 一時停止は持っている能力を R → N の順にアイコンつきで並べる（0065）。
+	var rows := mining.get_node("%AbilityList").get_children()
+	var titles := rows.map(func(row: Node) -> String: return row.get_child(1).get_child(0).text)
+	_check(titles == ["祝福 Lv2", "軽い足取り Lv5", "延長 Lv3"] and rows[0].get_child(0).texture == CardView.icon_for("bless"),
+		"the pause menu lists the abilities from the rarest, with icons")
+	_check(rows[0].get_child(1).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"], "an ability shows its rarity colour")
 	mining.add_heat(Rules.target_heat(1))
 	_check(mining.time_left == 13.0, "extension also applies to the next phase")
 	var board: Board = mining.get_node("%Board")
