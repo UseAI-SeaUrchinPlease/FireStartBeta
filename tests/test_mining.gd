@@ -199,6 +199,11 @@ func _run_cards() -> void:
 	mining = _start({"streak": 1, "crush": 5})
 	board = mining.get_node("%Board")
 	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 40.0), "stone crusher shortens stone")
+	var crushed := _start({"crushd": 5})
+	var crushed_board: Board = crushed.get_node("%Board")
+	_check(is_equal_approx(crushed_board.dig_seconds(Rules.Block.DIAMOND), 40.0) and is_equal_approx(crushed_board.dig_seconds(Rules.Block.STONE), 100.0),
+		"a diamond crusher shortens only diamond")
+	crushed.queue_free()
 	board.setup(1)
 	cell = _block_cell(board, 5)
 	for i in 3:
@@ -212,6 +217,7 @@ func _run_cards() -> void:
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
 
 	await _run_corridor()
+	_run_slide()
 	_run_push()
 	await _run_sr()
 	await _run_ssr()
@@ -252,6 +258,29 @@ func _run_push() -> void:
 	_check(_result.get("cause") == Mining.Cause.CAUGHT, "walking left out of the screen is still caught")
 	mining.queue_free()
 
+	# 右を入れていても押す。スクロールをキャラより速くして、押されなければ追いつかれるようにする。
+	Rules.base_scroll_speed = Rules.player_speed * 3.0
+	mining = _start()
+	_wall(mining, [])
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(_result.is_empty(), "the scroll pushes a player who is walking right")
+	mining.queue_free()
+	Rules.base_scroll_speed = 60.0
+
+	# 押されて壁に当たったとき、上下の入力があれば通り道への補助は効かず、入力どおり動く。
+	mining = _start()
+	_wall(mining, [4], 2)
+	player = mining.get_node("%Player")
+	player.position.y += 10.0
+	# 左端を、押すと壁（x 128）に当たる所まで進める。追いつかれる前の数フレームだけ見る。
+	mining.scroll_x = 4 * Board.CELL - 10.0
+	var before_y := player.position.y
+	for i in 6:
+		mining.step(1.0 / 60.0, Vector2.DOWN, Mining.NO_CELL)
+	_check(_result.is_empty() and player.position.y > before_y + 5.0, "an up or down input turns off the slide while pushed")
+	mining.queue_free()
+
 	mining = _start()
 	_wall(mining, [4])
 	player = mining.get_node("%Player")
@@ -261,6 +290,10 @@ func _run_push() -> void:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
 		blinked = blinked or (player.pinned and player.modulate == Player.PINNED_COLOR)
 	_check(blinked, "a player pinned against a wall blinks red")
+	# 左を入れるとすぐ追いつかれるので、1フレームだけ入れて点滅が続くかを見る。
+	var blink_time := player._pinned_time
+	mining.step(1.0 / 60.0, Vector2.LEFT, Mining.NO_CELL)
+	_check(_result.is_empty() and player.pinned and player._pinned_time > blink_time, "a pinned player keeps blinking while pressing left")
 	_check(player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL and not player._blocked(player.position, mining.get_node("%Board")),
 		"the push stops in front of the wall")
 	for i in 60:
@@ -317,6 +350,42 @@ func _run_corridor() -> void:
 		if case[2]:
 			_check(player.position.y == 3.5 * Board.CELL, "the slide lines the player up with the lane")
 		mining.queue_free()
+
+
+## 通り道の補助の端（0047）。盤面を空にして、ブロックを置いたところだけを壁にする。
+func _run_slide() -> void:
+	var mining := _start()
+	var board: Board = mining.get_node("%Board")
+	var player: Player = mining.get_node("%Player")
+	_check(player.position == Vector2(2.5, 2.5) * Board.CELL, "the player starts in the middle of a cell in the open columns")
+	board.setup(1)
+	for x in 40:
+		board.block_at(Vector2i(x, 0))
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if x == 5 and row != 3 else Rules.Block.EMPTY
+	# 壁まで 1.2px（1フレームで進む 1.67px より短い）。前が壁の行なので、寄せたあとの位置では補助が効かない。
+	player.position = Vector2(5 * Board.CELL - Player.SIZE.x / 2.0 - 1.2, 70.0)
+	mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.position.y == 70.0, "a wall ahead in the lane does not pull the player even before touching it")
+	# 上へ進んで、横の壁の切れ目（列 3）の真ん中へ滑る。
+	for x in 40:
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if row == 1 and x != 3 else Rules.Block.EMPTY
+	player.position = Vector2(3.5 * Board.CELL + 10.0, 100.0)
+	for i in 40:
+		mining.step(0.025, Vector2.UP, Mining.NO_CELL)
+	# 体の幅は 16px なので、真ん中まで寄りきる前に通れる位置で上へ進む。
+	var inside := player.position.x - Player.SIZE.x / 2.0 >= 3 * Board.CELL and player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL
+	_check(inside and player.position.y < Board.CELL, "moving up slides into the gap above")
+	# 画面の右端は壁ではないので、押しつけても補助は効かない。
+	for x in 40:
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.EMPTY
+	player.position = Vector2(mining.scroll_x + mining._view_width() - Player.SIZE.x / 2.0, 70.0)
+	for i in 10:
+		mining.step(0.025, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.position.y == 70.0, "the right edge of the screen is not a wall for the slide")
+	mining.queue_free()
 
 
 func _run_sr() -> void:
