@@ -226,18 +226,23 @@ func _run_cards() -> void:
 
 ## 画面の左端がキャラを押す（0050）。盤面は始めの3列のあとを空けるか、壁を置いて確かめる。
 func _run_push() -> void:
+	var mining: Mining
+	var player: Player
+	# 24px/s は位置が float32 で丸められる速さ（前はここで押す繰り返しが終わらなかった）。
+	for speed in [60.0, 24.0]:
+		Rules.base_scroll_speed = speed
+		mining = _start()
+		_wall(mining, [])
+		player = mining.get_node("%Player")
+		var pinned := false
+		for i in 300:
+			mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+			pinned = pinned or player.pinned
+		_check(_result.is_empty() and player.position.x - Player.SIZE.x / 2.0 >= mining.scroll_x - 0.01,
+			"an open way ahead lets the scroll push the player along at %d px/s" % speed)
+		_check(not pinned and player.modulate == Color.WHITE, "being pushed alone shows nothing at %d px/s" % speed)
+		mining.queue_free()
 	Rules.base_scroll_speed = 60.0
-	var mining := _start()
-	_wall(mining, [])
-	var player: Player = mining.get_node("%Player")
-	var pinned := false
-	for i in 300:
-		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-		pinned = pinned or player.pinned
-	_check(_result.is_empty() and player.position.x - Player.SIZE.x / 2.0 >= mining.scroll_x - 0.01,
-		"an open way ahead lets the scroll push the player along")
-	_check(not pinned and player.modulate == Color.WHITE, "being pushed alone shows nothing")
-	mining.queue_free()
 
 	mining = _start()
 	_wall(mining, [])
