@@ -138,7 +138,6 @@ func _run() -> void:
 	await _run_cards()
 
 
-## BGM（0060）。Audio の音量はテストから step で進める。
 ## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
 func _run_card_art() -> void:
 	for rarity in Gacha.RARITY_ORDER:
@@ -177,6 +176,7 @@ func _run_card_art() -> void:
 	MetaProgress.reset_progress()
 
 
+## BGM（0060）。Audio の音量はテストから step で進める。
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV

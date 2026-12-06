@@ -104,8 +104,8 @@ func close_results() -> void:
 	$Margin.show()
 	for child in %Results.get_children():
 		child.queue_free()
-	var button := _buttons[_pulled_with]
-	(button if not button.disabled else %BackButton).grab_focus()
+	var button: Button = _buttons.get(_pulled_with)
+	(button if button and not button.disabled else %BackButton).grab_focus()
 
 
 func _show_tiles(draws: Array[Dictionary]) -> CardView:
