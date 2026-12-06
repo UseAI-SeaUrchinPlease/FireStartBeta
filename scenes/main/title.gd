@@ -1,7 +1,7 @@
 class_name Title
 extends Control
 ## PLAY でランを始め、PRAY でガチャへ、図鑑でカード図鑑へ行く。
-## タイトルの文字を続けて押すと、データ初期化の確認を出す。
+## タイトルのロゴを続けて押すと、データ初期化の確認を出す。
 
 signal play_pressed
 signal pray_pressed
@@ -48,7 +48,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_reset()
 
 
-## タイトルの文字を押した。now_ms はテストが渡す。押した回数を返す（確認を出したら 0）。
+## タイトルのロゴを押した。now_ms はテストが渡す。押した回数を返す（確認を出したら 0）。
 func press_name(now_ms: int) -> int:
 	Audio.play(&"menu_select")
 	var name_button: Button = %NameButton
