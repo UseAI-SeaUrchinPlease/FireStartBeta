@@ -5,11 +5,21 @@ extends Node2D
 const SIZE := 20.0
 const COLOR := Color("f2e6c8")
 
+## 1刻みで動く最大の距離（px）。半マスより短くして、フレームが跳んでも壁を飛び越えないようにする。
+const MAX_STEP := Board.CELL / 4.0
+
 var speed := Rules.player_speed
 
 
 func move(direction: Vector2, delta: float, board: Board, right_limit: float) -> void:
 	var motion := direction * speed * delta
+	# 壁は行き先だけで確かめるので、大きく動くと途中の壁を飛び越える。短い刻みに分けて確かめる。
+	var steps := maxi(1, ceili(maxf(absf(motion.x), absf(motion.y)) / MAX_STEP))
+	for i in steps:
+		_step(motion / steps, board, right_limit)
+
+
+func _step(motion: Vector2, board: Board, right_limit: float) -> void:
 	var half := SIZE / 2.0
 	var x := minf(position.x + motion.x, right_limit - half)
 	if _blocked(Vector2(x, position.y), board):
