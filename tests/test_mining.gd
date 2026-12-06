@@ -3,6 +3,7 @@ extends Node
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
 const ZUKAN := preload("res://scenes/main/Zukan.tscn")
+const GAME_OVER := preload("res://scenes/main/GameOver.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 const TEST_TUNING_PATH := "user://tuning_test.json"
 
@@ -132,11 +133,35 @@ func _run() -> void:
 	_run_title_reset()
 	_run_sounds()
 	_run_music()
+	await _run_game_over()
 
 	await _run_cards()
 
 
 ## BGM（0060）。Audio の音量はテストから step で進める。
+## ゲームオーバーの結果は、項目名が左、値が右にそろう（0067）。
+func _run_game_over() -> void:
+	var screen: GameOver = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 24, "total_heat": 1234.5, "seconds": 75.0}, 12, 345)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cells := screen.get_node("%Stats").get_children()
+	_check(cells.size() == 10 and cells[0].text == "到達フェーズ" and cells[1].text == "24" and cells[5].text == "1:15", "the result is a table of names and values")
+	var lefts := {}
+	var rights := {}
+	for i in cells.size():
+		var label: Label = cells[i]
+		if i % 2 == 0:
+			lefts[label.position.x] = true
+		else:
+			# 値は右揃えなので、文字の右端 = 枠の右端 − 余白。枠の右端がそろっていれば桁がそろう。
+			rights[label.position.x + label.size.x] = true
+			_check(label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % label.text)
+	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
+	screen.queue_free()
+
+
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV

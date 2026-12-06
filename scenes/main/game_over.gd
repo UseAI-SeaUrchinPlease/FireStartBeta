@@ -1,6 +1,6 @@
 class_name GameOver
 extends Control
-## ランの結果を出し、ボタンでタイトルへ戻る。
+## ランの結果を出し、ボタンでタイトルへ戻る。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。
 
 signal back_pressed
 
@@ -21,9 +21,22 @@ func _ready() -> void:
 func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
-	%StatsLabel.text = "到達フェーズ　%d\n集めた温度　%d℃\n時間　%d:%02d\n得た灰　+%d\n灰の残高　%d" % [
-		result.phase, floori(result.total_heat), seconds / 60, seconds % 60, ash_gain, ash_total,
+	var rows := [
+		["到達フェーズ", str(result.phase)],
+		["集めた温度", "%d℃" % floori(result.total_heat)],
+		["時間", "%d:%02d" % [seconds / 60, seconds % 60]],
+		["得た灰", "+%d" % ash_gain],
+		["灰の残高", str(ash_total)],
 	]
+	for child in %Stats.get_children():
+		child.free()
+	for row in rows:
+		for i in 2:
+			var label := Label.new()
+			label.text = row[i]
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			%Stats.add_child(label)
 
 
 func _on_back() -> void:
