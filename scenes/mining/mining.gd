@@ -269,13 +269,13 @@ func is_drilling() -> bool:
 
 
 ## 画面を揺らす。強さはピクセル。
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
 ## カードが発動した瞬間を知らせる（0066）。壊すたび・一定の間隔で起きるもの（時の砂・祝福・コンボ炎・磁石）は呼ばない。
 func _announce(id: String) -> void:
 	popups.popup(id, Cards.level(cards, id))
-
-
-func shake(amount: float) -> void:
-	_shake = maxf(_shake, amount)
 
 
 ## ratio は画面に全部見えている列のブロックの割合（氷結の起動と解除に使う）。
