@@ -2,6 +2,7 @@ extends Node
 
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
+const ZUKAN := preload("res://scenes/main/Zukan.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 const TEST_TUNING_PATH := "user://tuning_test.json"
 
@@ -68,6 +69,24 @@ func _run() -> void:
 	for i in 60:
 		mining.step(0.05, Vector2.UP, Mining.NO_CELL)
 	_check(player.position.y >= Player.SIZE.y / 2.0, "the player stays inside the board")
+	mining.queue_free()
+
+	# フレームが跳んで1回で大きく動いても、壁や盤面の端を飛び越えない（#46）。
+	mining = _start()
+	board = mining.get_node("%Board")
+	player = mining.get_node("%Player")
+	player.position = Vector2(2.5, 0.5) * Board.CELL
+	mining.step(0.5, Vector2.UP, Mining.NO_CELL)
+	_check(player.position.y >= Player.SIZE.y / 2.0, "a long frame does not carry the player above the board")
+	player.position = Vector2(2.5, ColumnGenerator.ROWS - 0.5) * Board.CELL
+	mining.step(0.5, Vector2.DOWN, Mining.NO_CELL)
+	_check(player.position.y <= ColumnGenerator.ROWS * Board.CELL - Player.SIZE.y / 2.0, "a long frame does not carry the player below the board")
+	player.position = Vector2(2.5, 2.5) * Board.CELL
+	var first_wall := 5
+	while not board.is_solid(Vector2i(first_wall, 2)):
+		first_wall += 1
+	mining.step(3.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.right_edge() <= first_wall * Board.CELL, "a long frame does not carry the player through a block")
 	mining.queue_free()
 
 	Rules.base_scroll_speed = 1000.0
@@ -156,6 +175,7 @@ func _run_title_reset() -> void:
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
 	_run_title_scene(title)
+	_run_focus_blink(title)
 	_run_tuning(title)
 	title.queue_free()
 
@@ -258,6 +278,38 @@ func _run_title_scene(title: Title) -> void:
 	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
 
 
+
+## ボタンはテーマの枠になり、キーボードで選んでいるボタンの白い枠は点滅する（0058）。
+func _run_focus_blink(title: Title) -> void:
+	FocusBlink.set_process(false)
+	var play: Button = title.get_node("%PlayButton")
+	var pray: Button = title.get_node("%PrayButton")
+	var theme: Theme = load("res://assets/theme.tres")
+	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
+	play.grab_focus()
+	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
+	FocusBlink.step(FocusBlink.INTERVAL)
+	_check(play.has_theme_stylebox_override("focus"), "the white frame goes off after the interval")
+	FocusBlink.step(FocusBlink.INTERVAL)
+	_check(not play.has_theme_stylebox_override("focus"), "the white frame comes back")
+	FocusBlink.step(FocusBlink.INTERVAL * 1.5)
+	pray.grab_focus()
+	_check(not play.has_theme_stylebox_override("focus") and not pray.has_theme_stylebox_override("focus"),
+		"moving the choice clears the old button and starts white again")
+	FocusBlink.step(FocusBlink.INTERVAL * 0.6)
+	_check(not pray.has_theme_stylebox_override("focus"), "the newly chosen button stays white for a whole interval")
+	FocusBlink.step(FocusBlink.INTERVAL * 0.4)
+	_check(pray.has_theme_stylebox_override("focus"), "the newly chosen button then blinks")
+	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
+	var zukan: Control = ZUKAN.instantiate()
+	add_child(zukan)
+	var tile: Button = zukan.get_node("%Grid").get_child(0)
+	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
+		"zukan tiles keep their rarity frame and blink like other buttons")
+	zukan.queue_free()
+	FocusBlink.set_process(true)
+
+
 func _run_cards() -> void:
 	var mining := _start({"time": 3, "move": 5, "bless": 2})
 	_check(mining.time_left == 13.0, "extension adds to the phase time")
@@ -331,6 +383,7 @@ func _run_cards() -> void:
 	_run_rush()
 	_run_freeze()
 	_run_warning()
+	_run_autopause()
 	await _run_sr()
 	await _run_ssr()
 
@@ -540,6 +593,32 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+## ゲームから離れたら一時停止し、フレームが跳んでも進めすぎない（0057）。
+func _run_autopause() -> void:
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the game opens the pause menu")
+	# close() は音を鳴らし、テストの終わりに鳴りかけの音が残るので、音なしで閉じる。
+	menu.hide()
+	get_tree().paused = false
+	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the window opens the pause menu")
+	menu.hide()
+	get_tree().paused = false
+	mining._over = true
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not menu.visible and not get_tree().paused, "leaving after the run is over does not pause")
+	get_tree().paused = false
+	mining.queue_free()
+
+	mining = _start()
+	var before := mining.time_left
+	mining._process(1.0)
+	_check(is_equal_approx(before - mining.time_left, Rules.max_frame_seconds), "a long frame advances the run by the frame cap only")
+	mining.queue_free()
 
 
 func _run_warning() -> void:

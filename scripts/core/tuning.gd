@@ -19,6 +19,7 @@ const ROWS: Array[Dictionary] = [
 	{"key": "warning_edge_seconds", "label": "警告の画面の縁（残り秒）", "step": 0.5, "min": 0.0},
 	{"key": "warning_tick_slow", "label": "カチカチの間隔・始め（秒）", "step": 0.05, "min": 0.05},
 	{"key": "warning_tick_fast", "label": "カチカチの間隔・終わり（秒）", "step": 0.05, "min": 0.05},
+	{"key": "max_frame_seconds", "label": "1フレームの時間の上限（秒）", "step": 0.05, "min": 0.05, "note": "これより長いフレームは上限の時間で進める"},
 	{"key": "dig_seconds.WOOD", "label": "掘る時間・木（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.STONE", "label": "掘る時間・石（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.COPPER", "label": "掘る時間・銅（秒）", "step": 0.05, "min": 0.05},

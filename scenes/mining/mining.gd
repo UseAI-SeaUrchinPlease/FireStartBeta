@@ -89,6 +89,7 @@ var _tick_wait := 0.0
 var _ticks := 0
 ## 焚き火に入った温度の記録 [経過秒, 温度]（炎の勢い）。フェーズが変わったら空にする。
 var _inflow: Array[Vector2] = []
+var tuning := TuningPanel.new()
 
 @onready var _board: Board = %Board
 @onready var _player: Player = %Player
@@ -96,7 +97,6 @@ var _inflow: Array[Vector2] = []
 @onready var _flying: Node2D = %Flying
 @onready var _hud: Hud = %Hud
 @onready var _pause_menu: PauseMenu = %PauseMenu
-var tuning := TuningPanel.new()
 @onready var _effects: Effects = %Effects
 
 
@@ -137,7 +137,14 @@ func apply_tuning() -> void:
 
 
 func _process(delta: float) -> void:
-	step(delta, Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
+	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
+	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
+
+
+## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible:
+		_pause_menu.open()
 
 
 func _unhandled_input(event: InputEvent) -> void:
