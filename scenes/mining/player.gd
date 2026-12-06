@@ -16,7 +16,7 @@ const PINNED_BLINK := 0.15
 const PUSH_TOLERANCE := 0.01
 
 var speed := Rules.player_speed
-## 押したあとも体の左端が画面の左端より左に残っている（前がふさがって押しきれない）。
+## 体の左端が画面の左端より左にはみ出している（前がふさがって押しきれないか、左を入れて自分から出た）。
 var pinned := false
 var _pinned_time := 0.0
 
@@ -26,21 +26,25 @@ func move(direction: Vector2, delta: float, board: Board, left_limit: float, rig
 	var motion := direction * speed * delta
 	var half := SIZE / 2.0
 	var x := minf(position.x + motion.x, right_limit - half.x)
-	if _blocked(Vector2(x, position.y), board):
+	var blocked_x := _blocked(Vector2(x, position.y), board)
+	if blocked_x:
 		x = _snap(x, motion.x, half.x)
-		if direction.y == 0.0 and motion.x != 0.0:
-			position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), speed * delta, board)
+	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
 	position.x = x
+	if blocked_x and direction.y == 0.0 and motion.x != 0.0:
+		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), speed * delta, board)
 	var y := position.y + motion.y
-	if _blocked(Vector2(position.x, y), board):
+	var blocked_y := _blocked(Vector2(position.x, y), board)
+	if blocked_y:
 		y = _snap(y, motion.y, half.y)
-		if direction.x == 0.0 and motion.y != 0.0:
-			position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 	position.y = y
+	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
+		position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 	if direction.x >= 0.0:
 		_push(left_limit + half.x, direction == Vector2.ZERO, speed * delta, board)
-	# 押しきっても float32 の丸めで左端よりわずかに左に残るので、少しの差は挟まれにしない。
-	pinned = direction.x >= 0.0 and position.x - half.x < left_limit - PUSH_TOLERANCE
+	# 左を入れて自分から出ていても危ないので点滅させる。
+	# 押しきっても float32 の丸めで左端よりわずかに左に残るので、少しの差は点滅させない。
+	pinned = position.x - half.x < left_limit - PUSH_TOLERANCE
 	_pinned_time = _pinned_time + delta if pinned else 0.0
 	modulate = PINNED_COLOR if pinned and int(_pinned_time / PINNED_BLINK) % 2 == 0 else Color.WHITE
 
