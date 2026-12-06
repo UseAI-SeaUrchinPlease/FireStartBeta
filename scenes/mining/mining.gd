@@ -181,6 +181,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		for offset in _dig_shape:
 			dug = _board.dig(hovered + offset, amount) or dug
 	_last_hovered = hovered
+	_player.swing(dug, delta)
 	if dug:
 		_streak += delta
 		_idle = 0.0

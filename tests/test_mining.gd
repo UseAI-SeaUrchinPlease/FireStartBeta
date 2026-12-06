@@ -52,7 +52,11 @@ func _run() -> void:
 	while board.block_at(cell) == Rules.Block.EMPTY:
 		cell.y += 1
 	mining.step(0.15, Vector2.ZERO, cell)
+	var miner: Player = mining.get_node("%Player")
+	# 掘っている間はつるはしを振り、やめると持つだけに戻る（0069）。
+	_check(miner.pickaxe_degrees() != Player.REST_DEGREES, "the miner swings the pickaxe while digging")
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(miner.pickaxe_degrees() == Player.REST_DEGREES, "the pickaxe rests when digging stops")
 	mining.step(0.1, Vector2.ZERO, cell)
 	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
