@@ -18,6 +18,8 @@ const TAG_COLOR := Color("ffe27a")
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
+## 持っている灰（0071）。引くと前の数から数える。
+var _ash := AshCount.new()
 
 
 func _ready() -> void:
@@ -26,10 +28,9 @@ func _ready() -> void:
 	_rng.randomize()
 	%BackButton.pressed.connect(_on_back)
 	%ZukanButton.pressed.connect(_on_zukan)
+	%Header.add_child(_ash.setup(MetaProgress.ash, true))
 	for count in Gacha.PULL_COUNTS:
-		var button := Button.new()
-		button.text = "%s　灰×%d" % ["1回" if count == 1 else "%d連" % count, Gacha.cost(count)]
-		button.custom_minimum_size = Vector2(140, 0)
+		var button := _pull_button("1回" if count == 1 else "%d連" % count, Gacha.cost(count))
 		button.pressed.connect(_on_pull.bind(count))
 		%Pulls.add_child(button)
 		_buttons[count] = button
@@ -38,6 +39,23 @@ func _ready() -> void:
 	]
 	_refresh()
 	_buttons[Gacha.PULL_COUNTS[0]].grab_focus()
+
+
+## 「1回 [灰]5」のボタン。値段は灰の部品で出す（Button の文字には絵を混ぜられないので、子に並べる）。
+func _pull_button(label: String, cost: int) -> Button:
+	var button := Button.new()
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var text := Label.new()
+	text.text = label + "　"
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text)
+	row.add_child(AshCount.new().setup(cost))
+	button.add_child(row)
+	button.custom_minimum_size = Vector2(140, row.get_combined_minimum_size().y + 4)
+	return button
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -64,7 +82,7 @@ func _has_rarity(rarity: String) -> bool:
 
 
 func _refresh() -> void:
-	%AshLabel.text = "灰 %d" % MetaProgress.ash
+	_ash.count_to(MetaProgress.ash)
 	for count in _buttons:
 		_buttons[count].disabled = MetaProgress.ash < Gacha.cost(count)
 	var focused := get_viewport().gui_get_focus_owner()

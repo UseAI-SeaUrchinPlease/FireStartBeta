@@ -15,6 +15,8 @@ const RESET_GAP_MS := 1500
 const PRESS_SCALE := Vector2(0.94, 0.94)
 
 var _presses := 0
+## 持っている灰（0071）。
+var _ash := AshCount.new()
 var _last_press_ms := 0
 var tuning := TuningPanel.new()
 var _band := TuningBand.new()
@@ -25,6 +27,8 @@ var _band := TuningBand.new()
 func _ready() -> void:
 	# タイトルは無音（0060）。
 	Audio.stop_music()
+	%Record.add_child(_ash.setup(MetaProgress.ash, true))
+	%Record.move_child(_ash, 0)
 	_show_record()
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
@@ -134,7 +138,8 @@ func _show_reset_body() -> void:
 
 
 func _show_record() -> void:
-	%RecordLabel.text = "灰 %d　　最高フェーズ %d" % [MetaProgress.ash, MetaProgress.best_phase]
+	_ash.show_value(MetaProgress.ash)
+	%BestLabel.text = "最高フェーズ %d" % MetaProgress.best_phase
 
 
 func _on_play() -> void:

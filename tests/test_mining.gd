@@ -3,6 +3,8 @@ extends Node
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
 const ZUKAN := preload("res://scenes/main/Zukan.tscn")
+const PRAY_SCENE := preload("res://scenes/main/Pray.tscn")
+const GAME_OVER_SCENE := preload("res://scenes/main/GameOver.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 const TEST_TUNING_PATH := "user://tuning_test.json"
 
@@ -132,11 +134,42 @@ func _run() -> void:
 	_run_title_reset()
 	_run_sounds()
 	_run_music()
+	await _run_ash_count()
 
 	await _run_cards()
 
 
 ## BGM（0060）。Audio の音量はテストから step で進める。
+## 灰の数（0071）。絵と数で出し、増え減りは前の数から数える。
+func _run_ash_count() -> void:
+	var ash := AshCount.new().setup(50, true)
+	add_child(ash)
+	_check(ash.number.text == "50" and ash.icon_rect.texture == AshCount.ICON, "ash shows the icon and the number")
+	ash.count_to(40)
+	await get_tree().create_timer(AshCount.COUNT_SECONDS * 0.5).timeout
+	var halfway := int(ash.number.text)
+	_check(halfway < 50 and halfway > 40 and ash.icon_rect.scale != Vector2.ONE, "a change counts down and bounces the icon")
+	await get_tree().create_timer(AshCount.COUNT_SECONDS).timeout
+	_check(ash.number.text == "40" and ash.icon_rect.scale == Vector2.ONE, "the count lands on the new number")
+	ash.queue_free()
+
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(1) + 3
+	var pray: Pray = PRAY_SCENE.instantiate()
+	add_child(pray)
+	_check(pray._ash.value == Gacha.cost(1) + 3, "PRAY shows the ash you have")
+	pray._on_pull(1)
+	_check(pray._ash.value == MetaProgress.ash, "a pull counts the ash down to what is left")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+
+	var screen: GameOver = GAME_OVER_SCENE.instantiate()
+	add_child(screen)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0}, 12, 62)
+	_check(screen.balance.value == 62 and int(screen.balance.number.text) < 62, "the balance counts up from before the run")
+	screen.queue_free()
+
+
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV

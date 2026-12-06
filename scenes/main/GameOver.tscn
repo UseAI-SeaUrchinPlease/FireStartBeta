@@ -39,6 +39,13 @@ unique_name_in_owner = true
 layout_mode = 2
 horizontal_alignment = 1
 
+[node name="AshRows" type="GridContainer" parent="Center/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 16
+columns = 2
+
 [node name="BackButton" type="Button" parent="Center/Column"]
 unique_name_in_owner = true
 layout_mode = 2
