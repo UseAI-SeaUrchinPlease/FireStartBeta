@@ -21,6 +21,8 @@ const EDGE_MAX := 0.45
 @onready var _banner_sub: Label = %BannerSub
 @onready var _edge: WarningEdge = %WarningEdge
 @onready var _heat_origin := _heat_label.position
+@onready var _top_right: Control = $TopRight
+@onready var _top_right_offsets := Vector2(_top_right.offset_top, _top_right.offset_bottom)
 
 var _banner_tween: Tween
 var _warning := 0
@@ -42,6 +44,13 @@ func show_state(heat: float, target: float, time_left: float, phase: int, scroll
 func tick() -> void:
 	_pulse = 1.0
 	_show_warning()
+
+
+## 数値設定の赤い帯（0059）が出ている間、帯と重なる右上の文字を帯の下へずらす。
+func shift_for_band(shown: bool) -> void:
+	var shift := TuningBand.HEIGHT if shown else 0.0
+	_top_right.offset_top = _top_right_offsets.x + shift
+	_top_right.offset_bottom = _top_right_offsets.y + shift
 
 
 func show_phase(phase: int) -> void:

@@ -96,6 +96,7 @@ var _inflow: Array[Vector2] = []
 @onready var _flying: Node2D = %Flying
 @onready var _hud: Hud = %Hud
 @onready var _pause_menu: PauseMenu = %PauseMenu
+var tuning := TuningPanel.new()
 @onready var _effects: Effects = %Effects
 
 
@@ -112,6 +113,13 @@ func _ready() -> void:
 	time_left = _phase_seconds()
 	_pause_menu.show_cards(Cards.lines(cards))
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
+	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
+	var band := TuningBand.new()
+	band.toggled.connect(_hud.shift_for_band)
+	add_child(band)
+	add_child(tuning)
+	_pause_menu.tuning_requested.connect(tuning.open)
+	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
 	_freeze_wait = Cards.freeze_interval(cards)
 	_meteor_wait = Cards.meteor_interval(cards)
@@ -120,6 +128,12 @@ func _ready() -> void:
 	_revives = Cards.revives(cards)
 	rain_diamonds()
 	_refresh()
+
+
+## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
+func apply_tuning() -> void:
+	_player.speed = Rules.player_speed * Cards.move_speed(cards)
+	_pause_menu.show_cards(Cards.lines(cards))
 
 
 func _process(delta: float) -> void:

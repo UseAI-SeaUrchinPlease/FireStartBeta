@@ -3,6 +3,7 @@ extends Node
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
+const TEST_TUNING_PATH := "user://tuning_test.json"
 
 var _failures := 0
 var _result: Dictionary = {}
@@ -23,6 +24,7 @@ func _ready() -> void:
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_TUNING_PATH))
 	if _failures == 0:
 		print("test_mining: OK")
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -154,7 +156,86 @@ func _run_title_reset() -> void:
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
 	_run_title_scene(title)
+	_run_tuning(title)
 	title.queue_free()
+
+
+## 数値設定（0059）。テストの固定値を初期値として控え、終わりに戻す。
+func _run_tuning(title: Title) -> void:
+	Tuning.save_path = TEST_TUNING_PATH
+	Tuning.capture_defaults()
+	# Rules の static var はすべて画面の行にある（Rules に足したら Tuning.ROWS にも足す）。
+	var source := FileAccess.get_file_as_string("res://scripts/core/rules.gd")
+	var regex := RegEx.create_from_string("(?m)^static var (\\w+)")
+	var keys: Array[String] = []
+	for row in Tuning.ROWS:
+		keys.append(row.key.split(".")[0])
+	var found_vars := regex.search_all(source)
+	_check(found_vars.size() >= 14, "the test finds the Rules static vars")
+	for found in found_vars:
+		_check(keys.has(found.get_string(1)), "the tuning screen lists Rules.%s" % found.get_string(1))
+
+	var phase := Rules.phase_seconds
+	Tuning.set_value("phase_seconds", phase + 5.0)
+	Tuning.set_value("dig_seconds.WOOD", 0.45)
+	Tuning.set_value("start_ash", 70.0)
+	_check(Rules.phase_seconds == phase + 5.0 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45 and Rules.start_ash == 70,
+		"tuning changes Rules at once")
+	_check(Tuning.changed_keys() == ["phase_seconds", "start_ash", "dig_seconds.WOOD"], "tuning lists the changed values")
+	_check(Tuning.export_text().contains("dig_seconds.WOOD") and Tuning.export_text().contains("0.45"), "tuning exports the changed values")
+	_check(Tuning.save(), "tuning saves")
+	Tuning.reset_all()
+	_check(Tuning.changed_keys().is_empty() and Rules.phase_seconds == phase and Tuning.export_text() == "", "reset all goes back to the defaults")
+	Tuning.load_saved()
+	_check(Tuning.changed_keys().size() == 3 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45, "saved values come back")
+	Tuning.reset("start_ash")
+	_check(Tuning.changed_keys().size() == 2, "a single row goes back")
+	Tuning.reset_all()
+
+	# 初期値が変わった行、下限より小さい値、知らない名前は読まない。
+	var file := FileAccess.open(TEST_TUNING_PATH, FileAccess.WRITE)
+	file.store_string(JSON.stringify({
+		"phase_seconds": {"value": 99.0, "default": 12345.0},
+		"player_speed": {"value": -5.0, "default": Rules.player_speed},
+		"rush_rate": {"value": 3.0, "default": Rules.rush_rate},
+		"unknown": {"value": 1.0, "default": 1.0},
+	}))
+	file.close()
+	Tuning.load_saved()
+	_check(Tuning.changed_keys() == ["rush_rate"], "stale, out of range and unknown saved values are dropped")
+	Tuning.reset_all()
+
+	Tuning.set_value("freeze_thaw_ratio", Rules.freeze_start_ratio + 0.1)
+	_check(Tuning.check_note("freeze_start_ratio") != "" and Tuning.check_note("rush_rate") == "", "a broken rule shows a note")
+	Tuning.reset_all()
+
+	# Shift＋ロゴで開き、初期化の回数は数えない。
+	title.press_name(100000)
+	_check(title.press_name(100100, true) == 1 and title.tuning.visible, "shift-clicking the logo opens tuning without counting")
+	var row: Dictionary = title.tuning.rows["player_speed"]
+	row.spin.value = Rules.player_speed + 50.0
+	_check(Tuning.is_changed("player_speed") and not row.reset.disabled, "the screen changes Rules")
+	var band: TuningBand = title._band
+	band.refresh()
+	_check(band.shown and title.get_node("Top").offset_top > 10.0, "the red band shows and the title moves below it")
+	row.reset.pressed.emit()
+	band.refresh()
+	_check(not Tuning.is_changed("player_speed") and not band.shown, "the row resets and the band goes away")
+	title.tuning.close()
+	_check(not title.tuning.visible, "tuning closes")
+
+	# ラン中: 閉じたら移動速度を掛け直す。帯が出ると HUD の右上が下がる。
+	var mining := _start({"move": 2})
+	Tuning.set_value("player_speed", Rules.player_speed + 40.0)
+	mining.apply_tuning()
+	_check(is_equal_approx(mining.get_node("%Player").speed, Rules.player_speed * Cards.move_speed(mining.cards)), "closing tuning in a run applies the move speed")
+	var top_right: Control = mining.get_node("%Hud/TopRight")
+	var before := top_right.offset_top
+	mining.get_node("%Hud").shift_for_band(true)
+	_check(top_right.offset_top == before + TuningBand.HEIGHT, "the band pushes the HUD down")
+	mining.queue_free()
+	Tuning.reset_all()
+	Tuning.defaults.clear()
 
 
 ## タイトルの場面: ロゴが出て、粒が積んだブロックから出て、焚き火に着いたら消える。
