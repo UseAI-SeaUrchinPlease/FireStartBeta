@@ -68,6 +68,24 @@ func _run() -> void:
 	_check(player.position.y >= Player.SIZE.y / 2.0, "the player stays inside the board")
 	mining.queue_free()
 
+	# フレームが跳んで1回で大きく動いても、壁や盤面の端を飛び越えない（#46）。
+	mining = _start()
+	board = mining.get_node("%Board")
+	player = mining.get_node("%Player")
+	player.position = Vector2(2.5, 0.5) * Board.CELL
+	mining.step(0.5, Vector2.UP, Mining.NO_CELL)
+	_check(player.position.y >= Player.SIZE.y / 2.0, "a long frame does not carry the player above the board")
+	player.position = Vector2(2.5, ColumnGenerator.ROWS - 0.5) * Board.CELL
+	mining.step(0.5, Vector2.DOWN, Mining.NO_CELL)
+	_check(player.position.y <= ColumnGenerator.ROWS * Board.CELL - Player.SIZE.y / 2.0, "a long frame does not carry the player below the board")
+	player.position = Vector2(2.5, 2.5) * Board.CELL
+	var first_wall := 5
+	while not board.is_solid(Vector2i(first_wall, 2)):
+		first_wall += 1
+	mining.step(3.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.right_edge() <= first_wall * Board.CELL, "a long frame does not carry the player through a block")
+	mining.queue_free()
+
 	Rules.base_scroll_speed = 1000.0
 	mining = _start()
 	_wall(mining, [3])
