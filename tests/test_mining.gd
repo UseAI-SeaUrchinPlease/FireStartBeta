@@ -365,6 +365,11 @@ func _run_focus_blink(title: Title) -> void:
 	var pray: Button = title.get_node("%PrayButton")
 	var theme: Theme = load("res://assets/theme.tres")
 	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
+	var normal: StyleBoxFlat = theme.get_stylebox("normal", "Button")
+	var hover: StyleBoxFlat = theme.get_stylebox("hover", "Button")
+	# 暗い背景の上でも、触る前からボタンだと分かる明るさの枠（0068）。ホバーは塗りでも見分ける。
+	_check(normal.border_color.get_luminance() > 0.6 and normal.border_color != Color.WHITE, "the normal frame is a light grey, not white")
+	_check(hover.bg_color.get_luminance() > normal.bg_color.get_luminance() + 0.1, "hovering lightens the fill")
 	play.grab_focus()
 	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
 	FocusBlink.step(FocusBlink.INTERVAL)
