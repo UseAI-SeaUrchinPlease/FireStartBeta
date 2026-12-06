@@ -63,8 +63,9 @@ func _run() -> void:
 
 	Rules.base_scroll_speed = 1000.0
 	mining = _start()
+	_wall(mining, [3])
 	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
-	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the scroll catching the player is game over")
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the scroll catching a player pinned against a wall is game over")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
@@ -217,6 +218,7 @@ func _run_cards() -> void:
 
 	await _run_corridor()
 	_run_slide()
+	_run_push()
 	await _run_sr()
 	await _run_ssr()
 
@@ -226,6 +228,101 @@ func _run_cards() -> void:
 	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
+
+
+## 画面の左端がキャラを押す（0050）。盤面は始めの3列のあとを空けるか、壁を置いて確かめる。
+func _run_push() -> void:
+	var mining: Mining
+	var player: Player
+	# 24px/s は位置が float32 で丸められる速さ（前はここで押す繰り返しが終わらなかった）。
+	for speed in [60.0, 24.0]:
+		Rules.base_scroll_speed = speed
+		mining = _start()
+		_wall(mining, [])
+		player = mining.get_node("%Player")
+		var pinned := false
+		for i in 300:
+			mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+			pinned = pinned or player.pinned
+		_check(_result.is_empty() and player.position.x - Player.SIZE.x / 2.0 >= mining.scroll_x - 0.01,
+			"an open way ahead lets the scroll push the player along at %d px/s" % speed)
+		_check(not pinned and player.modulate == Color.WHITE, "being pushed alone shows nothing at %d px/s" % speed)
+		mining.queue_free()
+	Rules.base_scroll_speed = 60.0
+
+	mining = _start()
+	_wall(mining, [])
+	player = mining.get_node("%Player")
+	for i in 120:
+		mining.step(1.0 / 60.0, Vector2.LEFT, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "walking left out of the screen is still caught")
+	mining.queue_free()
+
+	# 右を入れていても押す。スクロールをキャラより速くして、押されなければ追いつかれるようにする。
+	Rules.base_scroll_speed = Rules.player_speed * 3.0
+	mining = _start()
+	_wall(mining, [])
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(_result.is_empty(), "the scroll pushes a player who is walking right")
+	mining.queue_free()
+	Rules.base_scroll_speed = 60.0
+
+	# 押されて壁に当たったとき、上下の入力があれば通り道への補助は効かず、入力どおり動く。
+	mining = _start()
+	_wall(mining, [4], 2)
+	player = mining.get_node("%Player")
+	player.position.y += 10.0
+	# 左端を、押すと壁（x 128）に当たる所まで進める。追いつかれる前の数フレームだけ見る。
+	mining.scroll_x = 4 * Board.CELL - 10.0
+	var before_y := player.position.y
+	for i in 6:
+		mining.step(1.0 / 60.0, Vector2.DOWN, Mining.NO_CELL)
+	_check(_result.is_empty() and player.position.y > before_y + 5.0, "an up or down input turns off the slide while pushed")
+	mining.queue_free()
+
+	mining = _start()
+	_wall(mining, [4])
+	player = mining.get_node("%Player")
+	var blinked := false
+	# 左端が体の左端（x 112）に届くのは約 1.87 秒、右端（x 128）を過ぎるのは約 2.13 秒。
+	for i in 125:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+		blinked = blinked or (player.pinned and player.modulate == Player.PINNED_COLOR)
+	_check(blinked, "a player pinned against a wall blinks red")
+	# 左を入れるとすぐ追いつかれるので、1フレームだけ入れて点滅が続くかを見る。
+	var blink_time := player._pinned_time
+	mining.step(1.0 / 60.0, Vector2.LEFT, Mining.NO_CELL)
+	_check(_result.is_empty() and player.pinned and player._pinned_time > blink_time, "a pinned player keeps blinking while pressing left")
+	_check(player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL and not player._blocked(player.position, mining.get_node("%Board")),
+		"the push stops in front of the wall")
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "a pinned player is caught")
+	mining.queue_free()
+
+	# 列 4 を行 2 だけ空けた壁。キャラは行 2 の真ん中から 10px 下にいる（行 2 と 3 にまたがる）。
+	mining = _start()
+	_wall(mining, [4], 2)
+	player = mining.get_node("%Player")
+	player.position.y += 10.0
+	for i in 180:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty() and player.position.x > 5 * Board.CELL, "a pushed player slides into the corridor")
+	_check(not player.pinned and player.modulate == Color.WHITE, "the blinking stops once the push goes through")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+## 盤面を固定し、始めの列のあとを空けて、columns の列を壁にする（open_row の行だけ空ける）。
+func _wall(mining: Mining, columns: Array, open_row := -1) -> void:
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	for x in 40:
+		board.block_at(Vector2i(x, 0))
+		for row in ColumnGenerator.ROWS:
+			var solid := x in columns and row != open_row
+			board._columns[x][row] = Rules.Block.STONE if solid else Rules.Block.EMPTY
 
 
 ## 列 5 を行 3 だけ空けた壁にして、通り道へ入る補助を確かめる。
@@ -429,6 +526,8 @@ func _run_ssr() -> void:
 
 	Rules.base_scroll_speed = 1000.0
 	mining = _start({"phoenix": 1})
+	# 復活で消える列（キャラの周り）の外にも壁を置き、2回目も挟まれるようにする。
+	_wall(mining, [3, 8])
 	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
 	_check(_result.is_empty(), "the phoenix saves the player from the scroll")
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
