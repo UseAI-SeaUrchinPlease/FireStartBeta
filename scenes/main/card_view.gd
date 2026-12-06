@@ -33,6 +33,7 @@ static func frame_for(rarity: String) -> Texture2D:
 
 ## lv が 0 なら伏せる。level_text は Lv の行（空なら「Lv.n」か「MAX」）。
 func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
+	set_meta("id", card.id)
 	custom_minimum_size = SIZE
 	size = SIZE
 	focus_mode = Control.FOCUS_ALL

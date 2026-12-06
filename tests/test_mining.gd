@@ -134,6 +134,7 @@ func _run() -> void:
 	_run_sounds()
 	_run_music()
 	_run_card_art()
+	await _run_zukan_sections()
 
 	await _run_cards()
 
@@ -173,6 +174,26 @@ func _run_card_art() -> void:
 	pray._unhandled_input(esc)
 	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
 	pray.queue_free()
+	MetaProgress.reset_progress()
+
+
+## 図鑑はレア度ごとに見出しと段を分け、キーボードで段をまたいで動ける（0064）。
+func _run_zukan_sections() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.cards = {"drill": 2, "freeze": 1}
+	var zukan: Zukan = ZUKAN.instantiate()
+	add_child(zukan)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var sections := zukan.get_node("%Sections").get_children()
+	_check(sections.size() == 8 and sections[0] is Label and sections[0].text == "SSR　1/6" and sections[2].text == "SR　1/9",
+		"each rarity has a heading with how many you hold")
+	var ssr: Array = sections[1].get_children()
+	_check(ssr.size() == 6 and ssr.all(func(card: CardView) -> bool: return Cards.find(card.get_meta("id")).rarity == "SSR"),
+		"a section holds only its rarity")
+	var below: Control = ssr[0].find_valid_focus_neighbor(SIDE_BOTTOM)
+	_check(below != null and below.get_parent() == sections[3], "the keyboard moves down into the next rarity")
+	zukan.queue_free()
 	MetaProgress.reset_progress()
 
 
@@ -422,7 +443,7 @@ func _run_focus_blink(title: Title) -> void:
 	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
 	var zukan: Control = ZUKAN.instantiate()
 	add_child(zukan)
-	var tile: Button = zukan.get_node("%Grid").get_child(0)
+	var tile: Button = zukan.get_node("%Sections").find_children("*", "CardView", true, false)[0]
 	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
 		"zukan tiles keep their rarity frame and blink like other buttons")
 	zukan.queue_free()
