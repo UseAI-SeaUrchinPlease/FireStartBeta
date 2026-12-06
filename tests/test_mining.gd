@@ -184,6 +184,11 @@ func _run_cards() -> void:
 	mining = _start({"streak": 1, "crush": 5})
 	board = mining.get_node("%Board")
 	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 40.0), "stone crusher shortens stone")
+	var crushed := _start({"crushd": 5})
+	var crushed_board: Board = crushed.get_node("%Board")
+	_check(is_equal_approx(crushed_board.dig_seconds(Rules.Block.DIAMOND), 40.0) and is_equal_approx(crushed_board.dig_seconds(Rules.Block.STONE), 100.0),
+		"a diamond crusher shortens only diamond")
+	crushed.queue_free()
 	board.setup(1)
 	cell = _block_cell(board, 5)
 	for i in 3:
