@@ -22,6 +22,8 @@ static var warning_seconds := 10.0
 static var warning_edge_seconds := 5.0
 static var warning_tick_slow := 1.0
 static var warning_tick_fast := 0.25
+## 1フレームで進めるゲームの時間の上限（秒、0057）。重くて長いフレームはこの秒数として進める。
+static var max_frame_seconds := 0.1
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
