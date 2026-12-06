@@ -153,7 +153,28 @@ func _run_title_reset() -> void:
 	MetaProgress.ash = 1
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
+	_run_title_scene(title)
 	title.queue_free()
+
+
+## タイトルの場面: ロゴが出て、粒が積んだブロックから出て、焚き火に着いたら消える。
+func _run_title_scene(title: Title) -> void:
+	var logo := (title.get_node("%NameButton") as Button).icon
+	_check(logo != null and logo.get_width() > 0, "the title shows the logo")
+	var scene: TitleScene = title.get_node("%Scene")
+	scene.set_process(false)
+	scene.rng.seed = 1
+	scene.pieces.clear()
+	var spawned: int = scene._spawned
+	scene.step(TitleScene.SPAWN_SECONDS)
+	_check(scene._spawned > spawned and not scene.pieces.is_empty(), "pieces fly toward the fire")
+	var first: Dictionary = scene.pieces[0]
+	for i in 12:
+		scene.step(TitleScene.FLY_SECONDS / 10.0)
+	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
+	_check(scene.pieces.size() <= ceili(TitleScene.FLY_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
+	var play: Button = title.get_node("%PlayButton")
+	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
 
 
 func _run_cards() -> void:

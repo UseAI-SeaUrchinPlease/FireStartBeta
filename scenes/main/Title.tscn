@@ -1,6 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scenes/main/title.gd" id="1_title"]
+[ext_resource type="Script" path="res://scenes/main/title_scene.gd" id="2_scene"]
+[ext_resource type="Script" path="res://scenes/mining/campfire.gd" id="3_campfire"]
+[ext_resource type="Texture2D" path="res://images/logo.png" id="4_logo"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
 content_margin_left = 16.0
@@ -14,6 +17,9 @@ border_width_right = 2
 border_width_bottom = 2
 border_color = Color(1, 0.541176, 0.239216, 1)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_howto"]
+bg_color = Color(0, 0, 0, 0.65)
+
 [node name="Title" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -23,24 +29,40 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_title")
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Scene" type="Control" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_scene")
 
-[node name="Column" type="VBoxContainer" parent="Center"]
-layout_mode = 2
-theme_override_constants/separation = 10
+[node name="Campfire" type="Node2D" parent="Scene"]
+script = ExtResource("3_campfire")
 
-[node name="NameSlot" type="Control" parent="Center/Column"]
+[node name="Top" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -200.0
+offset_top = 10.0
+offset_right = 200.0
+offset_bottom = 150.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="NameSlot" type="Control" parent="Top"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
+mouse_filter = 2
 
-[node name="NameButton" type="Button" parent="Center/Column/NameSlot"]
+[node name="NameButton" type="Button" parent="Top/NameSlot"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -49,62 +71,91 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 focus_mode = 1
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
-theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
-theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 40
-text = "FireStartBeta"
+icon = ExtResource("4_logo")
 flat = true
 
-[node name="Tagline" type="Label" parent="Center/Column"]
+[node name="Tagline" type="Label" parent="Top"]
 layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
 text = "掘って、燃やせ。"
 horizontal_alignment = 1
 
-[node name="RecordLabel" type="Label" parent="Center/Column"]
+[node name="RecordLabel" type="Label" parent="Top"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
 text = "灰 50　　最高フェーズ 0"
 horizontal_alignment = 1
 
-[node name="WarningLabel" type="Label" parent="Center/Column"]
+[node name="WarningLabel" type="Label" parent="Top"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 16)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.541176, 0.239216, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 
-[node name="Buttons" type="HBoxContainer" parent="Center/Column"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 16
-
-[node name="PlayButton" type="Button" parent="Center/Column/Buttons"]
+[node name="PlayButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 0)
-layout_mode = 2
+custom_minimum_size = Vector2(120, 32)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -138.0
+offset_right = 160.0
+offset_bottom = -106.0
+grow_vertical = 0
 text = "PLAY"
 
-[node name="PrayButton" type="Button" parent="Center/Column/Buttons"]
+[node name="Right" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -160.0
+offset_top = -160.0
+offset_right = -40.0
+offset_bottom = -84.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="PrayButton" type="Button" parent="Right"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 0)
+custom_minimum_size = Vector2(120, 32)
 layout_mode = 2
 text = "PRAY"
 
-[node name="ZukanButton" type="Button" parent="Center/Column/Buttons"]
+[node name="ZukanButton" type="Button" parent="Right"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 0)
+custom_minimum_size = Vector2(120, 32)
 layout_mode = 2
 text = "図鑑"
 
-[node name="HowTo" type="Label" parent="Center/Column"]
-layout_mode = 2
+[node name="HowTo" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -32.0
+grow_horizontal = 2
+grow_vertical = 0
 theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_howto")
 text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc・P で一時停止
 時間内に焚き火を目標温度まで上げよう。左端に追いつかれたら終わり"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="ResetDialog" type="Control" parent="."]
 unique_name_in_owner = true
