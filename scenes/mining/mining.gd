@@ -101,6 +101,7 @@ var tuning := TuningPanel.new()
 
 
 func _ready() -> void:
+	Audio.start_run_music()
 	_board.position.y = BOARD_TOP
 	rng.randomize()
 	_board.setup(randi(), Cards.diamond_bonus(cards), Cards.gold_chance(cards))
@@ -195,6 +196,8 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 			_end(Cause.COLD)
 	if not _over:
 		_step_warning(delta)
+		# 炎が虹の間は BGM を盛り上がる曲にする（0060）。
+		Audio.set_rainbow(momentum() >= Campfire.RAINBOW_MOMENTUM, delta)
 		_refresh()
 
 

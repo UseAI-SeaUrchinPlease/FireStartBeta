@@ -131,8 +131,72 @@ func _run() -> void:
 
 	_run_title_reset()
 	_run_sounds()
+	_run_music()
 
 	await _run_cards()
+
+
+## BGM（0060）。Audio の音量はテストから step で進める。
+func _run_music() -> void:
+	for track in Audio.MUSIC:
+		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV
+		_check(stream != null and stream.get_length() > 0.0 and stream.format == AudioStreamWAV.FORMAT_QOA
+			and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the music %s is compressed and loops" % track)
+	Audio.set_process(false)
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	_check(Audio.music == &"", "the title is silent")
+	title.queue_free()
+
+	var mining := _start()
+	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "a run plays the mining music")
+	Audio.step(Audio.FADE_SECONDS)
+	_check(Audio.music_level(&"mining") == 1.0, "the mining music fades in")
+	var pace := Rules.target_heat(1) / Rules.phase_seconds
+	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * Campfire.RAINBOW_MOMENTUM)
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(Audio.music == &"miningdopa" and Audio.music_playing(&"miningdopa"), "a rainbow fire switches to the dopa music")
+	Audio.step(Audio.FADE_SECONDS)
+	_check(Audio.music_level(&"miningdopa") == 1.0 and Audio.music_level(&"mining") == 0.0 and Audio.music_playing(&"mining"),
+		"the mining music keeps playing quietly under the dopa music")
+	Audio.set_rainbow(false, Audio.RAINBOW_HOLD_SECONDS - 0.1)
+	_check(Audio.music == &"miningdopa", "the dopa music holds for a while after the rainbow")
+	Audio.set_rainbow(false, 0.2)
+	_check(Audio.music == &"mining", "the mining music comes back after the hold")
+	Audio.set_rainbow(true, 0.01)
+	Audio.set_rainbow(false, 1.0)
+	Audio.set_rainbow(true, 0.01)
+	Audio.set_rainbow(false, 1.5)
+	_check(Audio.music == &"miningdopa", "a flickering rainbow keeps the dopa music")
+	Audio.step(Audio.FADE_SECONDS)
+
+	get_tree().paused = true
+	Audio.step(Audio.PAUSE_FADE_SECONDS)
+	var player: AudioStreamPlayer = Audio._music_players[&"miningdopa"]
+	_check(is_equal_approx(player.volume_db, Audio.MUSIC[&"miningdopa"] + Audio.PAUSE_DB), "pausing turns the music down")
+	get_tree().paused = false
+	Audio.step(Audio.PAUSE_FADE_SECONDS)
+	_check(is_equal_approx(player.volume_db, Audio.MUSIC[&"miningdopa"]), "resuming turns the music back up")
+	mining.queue_free()
+
+	Audio.stop_music()
+	Audio.step(Audio.FADE_SECONDS)
+	_check(not Audio.music_playing(&"mining") and not Audio.music_playing(&"miningdopa"), "game over stops the music")
+
+	var chosen := {}
+	for i in 20:
+		Audio.stop_music()
+		Audio.step(Audio.FADE_SECONDS)
+		Audio.rng.seed = i
+		Audio.play_pray_music()
+		chosen[Audio.music] = true
+	_check(chosen.size() == 2 and chosen.has(&"pray") and chosen.has(&"pray2"), "the gacha picks one of the two songs at random")
+	var playing := Audio.music
+	Audio.play_pray_music()
+	_check(Audio.music == playing, "coming back to the gacha keeps the same song")
+	Audio.stop_music()
+	Audio.step(Audio.FADE_SECONDS)
+	Audio.set_process(true)
 
 
 func _run_sounds() -> void:
