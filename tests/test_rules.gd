@@ -43,6 +43,28 @@ func _init() -> void:
 		plain_diamonds += plain.column(i).count(Rules.Block.DIAMOND)
 		shiny_diamonds += shiny.column(i).count(Rules.Block.DIAMOND)
 	_check(shiny_diamonds > plain_diamonds, "the diamond bonus gives more diamonds")
+	# 銅は石の分から取り、乱数は増やさない（0043）: 銅を足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
+	var before := RandomNumberGenerator.new()
+	before.seed = 42
+	var generated := ColumnGenerator.new(42)
+	var kept := true
+	for i in range(ColumnGenerator.OPEN_COLUMNS, 60):
+		var d := i - ColumnGenerator.OPEN_COLUMNS
+		var diamond_rate := minf(0.26, 0.015 + 0.0018 * d)
+		var wood_rate := maxf(0.12, 0.72 - 0.012 * d)
+		var cells := generated.column(i)
+		for row in ColumnGenerator.ROWS:
+			var expected := Rules.Block.STONE
+			if before.randf() < ColumnGenerator.EMPTY_CHANCE:
+				expected = Rules.Block.EMPTY
+			else:
+				var roll := before.randf()
+				if roll < diamond_rate:
+					expected = Rules.Block.DIAMOND
+				elif roll < diamond_rate + wood_rate:
+					expected = Rules.Block.WOOD
+			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] == Rules.Block.COPPER)
+	_check(kept, "copper only replaces stone, so empty, diamond and wood cells stay where they were")
 
 	var sizes: Array[int] = []
 	var inside := true
@@ -56,13 +78,22 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 30, "the 30 cards are all defined")
+	_check(Cards.ALL.size() == 34, "the 34 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
 			described = described and Cards.describe(card.id, lv) != ""
 	_check(described, "every card describes every level")
-	_check(is_equal_approx(Cards.stone_dig_rate({"crush": 5}), 0.4), "stone crusher Lv5 cuts 60%")
+	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.4), "stone crusher Lv5 cuts 60%")
+	_check(Cards.dig_time_rate({"crush": 5}, Rules.Block.COPPER) == 1.0, "stone crusher leaves copper alone")
+	var crushers := {"crushw": Rules.Block.WOOD, "crush": Rules.Block.STONE, "crushc": Rules.Block.COPPER,
+		"crushg": Rules.Block.GOLD, "crushd": Rules.Block.DIAMOND}
+	var crushers_ok := true
+	for id: String in crushers:
+		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), 0.76)
+	_check(crushers_ok, "every material has its own crusher")
+	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
+		"harder materials have rarer crushers")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")

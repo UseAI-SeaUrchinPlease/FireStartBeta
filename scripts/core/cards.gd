@@ -8,6 +8,21 @@ const SPARK_HEAT := 3.0
 const SPARK_COLOR := Color("ff8a3d")
 ## 図鑑で伏せる名前と効果。
 const HIDDEN := "？？？"
+## 素材ごとの砕きのカード（0026、0045）。
+const CRUSH_IDS: Dictionary[Rules.Block, String] = {
+	Rules.Block.WOOD: "crushw",
+	Rules.Block.STONE: "crush",
+	Rules.Block.COPPER: "crushc",
+	Rules.Block.GOLD: "crushg",
+	Rules.Block.DIAMOND: "crushd",
+}
+const BLOCK_NAMES: Dictionary[Rules.Block, String] = {
+	Rules.Block.WOOD: "木",
+	Rules.Block.STONE: "石",
+	Rules.Block.COPPER: "銅",
+	Rules.Block.GOLD: "金",
+	Rules.Block.DIAMOND: "ダイヤ",
+}
 ## 試作の定義順。あとから足したカードは、近いカードの次か各レア度の最後に置く。id はセーブに書くので変えない。
 const ALL: Array[Dictionary] = [
 	{"id": "mspd", "name": "採掘速度", "rarity": "N"},
@@ -20,12 +35,15 @@ const ALL: Array[Dictionary] = [
 	{"id": "wind", "name": "追い風", "rarity": "N"},
 	{"id": "ash", "name": "灰拾い", "rarity": "N"},
 	{"id": "crush", "name": "石砕き", "rarity": "N"},
+	{"id": "crushw", "name": "木砕き", "rarity": "N"},
+	{"id": "crushc", "name": "銅砕き", "rarity": "N"},
 	{"id": "bless", "name": "祝福", "rarity": "R"},
 	{"id": "spark", "name": "火の粉", "rarity": "R"},
 	{"id": "streak", "name": "連続採掘", "rarity": "R"},
 	{"id": "dia", "name": "ダイヤの輝き", "rarity": "R"},
 	{"id": "chain", "name": "連鎖", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
+	{"id": "crushg", "name": "金砕き", "rarity": "R"},
 	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
 	{"id": "pierce", "name": "貫通掘り", "rarity": "SR"},
 	{"id": "goldw", "name": "黄金の木", "rarity": "SR"},
@@ -34,6 +52,7 @@ const ALL: Array[Dictionary] = [
 	{"id": "sand", "name": "時の砂", "rarity": "SR"},
 	{"id": "rain", "name": "ダイヤの雨", "rarity": "SR"},
 	{"id": "freeze", "name": "氷結", "rarity": "SR"},
+	{"id": "crushd", "name": "ダイヤ砕き", "rarity": "SR"},
 	{"id": "meteor", "name": "流星群", "rarity": "SSR"},
 	{"id": "drill", "name": "ドリルラッシュ", "rarity": "SSR"},
 	{"id": "erupt", "name": "大噴火", "rarity": "SSR"},
@@ -107,8 +126,9 @@ static func ash_multiplier(cards: Dictionary) -> float:
 	return 1.0 + 0.1 * level(cards, "ash") + 0.25 * level(cards, "ashr")
 
 
-static func stone_dig_rate(cards: Dictionary) -> float:
-	return 1.0 - 0.12 * level(cards, "crush")
+## その素材の採掘時間に掛ける倍率（砕きのカード）。
+static func dig_time_rate(cards: Dictionary, block: Rules.Block) -> float:
+	return 1.0 - 0.12 * level(cards, CRUSH_IDS.get(block, ""))
 
 
 static func pieces(cards: Dictionary) -> int:
@@ -237,6 +257,9 @@ static func book_lines(card: Dictionary, lv: int) -> PackedStringArray:
 
 static func describe(id: String, lv: int) -> String:
 	var only := {id: lv}
+	var crushed: Variant = CRUSH_IDS.find_key(id)
+	if crushed != null:
+		return "%sの採掘時間 -%d%%" % [BLOCK_NAMES[crushed], roundi(100.0 * (1.0 - dig_time_rate(only, crushed)))]
 	match id:
 		"mspd":
 			return "採掘速度 +%d%%" % (20 * lv)
@@ -256,8 +279,6 @@ static func describe(id: String, lv: int) -> String:
 			return "スクロール速度 -%d%%" % roundi(100.0 * (1.0 - scroll_rate(only)))
 		"ash":
 			return "獲得する灰 +%d%%" % (10 * lv)
-		"crush":
-			return "石の採掘時間 -%d%%" % (12 * lv)
 		"bless":
 			return "1ブロックで%d個" % pieces(only)
 		"spark":
