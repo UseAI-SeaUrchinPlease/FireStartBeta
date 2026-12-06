@@ -2,8 +2,8 @@ class_name Rules
 extends RefCounted
 ## 仮決めの数値と式（docs/todo.md）。テストは static var を差し替えて、数値を直しても壊れないようにする。
 
-## GOLD はカード「黄金の木」で木から変わる。掘る時間と温度は木から出す（Mining・Board）。
-enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD }
+## GOLD はカード「黄金の木」で木から変わる。値は 石＜銅＜金＜ダイヤ の順（0043）。
+enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER }
 
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
@@ -12,11 +12,15 @@ static var start_ash := 50
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
+	Block.COPPER: 0.8,
+	Block.GOLD: 1.0,
 	Block.DIAMOND: 1.2,
 }
 static var heat: Dictionary[Block, float] = {
 	Block.WOOD: 1.0,
 	Block.STONE: 5.0,
+	Block.COPPER: 7.0,
+	Block.GOLD: 8.0,
 	Block.DIAMOND: 10.0,
 }
 

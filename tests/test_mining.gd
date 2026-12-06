@@ -12,8 +12,8 @@ func _ready() -> void:
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
 	Rules.phase_seconds = 10.0
 	Rules.base_scroll_speed = 0.0
-	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.DIAMOND: 0.2}
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.DIAMOND: 1.0}
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
 	if _failures == 0:
@@ -180,9 +180,7 @@ func _run_cards() -> void:
 		_check(chained == always, "a chain breaks the same block next door only when it rolls")
 		mining.queue_free()
 
-	Rules.dig_seconds[Rules.Block.WOOD] = 100.0
-	Rules.dig_seconds[Rules.Block.STONE] = 100.0
-	Rules.dig_seconds[Rules.Block.DIAMOND] = 100.0
+	Rules.dig_seconds = {Rules.Block.WOOD: 100.0, Rules.Block.STONE: 100.0, Rules.Block.COPPER: 100.0, Rules.Block.GOLD: 100.0, Rules.Block.DIAMOND: 100.0}
 	mining = _start({"streak": 1, "crush": 5})
 	board = mining.get_node("%Board")
 	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 40.0), "stone crusher shortens stone")
@@ -196,7 +194,7 @@ func _run_cards() -> void:
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(mining.dig_rate(), 1.0), "streak resets after a pause")
 	mining.queue_free()
-	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.DIAMOND: 0.2}
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
 
 	await _run_sr()
 	await _run_ssr()
@@ -230,23 +228,26 @@ func _run_sr() -> void:
 	board.setup(1)
 	cell = _block_cell(board, 5)
 	board.set_block(cell, Rules.Block.GOLD)
-	_check(board.dig_seconds(Rules.Block.GOLD) == Rules.dig_seconds[Rules.Block.WOOD], "gold digs like wood")
+	_check(board.dig_seconds(Rules.Block.GOLD) == Rules.dig_seconds[Rules.Block.GOLD], "gold digs at its own speed")
 	mining.step(0.25, Vector2.ZERO, cell)
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
-	_check(mining.heat == Rules.heat[Rules.Block.WOOD] * 5.0, "gold is worth five wood")
+	_check(mining.heat == Rules.heat[Rules.Block.GOLD], "gold is worth its own heat")
 	mining.queue_free()
 
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 5.0, Rules.Block.DIAMOND: 10.0}
-	mining = _start({"alch": 1}, always)
-	board = mining.get_node("%Board")
-	board.setup(1)
-	cell = _block_cell(board, 5)
-	board.set_block(cell, Rules.Block.STONE)
-	mining.step(0.25, Vector2.ZERO, cell)
-	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
-	_check(mining.heat == 10.0, "alchemy turns stone into diamond heat")
-	mining.queue_free()
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.DIAMOND: 1.0}
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 5.0, Rules.Block.COPPER: 7.0, Rules.Block.GOLD: 8.0, Rules.Block.DIAMOND: 10.0}
+	# 錬金術は 木→石→銅→金→ダイヤ→15 と1段ずつ上げる。
+	var upgrades := {Rules.Block.WOOD: 5.0, Rules.Block.STONE: 7.0, Rules.Block.COPPER: 8.0, Rules.Block.GOLD: 10.0, Rules.Block.DIAMOND: 15.0}
+	for block: Rules.Block in upgrades:
+		mining = _start({"alch": 1}, always)
+		board = mining.get_node("%Board")
+		board.setup(1)
+		cell = _block_cell(board, 5)
+		board.set_block(cell, block)
+		mining.step(0.25, Vector2.ZERO, cell)
+		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
+		mining.queue_free()
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 
 	mining = _start({"combo": 5, "sand": 5})
 	board = mining.get_node("%Board")

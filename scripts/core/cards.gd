@@ -8,13 +8,14 @@ const SPARK_HEAT := 3.0
 const SPARK_COLOR := Color("ff8a3d")
 ## 図鑑で伏せる名前と効果。
 const HIDDEN := "？？？"
-## 試作の定義順。id はセーブに書くので変えない。
+## 試作の定義順。あとから足したカードは、近いカードの次か各レア度の最後に置く。id はセーブに書くので変えない。
 const ALL: Array[Dictionary] = [
 	{"id": "mspd", "name": "採掘速度", "rarity": "N"},
 	{"id": "range", "name": "採掘範囲", "rarity": "N"},
 	{"id": "move", "name": "軽い足取り", "rarity": "N"},
 	{"id": "wood", "name": "木の目利き", "rarity": "N"},
 	{"id": "stoneb", "name": "石の目利き", "rarity": "N"},
+	{"id": "copperb", "name": "銅の目利き", "rarity": "N"},
 	{"id": "time", "name": "延長", "rarity": "N"},
 	{"id": "wind", "name": "追い風", "rarity": "N"},
 	{"id": "ash", "name": "灰拾い", "rarity": "N"},
@@ -89,6 +90,8 @@ static func heat_bonus(cards: Dictionary, block: Rules.Block) -> float:
 			return level(cards, "wood")
 		Rules.Block.STONE:
 			return level(cards, "stoneb")
+		Rules.Block.COPPER:
+			return level(cards, "copperb")
 	return 0.0
 
 
@@ -245,6 +248,8 @@ static func describe(id: String, lv: int) -> String:
 			return "木の温度 %d℃" % roundi(Rules.heat[Rules.Block.WOOD] + heat_bonus(only, Rules.Block.WOOD))
 		"stoneb":
 			return "石の温度 %d℃" % roundi(Rules.heat[Rules.Block.STONE] + heat_bonus(only, Rules.Block.STONE))
+		"copperb":
+			return "銅の温度 %d℃" % roundi(Rules.heat[Rules.Block.COPPER] + heat_bonus(only, Rules.Block.COPPER))
 		"time":
 			return "制限時間 +%d秒" % lv
 		"wind":
@@ -270,7 +275,7 @@ static func describe(id: String, lv: int) -> String:
 		"pierce":
 			return "右隣%dマスも同時に掘る" % pierce(only)
 		"goldw":
-			return "木の%d%%が金ブロック（温度×5）" % (10 * lv)
+			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":
 			return "壊すたび%d%%で上位素材の温度になる" % (5 * lv)
 		"combo":

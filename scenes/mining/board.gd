@@ -14,6 +14,7 @@ const COLORS: Dictionary[Rules.Block, Color] = {
 	Rules.Block.STONE: Color("737a85"),
 	Rules.Block.DIAMOND: Color("27bcd6"),
 	Rules.Block.GOLD: Color("c48f18"),
+	Rules.Block.COPPER: Color("c47a2c"),
 }
 const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
 const CRACK_DIRECTIONS: Array[Vector2] = [Vector2(-0.8, -0.6), Vector2(0.7, 0.7), Vector2(0.6, -0.8)]
@@ -101,8 +102,6 @@ func set_block(cell: Vector2i, block: Rules.Block) -> void:
 
 
 func dig_seconds(block: Rules.Block) -> float:
-	if block == Rules.Block.GOLD:
-		return Rules.dig_seconds[Rules.Block.WOOD]
 	return Rules.dig_seconds[block] * (stone_dig_rate if block == Rules.Block.STONE else 1.0)
 
 

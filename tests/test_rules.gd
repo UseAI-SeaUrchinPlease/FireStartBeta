@@ -56,7 +56,7 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 29, "the 29 cards are all defined")
+	_check(Cards.ALL.size() == 30, "the 30 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
@@ -83,6 +83,17 @@ func _init() -> void:
 	for i in 40:
 		gold_only = gold_only and not golden.column(i).has(Rules.Block.WOOD)
 	_check(gold_only, "golden wood turns every wood into gold at 100%")
+	var ore := ColumnGenerator.new(42)
+	var early_copper := 0
+	var late_copper := 0
+	for i in 200:
+		var count := ore.column(i).count(Rules.Block.COPPER)
+		if i < 40:
+			early_copper += count
+		elif i >= 160:
+			late_copper += count
+	_check(late_copper > early_copper, "copper grows deeper in")
+	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 3.0, "copper eye adds to copper")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 

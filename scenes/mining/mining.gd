@@ -32,6 +32,8 @@ const ERUPT_COLOR := Color("ff7a1a")
 const REVIVE_COLOR := Color("ffb347")
 ## 黄金時代のあいだ、どの素材もこの温度より低くならない。
 const GOLDEN_HEAT := 10.0
+## 錬金術でダイヤが上がる先の温度。
+const ALCHEMY_TOP_HEAT := 15.0
 ## 不死鳥で温度不足から戻ったときの残り時間（試作）。
 const REVIVE_SECONDS := 15.0
 const REVIVE_FREEZE_SECONDS := 2.5
@@ -383,21 +385,23 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 			Audio.play(&"power")
 
 
-## 素材の温度（目利きを含む）。金は (木の温度) × 5。
+## 素材の温度（目利きを含む）。
 func _block_heat(block: Rules.Block) -> float:
-	if block == Rules.Block.GOLD:
-		return _block_heat(Rules.Block.WOOD) * 5.0
 	return Rules.heat[block] + Cards.heat_bonus(cards, block)
 
 
-## 錬金術で上がった温度。木→石、石と金→ダイヤ、ダイヤ→15。
+## 錬金術で上がった温度。木→石→銅→金→ダイヤ→15。
 func _alchemy_heat(block: Rules.Block) -> float:
 	match block:
 		Rules.Block.WOOD:
 			return _block_heat(Rules.Block.STONE)
-		Rules.Block.DIAMOND:
-			return 15.0
-	return _block_heat(Rules.Block.DIAMOND)
+		Rules.Block.STONE:
+			return _block_heat(Rules.Block.COPPER)
+		Rules.Block.COPPER:
+			return _block_heat(Rules.Block.GOLD)
+		Rules.Block.GOLD:
+			return _block_heat(Rules.Block.DIAMOND)
+	return ALCHEMY_TOP_HEAT
 
 
 func _blast(cell: Vector2i, center: Vector2) -> void:
