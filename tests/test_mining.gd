@@ -245,7 +245,7 @@ func _run_slide() -> void:
 	var mining := _start()
 	var board: Board = mining.get_node("%Board")
 	var player: Player = mining.get_node("%Player")
-	_check(player.position == Mining.START_CELL * Board.CELL, "the player starts in the middle of a cell in the open columns")
+	_check(player.position == Vector2(2.5, 2.5) * Board.CELL, "the player starts in the middle of a cell in the open columns")
 	board.setup(1)
 	for x in 40:
 		board.block_at(Vector2i(x, 0))
