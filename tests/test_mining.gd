@@ -168,6 +168,14 @@ func _run_music() -> void:
 	Audio.set_rainbow(true, 0.01)
 	Audio.set_rainbow(false, 1.5)
 	_check(Audio.music == &"miningdopa", "a flickering rainbow keeps the dopa music")
+	var hold := Rules.rainbow_music_hold_seconds
+	Rules.rainbow_music_hold_seconds = 0.0
+	Audio.set_rainbow(true, 0.01)
+	_check(Audio.music == &"miningdopa", "a zero hold still plays the dopa music during the rainbow")
+	Audio.set_rainbow(false, 0.01)
+	_check(Audio.music == &"mining", "a zero hold goes back as soon as the rainbow ends")
+	Rules.rainbow_music_hold_seconds = hold
+	Audio.set_rainbow(true, 0.01)
 	Audio.step(Rules.music_fade_seconds)
 
 	get_tree().paused = true
@@ -288,6 +296,7 @@ func _run_tuning(title: Title) -> void:
 		"phase_seconds": {"value": 99.0, "default": 12345.0},
 		"player_speed": {"value": -5.0, "default": Rules.player_speed},
 		"rush_rate": {"value": 3.0, "default": Rules.rush_rate},
+		"music_pause_db": {"value": 5.0, "default": Rules.music_pause_db},
 		"unknown": {"value": 1.0, "default": 1.0},
 	}))
 	file.close()

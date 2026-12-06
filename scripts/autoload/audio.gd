@@ -95,7 +95,7 @@ func set_rainbow(rainbow: bool, delta: float) -> void:
 	if music not in RUN_MUSIC:
 		return
 	_rainbow_hold = Rules.rainbow_music_hold_seconds if rainbow else maxf(_rainbow_hold - delta, 0.0)
-	_fade_to(&"miningdopa" if _rainbow_hold > 0.0 else &"mining")
+	_fade_to(&"miningdopa" if rainbow or _rainbow_hold > 0.0 else &"mining")
 
 
 func _process(delta: float) -> void:
