@@ -24,14 +24,16 @@
 | 炎の金・虹 | 勢いが一定のペースの 2倍で金、3倍で虹。勢いは直近2秒で測る | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0042](decisions/0042-炎は温度の入る勢いで金と虹になり火花を上げる.md) |
 | カードの効果 | 試作のコードの値と振る舞い（石砕きなど素材ごとの砕きは −12l%、採掘範囲は Lv5 まで、錬金術は 木→石→銅→金→ダイヤ→15℃）。祝福・火の粉・連続採掘・連鎖・SR・SSR の細かい動きも試作どおり（黄金時代は周期ごとに始まるよう直した。氷結は画面のブロックの割合で止まる・解ける条件を足した: [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md)） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0027](decisions/0027-カードの効果は試作のコードどおりにする.md)、[0035](decisions/0035-SRの8枚は試作のコードどおりにする.md)、[0037](decisions/0037-SSRの6枚は試作のコードどおりにする.md)、[0045](decisions/0045-素材ごとの砕きのカードを足し高い素材ほどレアにする.md) |
 | 素材の絵の読み込み | 届いた 1000×1000 の PNG（ブロック5枚とキャラ）をそのまま読み、描かれた範囲を切り出して描く（VRAM でおよそ 24MB） | Web 版で重さを確かめる。重ければ 32px に縮めた版を作る | [0046](decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md) |
-| 効果音の音色 | Claude が計算で作ったレトロなチップ音（15音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で15音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
-| 挟まれの点滅 | 赤 #ff4040 と元の色を 0.15 秒ごとに切り替える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。温度の警告（[#34](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/34)）と合わせて見直す | [0050](decisions/0050-前が空いていれば画面の左端がキャラを押して進める.md) |
+| 効果音の音色 | Claude が計算で作ったレトロなチップ音（16音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で16音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
+| 挟まれの点滅 | 赤 #ff4040 と元の色を 0.15 秒ごとに切り替える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。時間切れの警告も同じ赤にした（[0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md)） | [0050](decisions/0050-前が空いていれば画面の左端がキャラを押して進める.md) |
 | 急スクロール | 倍率 ×6、×1 とのあいだを 0.3秒で上げ下げ。素材の割合は列の番号で決まるので、掘り切るほど先の列に早く着き、同じフェーズでも木が減って石・銅・ダイヤが増える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0051](decisions/0051-画面にブロックがなければ次のブロックが入るまでスクロールを速くする.md) |
 | 氷結のボーダー | 起動 50%、解く 20%（画面に全部見えている列のブロックの割合）。起動 ≥ 解く でないと、止める・解くが毎フレーム入れ替わる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md) |
+| 時間切れの警告 | 残り10秒から文字と音、5秒から画面の縁。カチカチの間隔は 1秒 → 0.25秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
+| 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で白へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 
 ## 未決
 
 | 内容 | 分かっていること |
 |---|---|
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| スマホ操作、BGM | スマホ操作は「試作どおり、触れている間掘り、左下の十字キーで動く」と決めたが、一旦スマホは考慮しないことにした。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。焚き火の土台は Claude が描いた（[#31](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/31)）。BGM はまだ何も決めていない。[#9](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/9) スマホ操作、[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) BGM |
+| BGM | スマホ操作はやらない（[0054](decisions/0054-スマホ操作はやらない.md)）。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。焚き火の土台は Claude が描いた（[#31](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/31)）。BGM はまだ何も決めていない。[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) BGM |

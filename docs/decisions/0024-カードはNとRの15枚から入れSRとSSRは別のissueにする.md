@@ -1,7 +1,7 @@
 # 0024 カードはNとRの15枚から入れSRとSSRは別のissueにする
 
 - 日付: 2026-12-05
-- 状態: 確定
+- 状態: 置き換え: 0054（#9 スマホ操作はやらない。ほかは確定のまま）
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#4](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/4)、[共有会話](https://claude.ai/share/8d72f6ec-97d9-4235-8f4a-cc5afcedb992)、[試作](https://claude.ai/artifact/TLMXLhn3uJQqaa6GP3Udey) の CARDS・calcStats
 
