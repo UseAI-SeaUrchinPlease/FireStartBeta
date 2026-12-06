@@ -2,7 +2,9 @@ extends SceneTree
 ## 効果音の wav を assets/sounds/ に書き出す（0048）。音を直したらこれを動かし、そのあと --import する。
 ##   godot --headless --path . --script res://tools/make_sounds.gd
 ##   godot --headless --path . --import
-## 名前は Audio.SOUNDS とそろえる（テストで確かめる）。Autoload の Audio も動くので、wav がまだないと読めないというエラーが出るが、書き出しはできる。
+## 名前は Audio.SOUNDS とそろえる（テストは Audio.SOUNDS の名前の wav があることだけを確かめるので、ここで音を足したら Audio.SOUNDS にも足す）。
+## Autoload の Audio も動くので、wav がまだないと読めないというエラーが出る。clone 直後で .godot がないときは
+## Identifier "Rules" not declared と Failed to instantiate an autoload も出る。どちらも wav の書き出しはできる。
 
 const DIR := "res://assets/sounds"
 const MIX_RATE := 22050
