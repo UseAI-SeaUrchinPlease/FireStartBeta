@@ -43,6 +43,28 @@ func _init() -> void:
 		plain_diamonds += plain.column(i).count(Rules.Block.DIAMOND)
 		shiny_diamonds += shiny.column(i).count(Rules.Block.DIAMOND)
 	_check(shiny_diamonds > plain_diamonds, "the diamond bonus gives more diamonds")
+	# 銅は石の分から取り、乱数は増やさない（0043）: 銅を足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
+	var before := RandomNumberGenerator.new()
+	before.seed = 42
+	var generated := ColumnGenerator.new(42)
+	var kept := true
+	for i in range(ColumnGenerator.OPEN_COLUMNS, 60):
+		var d := i - ColumnGenerator.OPEN_COLUMNS
+		var diamond_rate := minf(0.26, 0.015 + 0.0018 * d)
+		var wood_rate := maxf(0.12, 0.72 - 0.012 * d)
+		var cells := generated.column(i)
+		for row in ColumnGenerator.ROWS:
+			var expected := Rules.Block.STONE
+			if before.randf() < ColumnGenerator.EMPTY_CHANCE:
+				expected = Rules.Block.EMPTY
+			else:
+				var roll := before.randf()
+				if roll < diamond_rate:
+					expected = Rules.Block.DIAMOND
+				elif roll < diamond_rate + wood_rate:
+					expected = Rules.Block.WOOD
+			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] == Rules.Block.COPPER)
+	_check(kept, "copper only replaces stone, so empty, diamond and wood cells stay where they were")
 
 	var sizes: Array[int] = []
 	var inside := true
