@@ -138,7 +138,6 @@ func _run() -> void:
 	await _run_cards()
 
 
-## BGM（0060）。Audio の音量はテストから step で進める。
 ## ゲームオーバーの結果は、項目名が左、値が右にそろう（0067）。
 func _run_game_over() -> void:
 	var screen: GameOver = GAME_OVER.instantiate()
@@ -162,6 +161,7 @@ func _run_game_over() -> void:
 	screen.queue_free()
 
 
+## BGM（0060）。Audio の音量はテストから step で進める。
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV
