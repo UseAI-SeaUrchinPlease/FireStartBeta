@@ -9,6 +9,9 @@ static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
 static var player_speed := 100.0
 static var start_ash := 50
+## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
+static var rush_rate := 6.0
+static var rush_ramp_seconds := 0.3
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
