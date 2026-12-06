@@ -1,6 +1,7 @@
 extends SceneTree
 ## 焚き火の土台（組んだ丸太と熾火）のドット絵を images/campfire.png に書き出す（0049）。
-## 見本はキービジュアル「FIRE STARTING」の焚き火。色は届いた wood_planks.png の4色に、樹皮の影（D）と切り口（C）の2色を足した。
+## 見本はキービジュアル「FIRE STARTING」の焚き火。丸太の色は届いた wood_planks.png の4色に樹皮の影（D）と切り口（C）の2色を足し、熾火は3色。
+## 樹皮のてかり（H）と切り口の外の輪（R）は同じ色。
 ##   godot --headless --path . --script res://tools/make_campfire.gd
 ##   godot --headless --path . --import
 
