@@ -58,12 +58,12 @@ func _tile(card: Dictionary, lv: int) -> Button:
 	if lv <= 0:
 		color = color.darkened(0.55)
 		tile.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
-	for state in ["normal", "hover", "pressed", "focus"]:
+	# 選んでいるときの白い枠はテーマの focus を使い、ほかのボタンと同じく点滅させる（0058）。
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = TILE_BACKGROUND.lightened(0.12) if state == "hover" or state == "pressed" else TILE_BACKGROUND
-		style.border_color = Color.WHITE if state == "focus" else color
+		style.bg_color = TILE_BACKGROUND if state == "normal" else TILE_BACKGROUND.lightened(0.12)
+		style.border_color = color
 		style.set_border_width_all(2)
-		style.draw_center = state != "focus"
 		tile.add_theme_stylebox_override(state, style)
 	tile.pressed.connect(func() -> void:
 		_opened_from = tile
