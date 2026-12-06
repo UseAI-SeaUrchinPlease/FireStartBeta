@@ -191,8 +191,22 @@ func _run_zukan_sections() -> void:
 	var ssr: Array = sections[1].get_children()
 	_check(ssr.size() == 6 and ssr.all(func(card: CardView) -> bool: return Cards.find(card.get_meta("id")).rarity == "SSR"),
 		"a section holds only its rarity")
-	var below: Control = ssr[0].find_valid_focus_neighbor(SIDE_BOTTOM)
-	_check(below != null and below.get_parent() == sections[3], "the keyboard moves down into the next rarity")
+	# 下を押し続けると、スクロールが付いてきて N の段まで届く。
+	ssr[0].grab_focus()
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
+	var reached := {}
+	for i in 12:
+		Input.parse_input_event(down)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused:
+			reached[focused.get_parent()] = true
+	_check(reached.has(sections[3]) and reached.has(sections[7]), "the keyboard moves down through every rarity")
+	var scroll: ScrollContainer = zukan.get_node("Margin/Column/Scroll")
+	_check(scroll.scroll_vertical > 0, "the list scrolls to follow the keyboard")
 	zukan.queue_free()
 	MetaProgress.reset_progress()
 
