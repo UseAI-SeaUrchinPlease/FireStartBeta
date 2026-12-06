@@ -71,6 +71,8 @@ var _combo := 0
 var _combo_left := 0.0
 var _freeze_wait := 0.0
 var _freeze_left := 0.0
+## 不死鳥の復活のあとの停止。氷結と違い、画面のブロックの割合では解けない。
+var _hold_left := 0.0
 ## 今の急スクロールの倍率（1 から Rules.rush_rate のあいだをなめらかに動く）。
 var _rush := 1.0
 var _shake := 0.0
@@ -133,7 +135,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	time_left -= delta
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
 	var ratio := _board.visible_block_ratio()
-	_step_timers(delta)
+	_step_timers(delta, ratio)
 	# 止まっている間は急スクロールを上げず、明けてから上げる。
 	var rush_target := Rules.rush_rate if ratio == 0.0 and _scroll_speed() > 0.0 else 1.0
 	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
@@ -232,14 +234,19 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
 
-func _step_timers(delta: float) -> void:
+## ratio は画面に全部見えている列のブロックの割合（氷結の起動と解除に使う）。
+func _step_timers(delta: float, ratio: float) -> void:
 	_combo_left -= delta
 	if _combo_left <= 0.0:
 		_combo = 0
+	_hold_left -= delta
 	_freeze_left -= delta
-	if _freeze_wait > 0.0:
+	if _freeze_left > 0.0 and ratio < Rules.freeze_thaw_ratio:
+		_freeze_left = 0.0
+	if Cards.freeze_interval(cards) > 0.0:
 		_freeze_wait -= delta
-		if _freeze_wait <= 0.0:
+		# 周期が来てもブロックが少なければ保留し、割合が上がった時点で止める。次の周期は止めた時刻から。
+		if _freeze_wait <= 0.0 and ratio >= Rules.freeze_start_ratio:
 			_freeze_wait = Cards.freeze_interval(cards)
 			_freeze_left = Cards.freeze_seconds(cards)
 			_hud.show_banner("FREEZE", "スクロール停止")
@@ -338,7 +345,7 @@ func _revive_caught() -> void:
 	for x in range(column - 1, column + 4):
 		for y in ColumnGenerator.ROWS:
 			_board.clear_block(Vector2i(x, y))
-	_freeze_left = maxf(_freeze_left, REVIVE_FREEZE_SECONDS)
+	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
 	_revived()
 
@@ -498,7 +505,7 @@ func _phase_seconds() -> float:
 
 
 func _scroll_speed() -> float:
-	if _freeze_left > 0.0:
+	if _freeze_left > 0.0 or _hold_left > 0.0:
 		return 0.0
 	return Rules.scroll_speed(phase) * Cards.scroll_rate(cards)
 

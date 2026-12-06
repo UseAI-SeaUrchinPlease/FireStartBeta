@@ -306,7 +306,8 @@ static func describe(id: String, lv: int) -> String:
 		"rain":
 			return "フェーズ開始時にダイヤが%d個出現" % rain_count(only)
 		"freeze":
-			return "%d秒ごとにスクロールが%.1f秒停止" % [roundi(freeze_interval(only)), freeze_seconds(only)]
+			return "%d秒ごと、画面のブロックが%d%%以上ならスクロールが%.1f秒停止" % [
+				roundi(freeze_interval(only)), roundi(Rules.freeze_start_ratio * 100.0), freeze_seconds(only)]
 		"meteor":
 			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
 		"drill":

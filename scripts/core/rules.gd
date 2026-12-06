@@ -12,6 +12,10 @@ static var start_ash := 50
 ## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
 static var rush_rate := 6.0
 static var rush_ramp_seconds := 0.3
+## カード「氷結」は、画面のブロックの割合がこれ以上のときだけ止め（保留していたら超えた時点で止める）、
+## 止まっている間にこれより下がったらすぐ解く（0052）。起動 ≥ 解く にしておく。
+static var freeze_start_ratio := 0.5
+static var freeze_thaw_ratio := 0.2
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
