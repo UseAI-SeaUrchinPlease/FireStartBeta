@@ -15,6 +15,9 @@ func _ready() -> void:
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
 	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
 	Rules.rush_rate = 1.0
+	# 氷結はいつでも止まり、割合では解けない（確かめるテストだけで値を入れる）。
+	Rules.freeze_start_ratio = 0.0
+	Rules.freeze_thaw_ratio = 0.0
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
@@ -222,6 +225,7 @@ func _run_cards() -> void:
 	_run_slide()
 	_run_push()
 	_run_rush()
+	_run_freeze()
 	await _run_sr()
 	await _run_ssr()
 
@@ -375,6 +379,61 @@ func _run_rush() -> void:
 	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "the stop after a revive does not rush")
 	mining.queue_free()
 	Rules.rush_rate = 1.0
+	Rules.base_scroll_speed = 0.0
+
+
+## 氷結は画面のブロックが一定割合あるときだけ止め、減ったらすぐ解く（0052）。
+func _run_freeze() -> void:
+	Rules.base_scroll_speed = 1.0
+	Rules.freeze_start_ratio = 0.5
+	Rules.freeze_thaw_ratio = 0.2
+	var cards := {"freeze": 5}
+	var mining := _start(cards)
+	mining.time_left = 100.0
+	# 列 5 だけの壁は 1/20 ほどで、起動のボーダーより少ない。
+	_wall(mining, [5])
+	mining.step(Cards.freeze_interval(cards) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left <= 0.0, "a freeze waits while few blocks are on screen")
+	var full := []
+	for x in range(4, 40):
+		full.append(x)
+	_wall(mining, full)
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	var frozen_at := mining.scroll_x
+	_check(mining._freeze_left > 0.0, "a waiting freeze starts as soon as the blocks reach the border")
+	_check(is_equal_approx(mining._freeze_wait, Cards.freeze_interval(cards)), "the next freeze is counted from when it started")
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at, "the freeze stops the scroll")
+	# 解くボーダー（20%）と起動のボーダー（50%）のあいだ（6列 / 20列 = 30%）では解けない。
+	_wall(mining, [4, 5, 6, 7, 8, 9])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left > 0.0 and mining.scroll_x == frozen_at, "a freeze holds while the blocks stay between the borders")
+	# 掘って画面のブロックが解くボーダーより減った。
+	_wall(mining, [5])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left <= 0.0 and mining.scroll_x > frozen_at, "a freeze thaws at once when the blocks fall below the border")
+	mining.queue_free()
+
+	# 復活のあとの停止は割合で解けない。氷結と並んで数え、解けるのは氷結だけ。
+	mining = _start(cards)
+	mining.time_left = 100.0
+	_wall(mining, full)
+	mining.step(Cards.freeze_interval(cards) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	mining._revive_caught()
+	_wall(mining, [])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	frozen_at = mining.scroll_x
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left <= 0.0 and mining.scroll_x == frozen_at, "the revive stop does not thaw with the blocks")
+	mining.step(Mining.REVIVE_FREEZE_SECONDS, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x > frozen_at, "the scroll comes back after the revive stop")
+	mining.queue_free()
+	Rules.freeze_start_ratio = 0.0
+	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
 
 
