@@ -134,6 +134,7 @@ func _run() -> void:
 	_run_sounds()
 	_run_music()
 	_run_card_art()
+	_run_skill_popups()
 
 	await _run_cards()
 
@@ -174,6 +175,33 @@ func _run_card_art() -> void:
 	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
 	pray.queue_free()
 	MetaProgress.reset_progress()
+
+
+## 発動したカードのアイコン（0066）。同じカードは「×N」にまとめ、違うカードは上へ積み、1秒で消える。
+func _run_skill_popups() -> void:
+	var popups := SkillPopups.new()
+	add_child(popups)
+	popups.popup("blast", 2)
+	popups.popup("blast", 2)
+	popups.popup("chain", 1)
+	var blast: Node2D = popups.shown["blast"]
+	var chain: Node2D = popups.shown["chain"]
+	_check(popups.shown.size() == 2 and (blast.get_node("Count") as Label).text == "×2" and (blast.get_node("Level") as Label).text == "Lv2",
+		"the same card counts up instead of stacking")
+	_check(chain.position.y < blast.position.y, "another card stacks above")
+	popups.step(SkillPopups.SECONDS * 0.8)
+	popups.popup("blast", 2)
+	popups.step(SkillPopups.SECONDS * 0.3)
+	_check(popups.shown.keys() == ["blast"], "a card that fires again stays while the other fades")
+	popups.step(SkillPopups.SECONDS)
+	_check(popups.shown.is_empty(), "icons fade out after a second")
+	popups.queue_free()
+
+	var mining := _start({"rain": 1})
+	mining.get_node("%Board").setup(1)
+	mining.rain_diamonds()
+	_check(mining.popups.shown.has("rain"), "a card that fires shows its icon above the miner")
+	mining.queue_free()
 
 
 ## BGM（0060）。Audio の音量はテストから step で進める。
