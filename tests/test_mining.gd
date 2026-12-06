@@ -2,6 +2,7 @@ extends Node
 
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
+const ZUKAN := preload("res://scenes/main/Zukan.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 
 var _failures := 0
@@ -172,6 +173,7 @@ func _run_title_reset() -> void:
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
 	_run_title_scene(title)
+	_run_focus_blink(title)
 	title.queue_free()
 
 
@@ -193,6 +195,38 @@ func _run_title_scene(title: Title) -> void:
 	_check(scene.pieces.size() <= ceili(TitleScene.FLY_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
 	var play: Button = title.get_node("%PlayButton")
 	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
+
+
+
+## ボタンはテーマの枠になり、キーボードで選んでいるボタンの白い枠は点滅する（0058）。
+func _run_focus_blink(title: Title) -> void:
+	FocusBlink.set_process(false)
+	var play: Button = title.get_node("%PlayButton")
+	var pray: Button = title.get_node("%PrayButton")
+	var theme: Theme = load("res://assets/theme.tres")
+	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
+	play.grab_focus()
+	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
+	FocusBlink.step(FocusBlink.INTERVAL)
+	_check(play.has_theme_stylebox_override("focus"), "the white frame goes off after the interval")
+	FocusBlink.step(FocusBlink.INTERVAL)
+	_check(not play.has_theme_stylebox_override("focus"), "the white frame comes back")
+	FocusBlink.step(FocusBlink.INTERVAL * 1.5)
+	pray.grab_focus()
+	_check(not play.has_theme_stylebox_override("focus") and not pray.has_theme_stylebox_override("focus"),
+		"moving the choice clears the old button and starts white again")
+	FocusBlink.step(FocusBlink.INTERVAL * 0.6)
+	_check(not pray.has_theme_stylebox_override("focus"), "the newly chosen button stays white for a whole interval")
+	FocusBlink.step(FocusBlink.INTERVAL * 0.4)
+	_check(pray.has_theme_stylebox_override("focus"), "the newly chosen button then blinks")
+	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
+	var zukan: Control = ZUKAN.instantiate()
+	add_child(zukan)
+	var tile: Button = zukan.get_node("%Grid").get_child(0)
+	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
+		"zukan tiles keep their rarity frame and blink like other buttons")
+	zukan.queue_free()
+	FocusBlink.set_process(true)
 
 
 func _run_cards() -> void:
