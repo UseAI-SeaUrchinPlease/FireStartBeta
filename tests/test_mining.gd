@@ -364,6 +364,16 @@ func _run_rush() -> void:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush starts again after the stop")
 	mining.queue_free()
+
+	# 不死鳥の復活のあとの停止の間も上げない。
+	mining = _start({"phoenix": 1})
+	_wall(mining, [])
+	mining._revive_caught()
+	frozen_at = mining.scroll_x
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "the stop after a revive does not rush")
+	mining.queue_free()
 	Rules.rush_rate = 1.0
 	Rules.base_scroll_speed = 0.0
 

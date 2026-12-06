@@ -26,7 +26,7 @@
 | 素材の絵の読み込み | 届いた 1000×1000 の PNG（ブロック5枚とキャラ）をそのまま読み、描かれた範囲を切り出して描く（VRAM でおよそ 24MB） | Web 版で重さを確かめる。重ければ 32px に縮めた版を作る | [0046](decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md) |
 | 効果音の音色 | Claude が計算で作ったレトロなチップ音（15音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で15音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
 | 挟まれの点滅 | 赤 #ff4040 と元の色を 0.15 秒ごとに切り替える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。温度の警告（[#34](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/34)）と合わせて見直す | [0050](decisions/0050-前が空いていれば画面の左端がキャラを押して進める.md) |
-| 急スクロール | 倍率 ×6、×1 とのあいだを 0.3秒で上げ下げ | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0051](decisions/0051-画面にブロックがなければ次のブロックが入るまでスクロールを速くする.md) |
+| 急スクロール | 倍率 ×6、×1 とのあいだを 0.3秒で上げ下げ。素材の割合は列の番号で決まるので、掘り切るほど先の列に早く着き、同じフェーズでも木が減って石・銅・ダイヤが増える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0051](decisions/0051-画面にブロックがなければ次のブロックが入るまでスクロールを速くする.md) |
 
 ## 未決
 
