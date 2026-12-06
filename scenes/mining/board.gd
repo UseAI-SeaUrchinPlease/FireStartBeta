@@ -19,8 +19,8 @@ const COLORS: Dictionary[Rules.Block, Color] = {
 const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
 const CRACK_DIRECTIONS: Array[Vector2] = [Vector2(-0.8, -0.6), Vector2(0.7, 0.7), Vector2(0.6, -0.8)]
 
-## 石の採掘時間に掛ける倍率（カード「石砕き」）。
-var stone_dig_rate := 1.0
+## 素材ごとの採掘時間に掛ける倍率（砕きのカード）。ない素材は 1。
+var dig_time_rates: Dictionary[Rules.Block, float] = {}
 ## 黄金時代のあいだブロックに重ねる金の色。
 var golden := false:
 	set(value):
@@ -102,7 +102,7 @@ func set_block(cell: Vector2i, block: Rules.Block) -> void:
 
 
 func dig_seconds(block: Rules.Block) -> float:
-	return Rules.dig_seconds[block] * (stone_dig_rate if block == Rules.Block.STONE else 1.0)
+	return Rules.dig_seconds[block] * dig_time_rates.get(block, 1.0)
 
 
 func scroll_to(left: float, width: float) -> void:
