@@ -3,6 +3,8 @@ extends Node
 var save_path := "user://beta_meta.json"
 var ash: int = Rules.start_ash
 var best_phase: int = 0
+## 持っているカード {id: レベル}。
+var cards: Dictionary = {}
 var last_ash_gain: int = 0
 
 
@@ -12,16 +14,28 @@ func _ready() -> void:
 
 ## あきらめたときは earns_ash を false にする。灰は増えないが最高フェーズは記録する。
 func record_run(phase: int, total_heat: float, earns_ash := true) -> int:
-	last_ash_gain = Rules.ash_for(phase, total_heat) if earns_ash else 0
+	last_ash_gain = Rules.ash_for(phase, total_heat, Cards.ash_multiplier(cards)) if earns_ash else 0
 	ash += last_ash_gain
 	best_phase = maxi(best_phase, phase)
 	save_to_disk()
 	return last_ash_gain
 
 
+## 灰を払ってカードを引き、保存する。灰が足りなければ何もせず {} を返す。
+func pray(count: int, rng: RandomNumberGenerator) -> Dictionary:
+	if ash < Gacha.cost(count):
+		return {}
+	var result := Gacha.pull(cards, count, rng)
+	ash += result.refund - Gacha.cost(count)
+	cards = result.cards
+	save_to_disk()
+	return result
+
+
 func reset_progress() -> void:
 	ash = Rules.start_ash
 	best_phase = 0
+	cards = {}
 	last_ash_gain = 0
 
 
@@ -34,6 +48,7 @@ func load_from_disk() -> void:
 		return
 	ash = int(data.get("ash", Rules.start_ash))
 	best_phase = int(data.get("best_phase", 0))
+	cards = Cards.sanitize(data.get("cards"))
 
 
 func save_to_disk() -> void:
@@ -41,4 +56,5 @@ func save_to_disk() -> void:
 	file.store_string(JSON.stringify({
 		"ash": ash,
 		"best_phase": best_phase,
+		"cards": cards,
 	}))

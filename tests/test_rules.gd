@@ -11,9 +11,17 @@ func _init() -> void:
 	Rules.base_scroll_speed = 10.0
 	_check(is_equal_approx(Rules.scroll_speed(1), 10.0), "phase 1 scrolls at the base speed")
 	_check(is_equal_approx(Rules.scroll_speed(3), 12.4), "each phase adds 0.12 of the base")
+	Rules.warning_seconds = 10.0
+	Rules.warning_tick_slow = 1.0
+	Rules.warning_tick_fast = 0.25
+	_check(is_equal_approx(Rules.warning_tick_interval(10.0), 1.0), "the warning ticks every second at first")
+	_check(is_equal_approx(Rules.warning_tick_interval(5.0), 0.625), "the tick interval shrinks in proportion")
+	_check(is_equal_approx(Rules.warning_tick_interval(0.0), 0.25), "the warning ticks fastest at zero")
+	_check(Rules.warning_tick_interval(20.0) == 1.0 and Rules.warning_tick_interval(-1.0) == 0.25, "the interval stays between slow and fast")
 
 	_check(Rules.ash_for(1, 0.0) == 2, "a run that dies at once still gives 2 ash")
 	_check(Rules.ash_for(3, 120.0) == 28, "ash is (n-1)*8 + heat/12 + 2")
+	_check(Rules.ash_for(3, 120.0, 1.35) == 37, "the card multiplier applies before rounding down")
 
 	var a := ColumnGenerator.new(42)
 	var b := ColumnGenerator.new(42)
@@ -34,12 +42,162 @@ func _init() -> void:
 	for i in 40:
 		differs = differs or other.column(i) != ColumnGenerator.new(42).column(i)
 	_check(differs, "another seed gives another board")
+	var plain := ColumnGenerator.new(42)
+	var shiny := ColumnGenerator.new(42, 0.15)
+	var plain_diamonds := 0
+	var shiny_diamonds := 0
+	for i in 40:
+		plain_diamonds += plain.column(i).count(Rules.Block.DIAMOND)
+		shiny_diamonds += shiny.column(i).count(Rules.Block.DIAMOND)
+	_check(shiny_diamonds > plain_diamonds, "the diamond bonus gives more diamonds")
+	# 銅は石の分から取り、乱数は増やさない（0043）: 銅を足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
+	var before := RandomNumberGenerator.new()
+	before.seed = 42
+	var generated := ColumnGenerator.new(42)
+	var kept := true
+	for i in range(ColumnGenerator.OPEN_COLUMNS, 60):
+		var d := i - ColumnGenerator.OPEN_COLUMNS
+		var diamond_rate := minf(0.26, 0.015 + 0.0018 * d)
+		var wood_rate := maxf(0.12, 0.72 - 0.012 * d)
+		var cells := generated.column(i)
+		for row in ColumnGenerator.ROWS:
+			var expected := Rules.Block.STONE
+			if before.randf() < ColumnGenerator.EMPTY_CHANCE:
+				expected = Rules.Block.EMPTY
+			else:
+				var roll := before.randf()
+				if roll < diamond_rate:
+					expected = Rules.Block.DIAMOND
+				elif roll < diamond_rate + wood_rate:
+					expected = Rules.Block.WOOD
+			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] == Rules.Block.COPPER)
+	_check(kept, "copper only replaces stone, so empty, diamond and wood cells stay where they were")
+
+	var sizes: Array[int] = []
+	var inside := true
+	for lv in Cards.MAX_LEVEL + 1:
+		var shape := Cards.range_shape({"range": lv})
+		sizes.append(shape.size())
+		var unique := {}
+		for offset in shape:
+			unique[offset] = true
+			inside = inside and absi(offset.x) <= 2 and absi(offset.y) <= 2
+		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
+	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
+	_check(inside, "the range stays inside 5x5")
+	_check(Cards.ALL.size() == 34, "the 34 cards are all defined")
+	var described := true
+	for card in Cards.ALL:
+		for lv in range(1, Cards.MAX_LEVEL + 1):
+			described = described and Cards.describe(card.id, lv) != ""
+	_check(described, "every card describes every level")
+	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.4), "stone crusher Lv5 cuts 60%")
+	_check(Cards.dig_time_rate({"crush": 5}, Rules.Block.COPPER) == 1.0, "stone crusher leaves copper alone")
+	var crushers := {"crushw": Rules.Block.WOOD, "crush": Rules.Block.STONE, "crushc": Rules.Block.COPPER,
+		"crushg": Rules.Block.GOLD, "crushd": Rules.Block.DIAMOND}
+	var crushers_ok := true
+	for id: String in crushers:
+		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), 0.76)
+	_check(crushers_ok, "every material has its own crusher")
+	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
+		"harder materials have rarer crushers")
+	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
+	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.35), "both ash cards add up")
+	_check(Cards.lines({}).is_empty(), "no cards, no lines")
+	_check(Cards.lines({"bless": 2, "mspd": 1}) == PackedStringArray(["N 採掘速度 Lv1　採掘速度 +20%", "R 祝福 Lv2　1ブロックで3個"]),
+		"lines follow the card order")
+	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
+		"loading keeps known cards and clamps levels to 1-5")
+	_check(Cards.sanitize(null) == {}, "an old save has no cards")
+
+	var pierced := Cards.range_shape({"pierce": 1})
+	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
+	_check(Cards.range_shape({"range": 1, "pierce": 1}).size() == 6, "piercing does not repeat range cells")
+	# ドリルラッシュの道は Lv で太くなり（Lv l は採掘範囲 Lv(l−1) の形）、採掘範囲と貫通掘りでは広がらない（0056）。
+	var drill_sizes: Array[int] = []
+	for lv in range(1, Cards.MAX_LEVEL + 1):
+		drill_sizes.append(Cards.drill_shape({"drill": lv, "range": 5, "pierce": 5}).size())
+		_check(Cards.drill_shape({"drill": lv}) == Cards.range_shape({"range": lv - 1}), "drill Lv%d uses the range Lv%d shape" % [lv, lv - 1])
+	_check(drill_sizes == [1, 5, 9, 13, 21], "the drill path grows with its level only")
+	var golden := ColumnGenerator.new(42, 0.0, 1.0)
+	var gold_only := true
+	for i in 40:
+		gold_only = gold_only and not golden.column(i).has(Rules.Block.WOOD)
+	_check(gold_only, "golden wood turns every wood into gold at 100%")
+	var ore := ColumnGenerator.new(42)
+	var early_copper := 0
+	var late_copper := 0
+	for i in 200:
+		var count := ore.column(i).count(Rules.Block.COPPER)
+		if i < 40:
+			early_copper += count
+		elif i >= 160:
+			late_copper += count
+	_check(late_copper > early_copper, "copper grows deeper in")
+	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 3.0, "copper eye adds to copper")
+	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
+	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
+
+	var bless := Cards.find("bless")
+	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未所持"]), "a card you do not own stays hidden")
+	var shown := Cards.book_lines(bless, 2)
+	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("1ブロックで3個") and shown[3].ends_with("？？？"),
+		"the book shows effects up to your level and hides the rest")
+
+	_check(Gacha.cost(1) == 5 and Gacha.cost(10) == 50, "a pull costs 5 ash")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var owned := {"mspd": 2}
+	var pulled := Gacha.pull(owned, 1000, rng)
+	var draws: Array[Dictionary] = pulled.draws
+	_check(owned == {"mspd": 2}, "pulling does not change the cards it was given")
+	_check(draws.size() == 1000, "1000 pulls give 1000 cards")
+	var rarities_match := true
+	var guaranteed := true
+	for block in 100:
+		var rare := false
+		for i in range(block * 10, block * 10 + 10):
+			rare = rare or draws[i].rarity != "N"
+			rarities_match = rarities_match and Cards.find(draws[i].id).rarity == draws[i].rarity
+		guaranteed = guaranteed and rare
+	_check(rarities_match, "each card comes from its own rarity")
+	_check(guaranteed, "every 10 pulls hold an R or better")
+	var capped := true
+	for id in pulled.cards:
+		capped = capped and pulled.cards[id] >= 1 and pulled.cards[id] <= Cards.MAX_LEVEL
+	_check(capped, "levels stay between 1 and the cap")
+	var full := {}
+	for card in Cards.ALL:
+		full[card.id] = Cards.MAX_LEVEL
+	var refunded := Gacha.pull(full, 10, rng)
+	var expected_refund := 0
+	for draw: Dictionary in refunded.draws:
+		expected_refund += Gacha.REFUNDS[draw.rarity]
+	_check(refunded.refund == expected_refund and refunded.cards == full, "cards at the cap turn into ash")
+	var rows := Gacha.summarize({}, draws)
+	var total := 0
+	var order_ok := true
+	for i in rows.size():
+		total += rows[i].count
+		if i > 0:
+			order_ok = order_ok and Gacha.RARITY_ORDER.find(rows[i - 1].rarity) <= Gacha.RARITY_ORDER.find(rows[i].rarity)
+	_check(total == 1000 and order_ok, "the summary counts every card, rarest first")
 
 	_check(Campfire.flame_color(0.0) == Campfire.FLAME_COLORS[0], "an empty fire is red")
 	_check(Campfire.flame_color(1.0) == Campfire.FLAME_COLORS[-1], "a fire at the target is white")
 	_check(Campfire.flame_color(3.0) == Campfire.FLAME_COLORS[-1], "the colour stops at white past the target")
+	_check(Campfire.blaze_color(0.5, 1.5, 0.0) == Campfire.flame_color(0.5), "a steady pace keeps the plain colour")
+	_check(Campfire.blaze_color(0.5, 2.0 + 0.999, 0.0).is_equal_approx(Campfire.flame_color(0.5).lerp(Campfire.GOLD_COLOR, 0.999)),
+		"a fast pace turns the fire gold")
+	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
 	var mid := Campfire.flame_color(0.15)
 	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
+	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
+	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
+	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
 
 	if _failures == 0:
 		print("test_rules: OK")

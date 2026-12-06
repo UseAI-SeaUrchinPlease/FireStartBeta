@@ -1,10 +1,46 @@
 extends Node
+## 効果音と BGM を鳴らす。効果音の wav は tools/make_sounds.gd で作る（0048）。BGM は届いた曲（assets/bgm/、0060）。
 
-const MIX_RATE := 22050
+const SOUNDS: Array[StringName] = [
+	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
+	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
+	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR",
+]
+## ブロックが壊れたときの音。素材ごとに変える。
+const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
+	Rules.Block.WOOD: &"break_wood",
+	Rules.Block.STONE: &"break_stone",
+	Rules.Block.COPPER: &"break_copper",
+	Rules.Block.GOLD: &"break_gold",
+	Rules.Block.DIAMOND: &"break_diamond",
+}
 const POOL_SIZE := 8
-const AMPLITUDE := 0.3
+## BGM と、ffmpeg の ebur128 で測った曲ごとの大きさ（LUFS）。Rules.music_lufs にそろえる（0060）。
+const MUSIC: Dictionary[StringName, float] = {
+	&"mining": -18.6,
+	&"miningdopa": -17.3,
+	&"pray": -21.5,
+	&"pray2": -26.4,
+}
+## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
+const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
+## ガチャの曲。開くたびにどちらかを選ぶ。
+const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
+## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
+const PAUSE_FADE_SECONDS := 0.2
+const SILENT_DB := -80.0
 
-var _streams: Dictionary[StringName, AudioStreamWAV] = {}
+## 今聞こえるようにしている曲（なければ空）。
+var music: StringName = &""
+## ガチャの曲を選ぶ乱数。テストは seed を決める。
+var rng := RandomNumberGenerator.new()
+var _music_players: Dictionary[StringName, AudioStreamPlayer] = {}
+## 曲ごとの音の大きさ（振幅、0〜1）。入れ替えはこれを直線に動かす。
+var _levels: Dictionary[StringName, float] = {}
+var _pause_level := 1.0
+var _rainbow_hold := 0.0
+
+var _streams: Dictionary[StringName, AudioStream] = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player := 0
 
@@ -12,14 +48,20 @@ var _next_player := 0
 func _ready() -> void:
 	# 一時停止中に押したボタンの音も鳴らす。
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_streams[&"break"] = _to_stream(_mix(_noise(0.12, 18.0), _sweep(140.0, 60.0, 0.14, 12.0, false)))
-	_streams[&"phase_clear"] = _to_stream(_notes([523.0, 659.0, 784.0, 1047.0], 0.1, true))
-	_streams[&"game_over"] = _to_stream(_notes([392.0, 330.0, 262.0], 0.16, false))
-	_streams[&"menu_select"] = _to_stream(_sweep(600.0, 900.0, 0.08, 15.0, true))
+	# preload にしない: wav を作る前でもこのスクリプトを読めるようにする。
+	for sound in SOUNDS:
+		_streams[sound] = load("res://assets/sounds/%s.wav" % sound)
 	for i in POOL_SIZE:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_players.append(player)
+	rng.randomize()
+	for track in MUSIC:
+		var player := AudioStreamPlayer.new()
+		player.stream = load("res://assets/bgm/%s.wav" % track)
+		add_child(player)
+		_music_players[track] = player
+		_levels[track] = 0.0
 
 
 func play(sound: StringName) -> void:
@@ -29,61 +71,66 @@ func play(sound: StringName) -> void:
 	player.play()
 
 
-func _sweep(from_hz: float, to_hz: float, duration: float, decay: float, square: bool) -> PackedFloat32Array:
-	var count := int(MIX_RATE * duration)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var phase := 0.0
-	for i in count:
-		var t := float(i) / count
-		phase += TAU * lerpf(from_hz, to_hz, t) / MIX_RATE
-		var wave := signf(sin(phase)) if square else sin(phase)
-		samples[i] = wave * exp(-decay * t)
-	return samples
+## ランを始めた。mining を頭から鳴らし、虹の状態を戻す。
+func start_run_music() -> void:
+	for track in RUN_MUSIC:
+		_music_players[track].stop()
+		_levels[track] = 0.0
+	_rainbow_hold = 0.0
+	_fade_to(&"mining")
 
 
-func _noise(duration: float, decay: float) -> PackedFloat32Array:
-	var count := int(MIX_RATE * duration)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1
-	var smoothed := 0.0
-	for i in count:
-		var t := float(i) / count
-		smoothed = lerpf(smoothed, rng.randf_range(-1.0, 1.0), 0.35)
-		samples[i] = smoothed * exp(-decay * t)
-	return samples
+## ガチャを開いた。ガチャの曲が鳴っていれば続け、なければどちらかを選ぶ。
+func play_pray_music() -> void:
+	if music not in PRAY_MUSIC:
+		_fade_to(PRAY_MUSIC[rng.randi() % PRAY_MUSIC.size()])
 
 
-func _notes(frequencies: Array[float], note_duration: float, square: bool) -> PackedFloat32Array:
-	var samples := PackedFloat32Array()
-	for hz in frequencies:
-		samples.append_array(_sweep(hz, hz, note_duration, 6.0, square))
-	return samples
+func stop_music() -> void:
+	music = &""
 
 
-func _mix(a: PackedFloat32Array, b: PackedFloat32Array) -> PackedFloat32Array:
-	var samples := PackedFloat32Array()
-	samples.resize(maxi(a.size(), b.size()))
-	for i in samples.size():
-		var value := 0.0
-		if i < a.size():
-			value += a[i]
-		if i < b.size():
-			value += b[i]
-		samples[i] = value
-	return samples
+## ラン中、ゲームの時間で毎フレーム呼ぶ。虹の間と、消えてから 2秒は dopa にする。
+func set_rainbow(rainbow: bool, delta: float) -> void:
+	if music not in RUN_MUSIC:
+		return
+	_rainbow_hold = Rules.rainbow_music_hold_seconds if rainbow else maxf(_rainbow_hold - delta, 0.0)
+	_fade_to(&"miningdopa" if rainbow or _rainbow_hold > 0.0 else &"mining")
 
 
-func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
-	var bytes := PackedByteArray()
-	bytes.resize(samples.size() * 2)
-	for i in samples.size():
-		bytes.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * AMPLITUDE * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = MIX_RATE
-	stream.stereo = false
-	stream.data = bytes
-	return stream
+func _process(delta: float) -> void:
+	step(delta)
+
+
+## 音量を進める。テストは _process を止めてこれを直接呼ぶ。
+func step(delta: float) -> void:
+	var paused := get_tree().paused
+	_pause_level = move_toward(_pause_level, db_to_linear(Rules.music_pause_db) if paused else 1.0, delta / PAUSE_FADE_SECONDS)
+	for track in MUSIC:
+		var player := _music_players[track]
+		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / maxf(Rules.music_fade_seconds, 0.01))
+		var level := _levels[track] * _pause_level
+		player.volume_db = maxf(gain_db(track) + linear_to_db(level), SILENT_DB) if level > 0.0 else SILENT_DB
+		# 消えた曲は止める。ラン中の2曲は、戻ったら続きから鳴るように絞ったまま鳴らす。
+		if _levels[track] == 0.0 and player.playing and not (music in RUN_MUSIC and track in RUN_MUSIC):
+			player.stop()
+
+
+func _fade_to(track: StringName) -> void:
+	music = track
+	if not _music_players[track].playing:
+		_music_players[track].play()
+
+
+## 曲を Rules.music_lufs にそろえるために足す量（dB）。
+func gain_db(track: StringName) -> float:
+	return Rules.music_lufs - MUSIC[track]
+
+
+## テスト用: 曲の音の大きさ（0〜1）と鳴っているか。
+func music_level(track: StringName) -> float:
+	return _levels[track]
+
+
+func music_playing(track: StringName) -> bool:
+	return _music_players[track].playing

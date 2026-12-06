@@ -1,7 +1,10 @@
 extends Node
 
 const MINING := preload("res://scenes/mining/Mining.tscn")
+const TITLE := preload("res://scenes/main/Title.tscn")
+const ZUKAN := preload("res://scenes/main/Zukan.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
+const TEST_TUNING_PATH := "user://tuning_test.json"
 
 var _failures := 0
 var _result: Dictionary = {}
@@ -11,10 +14,18 @@ func _ready() -> void:
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
 	Rules.phase_seconds = 10.0
 	Rules.base_scroll_speed = 0.0
-	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.DIAMOND: 0.2}
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.DIAMOND: 1.0}
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
+	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
+	Rules.rush_rate = 1.0
+	# 氷結はいつでも止まり、割合では解けない（確かめるテストだけで値を入れる）。
+	Rules.freeze_start_ratio = 0.0
+	Rules.freeze_thaw_ratio = 0.0
+	# 時間切れの警告は出さない（フェーズが 10秒なので、出すとどのテストでも始めから鳴る）。
+	Rules.warning_seconds = 0.0
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_TUNING_PATH))
 	if _failures == 0:
 		print("test_mining: OK")
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -50,21 +61,39 @@ func _run() -> void:
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
 
 	var player: Player = mining.get_node("%Player")
-	var wall := false
-	for row in [2, 3]:
-		wall = wall or board.is_solid(Vector2i(5, row))
+	var overlapped := false
 	for i in 60:
 		mining.step(0.05, Vector2.RIGHT, Mining.NO_CELL)
-	_check(not wall or player.right_edge() <= 5 * Board.CELL, "the player cannot walk into blocks")
+		overlapped = overlapped or player._blocked(player.position, board)
+	_check(not overlapped, "the player never overlaps a block")
 	for i in 60:
 		mining.step(0.05, Vector2.UP, Mining.NO_CELL)
-	_check(player.position.y >= Player.SIZE / 2.0, "the player stays inside the board")
+	_check(player.position.y >= Player.SIZE.y / 2.0, "the player stays inside the board")
+	mining.queue_free()
+
+	# フレームが跳んで1回で大きく動いても、壁や盤面の端を飛び越えない（#46）。
+	mining = _start()
+	board = mining.get_node("%Board")
+	player = mining.get_node("%Player")
+	player.position = Vector2(2.5, 0.5) * Board.CELL
+	mining.step(0.5, Vector2.UP, Mining.NO_CELL)
+	_check(player.position.y >= Player.SIZE.y / 2.0, "a long frame does not carry the player above the board")
+	player.position = Vector2(2.5, ColumnGenerator.ROWS - 0.5) * Board.CELL
+	mining.step(0.5, Vector2.DOWN, Mining.NO_CELL)
+	_check(player.position.y <= ColumnGenerator.ROWS * Board.CELL - Player.SIZE.y / 2.0, "a long frame does not carry the player below the board")
+	player.position = Vector2(2.5, 2.5) * Board.CELL
+	var first_wall := 5
+	while not board.is_solid(Vector2i(first_wall, 2)):
+		first_wall += 1
+	mining.step(3.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.right_edge() <= first_wall * Board.CELL, "a long frame does not carry the player through a block")
 	mining.queue_free()
 
 	Rules.base_scroll_speed = 1000.0
 	mining = _start()
+	_wall(mining, [3])
 	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
-	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the scroll catching the player is game over")
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the scroll catching a player pinned against a wall is game over")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
@@ -79,11 +108,971 @@ func _run() -> void:
 	MetaProgress.reset_progress()
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash + gain and MetaProgress.best_phase == 5, "ash and best phase survive a reload")
+	MetaProgress.cards = {"ash": 1, "bless": 2}
+	_check(MetaProgress.record_run(3, 120.0) == Rules.ash_for(3, 120.0, 1.1), "ash cards raise the ash")
+	MetaProgress.reset_progress()
+	_check(MetaProgress.cards.is_empty(), "resetting removes the cards")
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.cards == {"ash": 1, "bless": 2}, "cards survive a reload")
+	MetaProgress.reset_progress()
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	MetaProgress.ash = Gacha.cost(1) - 1
+	_check(MetaProgress.pray(1, rng).is_empty() and MetaProgress.ash == Gacha.cost(1) - 1, "a pull needs enough ash")
+	MetaProgress.ash = Gacha.cost(10)
+	var prayed := MetaProgress.pray(10, rng)
+	_check(MetaProgress.ash == prayed.refund and not MetaProgress.cards.is_empty(), "a pull spends ash and adds cards")
+	var drawn := MetaProgress.cards.duplicate()
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.cards == drawn, "pulled cards are saved")
+	MetaProgress.reset_progress()
+
+	_run_title_reset()
+	_run_sounds()
+	_run_music()
+
+	await _run_cards()
 
 
-func _start() -> Mining:
+## BGM（0060）。Audio の音量はテストから step で進める。
+func _run_music() -> void:
+	for track in Audio.MUSIC:
+		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV
+		_check(stream != null and stream.get_length() > 0.0 and stream.format == AudioStreamWAV.FORMAT_QOA
+			and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the music %s is compressed and loops" % track)
+	Audio.set_process(false)
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	_check(Audio.music == &"", "the title is silent")
+	title.queue_free()
+
+	var mining := _start()
+	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "a run plays the mining music")
+	Audio.step(Rules.music_fade_seconds)
+	_check(Audio.music_level(&"mining") == 1.0, "the mining music fades in")
+	var pace := Rules.target_heat(1) / Rules.phase_seconds
+	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * Campfire.RAINBOW_MOMENTUM)
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(Audio.music == &"miningdopa" and Audio.music_playing(&"miningdopa"), "a rainbow fire switches to the dopa music")
+	Audio.step(Rules.music_fade_seconds)
+	_check(Audio.music_level(&"miningdopa") == 1.0 and Audio.music_level(&"mining") == 0.0 and Audio.music_playing(&"mining"),
+		"the mining music keeps playing quietly under the dopa music")
+	Audio.set_rainbow(false, Rules.rainbow_music_hold_seconds - 0.1)
+	_check(Audio.music == &"miningdopa", "the dopa music holds for a while after the rainbow")
+	Audio.set_rainbow(false, 0.2)
+	_check(Audio.music == &"mining", "the mining music comes back after the hold")
+	Audio.set_rainbow(true, 0.01)
+	Audio.set_rainbow(false, 1.0)
+	Audio.set_rainbow(true, 0.01)
+	Audio.set_rainbow(false, 1.5)
+	_check(Audio.music == &"miningdopa", "a flickering rainbow keeps the dopa music")
+	var hold := Rules.rainbow_music_hold_seconds
+	Rules.rainbow_music_hold_seconds = 0.0
+	Audio.set_rainbow(true, 0.01)
+	_check(Audio.music == &"miningdopa", "a zero hold still plays the dopa music during the rainbow")
+	Audio.set_rainbow(false, 0.01)
+	_check(Audio.music == &"mining", "a zero hold goes back as soon as the rainbow ends")
+	Rules.rainbow_music_hold_seconds = hold
+	Audio.set_rainbow(true, 0.01)
+	Audio.step(Rules.music_fade_seconds)
+
+	get_tree().paused = true
+	Audio.step(Audio.PAUSE_FADE_SECONDS)
+	var player: AudioStreamPlayer = Audio._music_players[&"miningdopa"]
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(&"miningdopa") + Rules.music_pause_db), "pausing turns the music down")
+	get_tree().paused = false
+	Audio.step(Audio.PAUSE_FADE_SECONDS)
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(&"miningdopa")), "resuming turns the music back up")
+	# 数値設定で BGM 全体の大きさを上げると、曲ごとの差を保ったまま上がる。
+	var lufs := Rules.music_lufs
+	Rules.music_lufs += 6.0
+	Audio.step(0.01)
+	_check(is_equal_approx(player.volume_db, lufs + 6.0 - Audio.MUSIC[&"miningdopa"]), "the BGM loudness in Rules moves every song")
+	Rules.music_lufs = lufs
+	mining.queue_free()
+
+	Audio.stop_music()
+	Audio.step(Rules.music_fade_seconds)
+	_check(not Audio.music_playing(&"mining") and not Audio.music_playing(&"miningdopa"), "game over stops the music")
+
+	var chosen := {}
+	for i in 20:
+		Audio.stop_music()
+		Audio.step(Rules.music_fade_seconds)
+		Audio.rng.seed = i
+		Audio.play_pray_music()
+		chosen[Audio.music] = true
+	_check(chosen.size() == 2 and chosen.has(&"pray") and chosen.has(&"pray2"), "the gacha picks one of the two songs at random")
+	var playing := Audio.music
+	Audio.play_pray_music()
+	_check(Audio.music == playing, "coming back to the gacha keeps the same song")
+	Audio.stop_music()
+	Audio.step(Rules.music_fade_seconds)
+	Audio.set_process(true)
+
+
+func _run_sounds() -> void:
+	for sound in Audio.SOUNDS:
+		var stream := load("res://assets/sounds/%s.wav" % sound) as AudioStreamWAV
+		_check(stream != null and stream.get_length() > 0.0, "the sound %s loads as a wav" % sound)
+		# 圧縮すると音が変わるので、取り込みは非圧縮（16bit）のまま。
+		_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS, "the sound %s is imported uncompressed" % sound)
+	var break_sounds := {}
+	for block: Rules.Block in Rules.Block.values():
+		if block != Rules.Block.EMPTY:
+			_check(Audio.BREAK_SOUNDS.get(block, &"") in Audio.SOUNDS, "block %d has a break sound" % block)
+			break_sounds[Audio.BREAK_SOUNDS.get(block)] = true
+	_check(break_sounds.size() == Rules.Block.size() - 1, "each material breaks with its own sound")
+
+
+func _run_title_reset() -> void:
+	MetaProgress.ash = 999
+	MetaProgress.cards = {"bless": 3}
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	title.press_name(0)
+	title.press_name(1000)
+	_check(title.press_name(3000) == 1, "a long gap starts the count again")
+	title.press_name(3100)
+	title.press_name(3200)
+	_check((title.get_node("%WarningLabel") as Label).text.contains("あと2回"), "the warning starts from the third press")
+	title.press_name(3300)
+	_check(not title.get_node("%ResetDialog").visible, "four presses do not ask yet")
+	title.press_name(3400)
+	_check(title.get_node("%ResetDialog").visible, "five quick presses ask before resetting")
+	title._close_reset()
+	_check(MetaProgress.ash == 999, "cancelling keeps the data")
+	for i in Title.RESET_PRESSES:
+		title.press_name(5000 + i * 100)
+	title._on_confirm_reset()
+	_check(MetaProgress.ash == Rules.start_ash and MetaProgress.cards.is_empty() and MetaProgress.best_phase == 0,
+		"confirming resets to a new save")
+	MetaProgress.ash = 1
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
+	_run_title_scene(title)
+	_run_focus_blink(title)
+	_run_tuning(title)
+	title.queue_free()
+
+
+## 数値設定（0059）。テストの固定値を初期値として控え、終わりに戻す。
+func _run_tuning(title: Title) -> void:
+	Tuning.save_path = TEST_TUNING_PATH
+	Tuning.capture_defaults()
+	# Rules の static var はすべて画面の行にある（Rules に足したら Tuning.ROWS にも足す）。
+	var source := FileAccess.get_file_as_string("res://scripts/core/rules.gd")
+	var regex := RegEx.create_from_string("(?m)^static var (\\w+)")
+	var keys: Array[String] = []
+	for row in Tuning.ROWS:
+		keys.append(row.key.split(".")[0])
+	var found_vars := regex.search_all(source)
+	_check(found_vars.size() >= 14, "the test finds the Rules static vars")
+	for found in found_vars:
+		_check(keys.has(found.get_string(1)), "the tuning screen lists Rules.%s" % found.get_string(1))
+
+	var phase := Rules.phase_seconds
+	Tuning.set_value("phase_seconds", phase + 5.0)
+	Tuning.set_value("dig_seconds.WOOD", 0.45)
+	Tuning.set_value("start_ash", 70.0)
+	_check(Rules.phase_seconds == phase + 5.0 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45 and Rules.start_ash == 70,
+		"tuning changes Rules at once")
+	_check(Tuning.changed_keys() == ["phase_seconds", "start_ash", "dig_seconds.WOOD"], "tuning lists the changed values")
+	_check(Tuning.export_text().contains("dig_seconds.WOOD") and Tuning.export_text().contains("0.45"), "tuning exports the changed values")
+	_check(Tuning.save(), "tuning saves")
+	Tuning.reset_all()
+	_check(Tuning.changed_keys().is_empty() and Rules.phase_seconds == phase and Tuning.export_text() == "", "reset all goes back to the defaults")
+	Tuning.load_saved()
+	_check(Tuning.changed_keys().size() == 3 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45, "saved values come back")
+	Tuning.reset("start_ash")
+	_check(Tuning.changed_keys().size() == 2, "a single row goes back")
+	Tuning.reset_all()
+
+	# 初期値が変わった行、下限より小さい値、知らない名前は読まない。
+	var file := FileAccess.open(TEST_TUNING_PATH, FileAccess.WRITE)
+	file.store_string(JSON.stringify({
+		"phase_seconds": {"value": 99.0, "default": 12345.0},
+		"player_speed": {"value": -5.0, "default": Rules.player_speed},
+		"rush_rate": {"value": 3.0, "default": Rules.rush_rate},
+		"music_pause_db": {"value": 5.0, "default": Rules.music_pause_db},
+		"unknown": {"value": 1.0, "default": 1.0},
+	}))
+	file.close()
+	Tuning.load_saved()
+	_check(Tuning.changed_keys() == ["rush_rate"], "stale, out of range and unknown saved values are dropped")
+	Tuning.reset_all()
+
+	Tuning.set_value("freeze_thaw_ratio", Rules.freeze_start_ratio + 0.1)
+	_check(Tuning.check_note("freeze_start_ratio") != "" and Tuning.check_note("rush_rate") == "", "a broken rule shows a note")
+	Tuning.reset_all()
+
+	# Shift＋ロゴで開き、初期化の回数は数えない。
+	title.press_name(100000)
+	_check(title.press_name(100100, true) == 1 and title.tuning.visible, "shift-clicking the logo opens tuning without counting")
+	var row: Dictionary = title.tuning.rows["player_speed"]
+	row.spin.value = Rules.player_speed + 50.0
+	_check(Tuning.is_changed("player_speed") and not row.reset.disabled, "the screen changes Rules")
+	var band: TuningBand = title._band
+	band.refresh()
+	_check(band.shown and title.get_node("Top").offset_top > 10.0, "the red band shows and the title moves below it")
+	row.reset.pressed.emit()
+	band.refresh()
+	_check(not Tuning.is_changed("player_speed") and not band.shown, "the row resets and the band goes away")
+	title.tuning.close()
+	_check(not title.tuning.visible, "tuning closes")
+
+	# ラン中: 閉じたら移動速度を掛け直す。帯が出ると HUD の右上が下がる。
+	var mining := _start({"move": 2})
+	Tuning.set_value("player_speed", Rules.player_speed + 40.0)
+	mining.apply_tuning()
+	_check(is_equal_approx(mining.get_node("%Player").speed, Rules.player_speed * Cards.move_speed(mining.cards)), "closing tuning in a run applies the move speed")
+	var top_right: Control = mining.get_node("%Hud/TopRight")
+	var before := top_right.offset_top
+	mining.get_node("%Hud").shift_for_band(true)
+	_check(top_right.offset_top == before + TuningBand.HEIGHT, "the band pushes the HUD down")
+	mining.queue_free()
+	Tuning.reset_all()
+	Tuning.defaults.clear()
+
+
+## タイトルの場面: ロゴが出て、粒が積んだブロックから出て、焚き火に着いたら消える。
+func _run_title_scene(title: Title) -> void:
+	var logo := (title.get_node("%NameButton") as Button).icon
+	_check(logo != null and logo.get_width() > 0, "the title shows the logo")
+	var scene: TitleScene = title.get_node("%Scene")
+	scene.set_process(false)
+	scene.rng.seed = 1
+	scene.pieces.clear()
+	var spawned: int = scene._spawned
+	scene.step(TitleScene.SPAWN_SECONDS)
+	_check(scene._spawned > spawned and not scene.pieces.is_empty(), "pieces fly toward the fire")
+	var first: Dictionary = scene.pieces[0]
+	for i in 12:
+		scene.step(TitleScene.FLY_SECONDS / 10.0)
+	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
+	_check(scene.pieces.size() <= ceili(TitleScene.FLY_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
+	var play: Button = title.get_node("%PlayButton")
+	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
+
+
+
+## ボタンはテーマの枠になり、キーボードで選んでいるボタンの白い枠は点滅する（0058）。
+func _run_focus_blink(title: Title) -> void:
+	FocusBlink.set_process(false)
+	var play: Button = title.get_node("%PlayButton")
+	var pray: Button = title.get_node("%PrayButton")
+	var theme: Theme = load("res://assets/theme.tres")
+	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
+	play.grab_focus()
+	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
+	FocusBlink.step(FocusBlink.INTERVAL)
+	_check(play.has_theme_stylebox_override("focus"), "the white frame goes off after the interval")
+	FocusBlink.step(FocusBlink.INTERVAL)
+	_check(not play.has_theme_stylebox_override("focus"), "the white frame comes back")
+	FocusBlink.step(FocusBlink.INTERVAL * 1.5)
+	pray.grab_focus()
+	_check(not play.has_theme_stylebox_override("focus") and not pray.has_theme_stylebox_override("focus"),
+		"moving the choice clears the old button and starts white again")
+	FocusBlink.step(FocusBlink.INTERVAL * 0.6)
+	_check(not pray.has_theme_stylebox_override("focus"), "the newly chosen button stays white for a whole interval")
+	FocusBlink.step(FocusBlink.INTERVAL * 0.4)
+	_check(pray.has_theme_stylebox_override("focus"), "the newly chosen button then blinks")
+	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
+	var zukan: Control = ZUKAN.instantiate()
+	add_child(zukan)
+	var tile: Button = zukan.get_node("%Grid").get_child(0)
+	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
+		"zukan tiles keep their rarity frame and blink like other buttons")
+	zukan.queue_free()
+	FocusBlink.set_process(true)
+
+
+func _run_cards() -> void:
+	var mining := _start({"time": 3, "move": 5, "bless": 2})
+	_check(mining.time_left == 13.0, "extension adds to the phase time")
+	_check(mining.get_node("%Player").speed == Rules.player_speed * 1.5, "light steps speed up the player")
+	_check((mining.get_node("%CardList") as Label).text.contains("祝福 Lv2"), "the pause menu lists the cards")
+	mining.add_heat(Rules.target_heat(1))
+	_check(mining.time_left == 13.0, "extension also applies to the next phase")
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	var cell := _block_cell(board, 5)
+	mining.step(0.25, Vector2.ZERO, cell)
+	_check(mining.get_node("%Flying").get_child_count() == 3, "blessing sends 1 + level pieces")
+	await get_tree().create_timer(Mining.FLY_SECONDS + 2 * Mining.PIECE_DELAY + 0.2).timeout
+	_check(mining.heat == 3.0, "each blessed piece carries the full heat")
+	mining.queue_free()
+
+	mining = _start({"spark": 1}, func(_chance: float) -> bool: return true)
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
+	_check(mining.get_node("%Flying").get_child_count() == 2, "a spark flies with the piece")
+	await get_tree().create_timer(Mining.FLY_SECONDS + Mining.SPARK_DELAY + 0.2).timeout
+	_check(mining.heat == 1.0 + Cards.SPARK_HEAT, "a spark adds its heat")
+	mining.queue_free()
+
+	mining = _start({"range": 1, "mspd": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	var beyond := cell + Vector2i(1, 0)
+	var beyond_block := board.block_at(beyond)
+	mining.step(0.11, Vector2.ZERO, cell - Vector2i(1, 0))
+	_check(board.block_at(cell) == Rules.Block.EMPTY, "the range digs a block next to an empty cursor cell, faster with digging speed")
+	_check(board.block_at(beyond) == beyond_block, "the range stops at its shape")
+	mining.queue_free()
+
+	for always in [true, false]:
+		mining = _start({"chain": 1}, func(_chance: float) -> bool: return always)
+		board = mining.get_node("%Board")
+		board.setup(1)
+		var pair := _same_pair(board)
+		mining.step(0.25, Vector2.ZERO, pair[0])
+		var chained := board.block_at(pair[1]) == Rules.Block.EMPTY
+		_check(chained == always, "a chain breaks the same block next door only when it rolls")
+		mining.queue_free()
+
+	Rules.dig_seconds = {Rules.Block.WOOD: 100.0, Rules.Block.STONE: 100.0, Rules.Block.COPPER: 100.0, Rules.Block.GOLD: 100.0, Rules.Block.DIAMOND: 100.0}
+	mining = _start({"streak": 1, "crush": 5})
+	board = mining.get_node("%Board")
+	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 40.0), "stone crusher shortens stone")
+	var crushed := _start({"crushd": 5})
+	var crushed_board: Board = crushed.get_node("%Board")
+	_check(is_equal_approx(crushed_board.dig_seconds(Rules.Block.DIAMOND), 40.0) and is_equal_approx(crushed_board.dig_seconds(Rules.Block.STONE), 100.0),
+		"a diamond crusher shortens only diamond")
+	crushed.queue_free()
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	for i in 3:
+		mining.step(1.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 1.3), "streak speeds up digging while digging")
+	mining.step(5.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 1.5), "streak stops at its cap")
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.dig_rate(), 1.0), "streak resets after a pause")
+	mining.queue_free()
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
+
+	await _run_corridor()
+	_run_slide()
+	_run_push()
+	_run_rush()
+	_run_freeze()
+	_run_warning()
+	_run_autopause()
+	await _run_sr()
+	await _run_ssr()
+
+	Rules.base_scroll_speed = 100.0
+	mining = _start({"wind": 5})
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+## 画面の左端がキャラを押す（0050）。盤面は始めの3列のあとを空けるか、壁を置いて確かめる。
+func _run_push() -> void:
+	var mining: Mining
+	var player: Player
+	# 24px/s は位置が float32 で丸められる速さ（前はここで押す繰り返しが終わらなかった）。
+	for speed in [60.0, 24.0]:
+		Rules.base_scroll_speed = speed
+		mining = _start()
+		_wall(mining, [])
+		player = mining.get_node("%Player")
+		var pinned := false
+		for i in 300:
+			mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+			pinned = pinned or player.pinned
+		_check(_result.is_empty() and player.position.x - Player.SIZE.x / 2.0 >= mining.scroll_x - 0.01,
+			"an open way ahead lets the scroll push the player along at %d px/s" % speed)
+		_check(not pinned and player.modulate == Color.WHITE, "being pushed alone shows nothing at %d px/s" % speed)
+		mining.queue_free()
+	Rules.base_scroll_speed = 60.0
+
+	mining = _start()
+	_wall(mining, [])
+	player = mining.get_node("%Player")
+	for i in 120:
+		mining.step(1.0 / 60.0, Vector2.LEFT, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "walking left out of the screen is still caught")
+	mining.queue_free()
+
+	# 右を入れていても押す。スクロールをキャラより速くして、押されなければ追いつかれるようにする。
+	Rules.base_scroll_speed = Rules.player_speed * 3.0
+	mining = _start()
+	_wall(mining, [])
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(_result.is_empty(), "the scroll pushes a player who is walking right")
+	mining.queue_free()
+	Rules.base_scroll_speed = 60.0
+
+	# 押されて壁に当たったとき、上下の入力があれば通り道への補助は効かず、入力どおり動く。
+	mining = _start()
+	_wall(mining, [4], 2)
+	player = mining.get_node("%Player")
+	player.position.y += 10.0
+	# 左端を、押すと壁（x 128）に当たる所まで進める。追いつかれる前の数フレームだけ見る。
+	mining.scroll_x = 4 * Board.CELL - 10.0
+	var before_y := player.position.y
+	for i in 6:
+		mining.step(1.0 / 60.0, Vector2.DOWN, Mining.NO_CELL)
+	_check(_result.is_empty() and player.position.y > before_y + 5.0, "an up or down input turns off the slide while pushed")
+	mining.queue_free()
+
+	mining = _start()
+	_wall(mining, [4])
+	player = mining.get_node("%Player")
+	var blinked := false
+	# 左端が体の左端（x 112）に届くのは約 1.87 秒、右端（x 128）を過ぎるのは約 2.13 秒。
+	for i in 125:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+		blinked = blinked or (player.pinned and player.modulate == Player.PINNED_COLOR)
+	_check(blinked, "a player pinned against a wall blinks red")
+	# 左を入れるとすぐ追いつかれるので、1フレームだけ入れて点滅が続くかを見る。
+	var blink_time := player._pinned_time
+	mining.step(1.0 / 60.0, Vector2.LEFT, Mining.NO_CELL)
+	_check(_result.is_empty() and player.pinned and player._pinned_time > blink_time, "a pinned player keeps blinking while pressing left")
+	_check(player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL and not player._blocked(player.position, mining.get_node("%Board")),
+		"the push stops in front of the wall")
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "a pinned player is caught")
+	mining.queue_free()
+
+	# 列 4 を行 2 だけ空けた壁。キャラは行 2 の真ん中から 10px 下にいる（行 2 と 3 にまたがる）。
+	mining = _start()
+	_wall(mining, [4], 2)
+	player = mining.get_node("%Player")
+	player.position.y += 10.0
+	for i in 180:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty() and player.position.x > 5 * Board.CELL, "a pushed player slides into the corridor")
+	_check(not player.pinned and player.modulate == Color.WHITE, "the blinking stops once the push goes through")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+## 画面に全部見えている列にブロックがなければ急スクロール（0051）。
+func _run_rush() -> void:
+	var mining := _start()
+	_wall(mining, [5])
+	var board: Board = mining.get_node("%Board")
+	var columns := floori(mining.get_viewport_rect().size.x / Board.CELL)
+	_check(is_equal_approx(board.visible_block_ratio(), 1.0 / columns), "the ratio counts blocks in the fully visible columns")
+	board.scroll_to(16.0, mining.get_viewport_rect().size.x)
+	_check(is_equal_approx(board.visible_block_ratio(), 1.0 / (columns - 1)), "a partly visible column is not counted")
+	mining.queue_free()
+
+	Rules.base_scroll_speed = 24.0
+	Rules.rush_rate = 6.0
+	mining = _start()
+	# 全部見えている列は空。列 30 の壁が全部見えたら（左端が 31×32 − 画面の幅を過ぎたら）元に戻る。
+	_wall(mining, [30])
+	var enters := 31 * Board.CELL - mining.get_viewport_rect().size.x
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush speeds up smoothly")
+	for i in 30:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining._rush, 6.0), "an empty screen scrolls six times faster")
+	_check(mining.get_node("%Hud")._scroll_label.text == "×1.00", "the HUD rate leaves the rush out")
+	while mining.scroll_x < enters and _result.is_empty():
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush slows down smoothly once blocks come in")
+	for i in 30:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining._rush, 1.0) and _result.is_empty(), "the scroll is back to normal and the player was pushed along")
+	mining.queue_free()
+
+	# 氷結で止まっている間は急スクロールを上げず、明けてから上げる。
+	mining = _start({"freeze": 5})
+	_wall(mining, [])
+	# 氷結が明けるまでに制限時間（テストでは10秒）が尽きないようにする。
+	mining.time_left = 100.0
+	mining.step(Cards.freeze_interval({"freeze": 5}) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	var frozen_at := mining.scroll_x
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "a stopped scroll does not rush")
+	while mining.scroll_x == frozen_at and _result.is_empty():
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush starts again after the stop")
+	mining.queue_free()
+
+	# 不死鳥の復活のあとの停止の間も上げない。
+	mining = _start({"phoenix": 1})
+	_wall(mining, [])
+	mining._revive_caught()
+	frozen_at = mining.scroll_x
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "the stop after a revive does not rush")
+	mining.queue_free()
+	Rules.rush_rate = 1.0
+	Rules.base_scroll_speed = 0.0
+
+
+## 氷結は画面のブロックが一定割合あるときだけ止め、減ったらすぐ解く（0052）。
+func _run_freeze() -> void:
+	Rules.base_scroll_speed = 1.0
+	Rules.freeze_start_ratio = 0.5
+	Rules.freeze_thaw_ratio = 0.2
+	var cards := {"freeze": 5}
+	var mining := _start(cards)
+	mining.time_left = 100.0
+	# 列 5 だけの壁は 1/20 ほどで、起動のボーダーより少ない。
+	_wall(mining, [5])
+	mining.step(Cards.freeze_interval(cards) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left <= 0.0, "a freeze waits while few blocks are on screen")
+	var full := []
+	for x in range(4, 40):
+		full.append(x)
+	_wall(mining, full)
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	var frozen_at := mining.scroll_x
+	_check(mining._freeze_left > 0.0, "a waiting freeze starts as soon as the blocks reach the border")
+	_check(is_equal_approx(mining._freeze_wait, Cards.freeze_interval(cards)), "the next freeze is counted from when it started")
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at, "the freeze stops the scroll")
+	# 解くボーダー（20%）と起動のボーダー（50%）のあいだ（6列 / 20列 = 30%）では解けない。
+	_wall(mining, [4, 5, 6, 7, 8, 9])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left > 0.0 and mining.scroll_x == frozen_at, "a freeze holds while the blocks stay between the borders")
+	# 掘って画面のブロックが解くボーダーより減った。
+	_wall(mining, [5])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left <= 0.0 and mining.scroll_x > frozen_at, "a freeze thaws at once when the blocks fall below the border")
+	mining.queue_free()
+
+	# 復活のあとの停止は割合で解けない。氷結と並んで数え、解けるのは氷結だけ。
+	mining = _start(cards)
+	mining.time_left = 100.0
+	_wall(mining, full)
+	mining.step(Cards.freeze_interval(cards) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	mining._revive_caught()
+	_wall(mining, [])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	frozen_at = mining.scroll_x
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left <= 0.0 and mining.scroll_x == frozen_at, "the revive stop does not thaw with the blocks")
+	mining.step(Mining.REVIVE_FREEZE_SECONDS, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x > frozen_at, "the scroll comes back after the revive stop")
+	mining.queue_free()
+	Rules.freeze_start_ratio = 0.0
+	Rules.freeze_thaw_ratio = 0.0
+	Rules.base_scroll_speed = 0.0
+
+
+## ゲームから離れたら一時停止し、フレームが跳んでも進めすぎない（0057）。
+func _run_autopause() -> void:
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the game opens the pause menu")
+	# close() は音を鳴らし、テストの終わりに鳴りかけの音が残るので、音なしで閉じる。
+	menu.hide()
+	get_tree().paused = false
+	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the window opens the pause menu")
+	menu.hide()
+	get_tree().paused = false
+	mining._over = true
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not menu.visible and not get_tree().paused, "leaving after the run is over does not pause")
+	get_tree().paused = false
+	mining.queue_free()
+
+	mining = _start()
+	var before := mining.time_left
+	mining._process(1.0)
+	_check(is_equal_approx(before - mining.time_left, Rules.max_frame_seconds), "a long frame advances the run by the frame cap only")
+	mining.queue_free()
+
+
+func _run_warning() -> void:
+	# テストのフェーズは 10秒なので、警告は 5秒・縁は 2.5秒にして、フェーズが進めば消えることを確かめる。
+	Rules.warning_seconds = 5.0
+	Rules.warning_edge_seconds = 2.5
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var heat_label: Label = mining.get_node("%HeatLabel")
+	var edge: WarningEdge = mining.get_node("%WarningEdge")
+	var origin := heat_label.position
+	mining.step(4.9, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.warning_level() == 0 and mining._ticks == 0, "no warning while more than the warning seconds are left")
+	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.warning_level() == 1 and mining._ticks == 1, "the warning ticks as soon as it starts")
+	_check(heat_label.modulate != Color.WHITE and not edge.visible, "the first stage reddens the text without the edge")
+	while mining.time_left > 0.05:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	# 間隔は 1秒から 0.25秒へ詰まる: 1 + ∫ dt / (0.25 + 0.15t) ≒ 10回。
+	_check(mining._ticks >= 9 and mining._ticks <= 11, "the ticks speed up toward the end (%d)" % mining._ticks)
+	_check(mining.warning_level() == 2 and edge.visible, "the edge shows in the last seconds")
+	hud.tick()
+	var pulsed := edge.strength
+	hud._process(Hud.PULSE_SECONDS)
+	_check(edge.strength < pulsed, "the edge pulses with the tick and fades")
+	mining.add_heat(Rules.target_heat(1))
+	_check(mining.warning_level() == 0, "the warning stops when the phase moves on")
+	_check(heat_label.modulate == Color.WHITE and heat_label.position == origin and not edge.visible,
+		"the text and the edge go back at once")
+	var ticks: int = mining._ticks
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._ticks == ticks, "no ticks after the warning stops")
+	# 時の砂や不死鳥で残りが警告の秒数を超えたら止まる。
+	mining.time_left = 3.0
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._ticks == ticks + 1, "the warning ticks at once when it starts again")
+	mining.time_left = Rules.warning_seconds + 1.0
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.warning_level() == 0 and heat_label.modulate == Color.WHITE, "the warning stops when time is added")
+	mining.queue_free()
+	Rules.warning_seconds = 0.0
+	Rules.warning_edge_seconds = 5.0
+
+
+## 盤面を固定し、始めの列のあとを空けて、columns の列を壁にする（open_row の行だけ空ける）。
+func _wall(mining: Mining, columns: Array, open_row := -1) -> void:
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	for x in 40:
+		board.block_at(Vector2i(x, 0))
+		for row in ColumnGenerator.ROWS:
+			var solid := x in columns and row != open_row
+			board._columns[x][row] = Rules.Block.STONE if solid else Rules.Block.EMPTY
+
+
+## 列 5 を行 3 だけ空けた壁にして、通り道へ入る補助を確かめる。
+func _run_corridor() -> void:
+	var cases := [
+		[102.0, Vector2.RIGHT, true, "a player 10px off the lane slides into the corridor"],
+		[96.0, Vector2.RIGHT, false, "a player half a cell off does not slide"],
+		# ほぼ横でもわずかに上向きなら斜めの入力。補助が効けば下の通り道へ滑り込んでしまう。
+		[102.0, Vector2(1, -0.05).normalized(), false, "a diagonal input does not slide"],
+	]
+	for case: Array in cases:
+		var mining := _start()
+		var board: Board = mining.get_node("%Board")
+		board.setup(1)
+		for row in ColumnGenerator.ROWS:
+			board.block_at(Vector2i(6, row))
+			board._columns[5][row] = Rules.Block.EMPTY if row == 3 else Rules.Block.STONE
+			board._columns[6][row] = Rules.Block.EMPTY if row == 3 else Rules.Block.STONE
+		var player: Player = mining.get_node("%Player")
+		player.position = Vector2(140.0, case[0])
+		for i in 40:
+			mining.step(0.025, case[1], Mining.NO_CELL)
+		var entered := player.position.x > 5 * Board.CELL
+		_check(entered == case[2] and not player._blocked(player.position, board), case[3])
+		if case[2]:
+			_check(player.position.y == 3.5 * Board.CELL, "the slide lines the player up with the lane")
+		mining.queue_free()
+
+
+## 通り道の補助の端（0047）。盤面を空にして、ブロックを置いたところだけを壁にする。
+func _run_slide() -> void:
+	var mining := _start()
+	var board: Board = mining.get_node("%Board")
+	var player: Player = mining.get_node("%Player")
+	_check(player.position == Vector2(2.5, 2.5) * Board.CELL, "the player starts in the middle of a cell in the open columns")
+	board.setup(1)
+	for x in 40:
+		board.block_at(Vector2i(x, 0))
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if x == 5 and row != 3 else Rules.Block.EMPTY
+	# 壁まで 1.2px（1フレームで進む 1.67px より短い）。前が壁の行なので、寄せたあとの位置では補助が効かない。
+	player.position = Vector2(5 * Board.CELL - Player.SIZE.x / 2.0 - 1.2, 70.0)
+	mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.position.y == 70.0, "a wall ahead in the lane does not pull the player even before touching it")
+	# 上へ進んで、横の壁の切れ目（列 3）の真ん中へ滑る。
+	for x in 40:
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if row == 1 and x != 3 else Rules.Block.EMPTY
+	player.position = Vector2(3.5 * Board.CELL + 10.0, 100.0)
+	for i in 40:
+		mining.step(0.025, Vector2.UP, Mining.NO_CELL)
+	# 体の幅は 16px なので、真ん中まで寄りきる前に通れる位置で上へ進む。
+	var inside := player.position.x - Player.SIZE.x / 2.0 >= 3 * Board.CELL and player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL
+	_check(inside and player.position.y < Board.CELL, "moving up slides into the gap above")
+	# 画面の右端は壁ではないので、押しつけても補助は効かない。
+	for x in 40:
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.EMPTY
+	player.position = Vector2(mining.scroll_x + mining._view_width() - Player.SIZE.x / 2.0, 70.0)
+	for i in 10:
+		mining.step(0.025, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.position.y == 70.0, "the right edge of the screen is not a wall for the slide")
+	mining.queue_free()
+
+
+func _run_sr() -> void:
+	var always := func(_chance: float) -> bool: return true
+	var mining := _start({"blast": 1}, always)
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	var cell := Vector2i(8, 2)
+	board.set_block(cell, Rules.Block.STONE)
+	_check(board.block_at(cell) != Rules.Block.EMPTY, "the blast test starts on a block")
+	mining.step(0.25, Vector2.ZERO, cell)
+	var cleared := true
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			cleared = cleared and board.block_at(cell + Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(cleared, "a blast breaks the 3x3 around the dug block")
+	mining.queue_free()
+
+	mining = _start({"goldw": 1})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	board.set_block(cell, Rules.Block.GOLD)
+	_check(board.dig_seconds(Rules.Block.GOLD) == Rules.dig_seconds[Rules.Block.GOLD], "gold digs at its own speed")
+	mining.step(0.25, Vector2.ZERO, cell)
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == Rules.heat[Rules.Block.GOLD], "gold is worth its own heat")
+	mining.queue_free()
+
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 5.0, Rules.Block.COPPER: 7.0, Rules.Block.GOLD: 8.0, Rules.Block.DIAMOND: 10.0}
+	# 錬金術は 木→石→銅→金→ダイヤ→15 と1段ずつ上げる。
+	var upgrades := {Rules.Block.WOOD: 5.0, Rules.Block.STONE: 7.0, Rules.Block.COPPER: 8.0, Rules.Block.GOLD: 10.0, Rules.Block.DIAMOND: 15.0}
+	for block: Rules.Block in upgrades:
+		mining = _start({"alch": 1}, always)
+		board = mining.get_node("%Board")
+		board.setup(1)
+		cell = _block_cell(board, 5)
+		board.set_block(cell, block)
+		mining.step(0.25, Vector2.ZERO, cell)
+		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
+		mining.queue_free()
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
+
+	mining = _start({"combo": 5, "sand": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	var first := _block_cell(board, 5)
+	var second := _block_cell(board, 6)
+	mining.step(0.25, Vector2.ZERO, first)
+	_check(is_equal_approx(mining.time_left, 10.0 - 0.25 + 1.0), "the sand of time adds time per break")
+	mining.step(0.25, Vector2.ZERO, second)
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(is_equal_approx(mining.heat, 1.3 + 1.5), "combos raise the heat of each break")
+	mining.queue_free()
+
+	mining = _start({"rain": 1})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.rng.seed = 7
+	var before := _count_diamonds(board)
+	mining.rain_diamonds()
+	_check(_count_diamonds(board) == before + 3, "diamond rain turns three blocks into diamonds")
+	mining.queue_free()
+
+	Rules.base_scroll_speed = 1.0
+	mining = _start({"freeze": 5})
+	mining.step(5.9, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	var frozen_at := mining.scroll_x
+	mining.step(1.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at, "freeze stops the scroll")
+	mining.step(3.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x > frozen_at, "the scroll comes back after the freeze")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+func _run_ssr() -> void:
+	var mining := _start({"meteor": 5})
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	mining.rng.seed = 11
+	var blocks_before := _count_blocks(board)
+	mining.step(6.0, Vector2.ZERO, Mining.NO_CELL)
+	await get_tree().create_timer(Mining.METEOR_SECONDS + 8 * Mining.METEOR_STAGGER + 0.2).timeout
+	_check(_count_blocks(board) < blocks_before, "meteors break blocks where they land")
+	mining.queue_free()
+
+	mining = _start({"drill": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(5, 40):
+		for y in ColumnGenerator.ROWS:
+			if not mining.is_drilling():
+				board.break_block(Vector2i(x, y))
+	_check(mining.is_drilling(), "drill rush starts after enough breaks")
+	board.setup(2)
+	mining.step(0.01, Vector2.ZERO, Vector2i(6, 0))
+	mining.step(0.01, Vector2.ZERO, Vector2i(14, 0))
+	var drilled := true
+	for x in range(6, 15):
+		drilled = drilled and board.block_at(Vector2i(x, 0)) == Rules.Block.EMPTY
+	_check(drilled, "drill rush digs the whole path of the cursor at once")
+	mining.queue_free()
+
+	# 採掘範囲カードと貫通掘りは、ドリルラッシュの道を太くしない（#53、0056）。ふつうに掘るときは広がる。
+	mining = _start({"drill": 1, "range": 5, "pierce": 1})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(5, 40):
+		for y in ColumnGenerator.ROWS:
+			if not mining.is_drilling():
+				board.break_block(Vector2i(x, y))
+	_check(mining.is_drilling(), "drill rush starts with the range card too")
+	board.setup(2)
+	# 道の隣の段は、はじめからあったブロックの数が変わらないことを確かめる（空きマスは 3% ある）。
+	var beside_before := 0
+	for x in range(6, 15):
+		for y in [1, 3]:
+			if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
+				beside_before += 1
+	mining.step(0.01, Vector2.ZERO, Vector2i(6, 2))
+	mining.step(0.01, Vector2.ZERO, Vector2i(14, 2))
+	var path_dug := true
+	var beside_after := 0
+	for x in range(6, 15):
+		path_dug = path_dug and board.block_at(Vector2i(x, 2)) == Rules.Block.EMPTY
+		for y in [1, 3]:
+			if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
+				beside_after += 1
+	_check(path_dug, "drill rush still digs the path with the range card")
+	_check(beside_before > 0 and beside_after == beside_before, "the range card does not widen the drill path")
+	_check(board.block_at(Vector2i(15, 2)) != Rules.Block.EMPTY and board.block_at(Vector2i(16, 2)) != Rules.Block.EMPTY,
+		"piercing does not widen the drill path")
+	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る。
+	board.setup(2)
+	mining.step(1.0, Vector2.ZERO, Vector2i(10, 2))
+	_check(mining.is_drilling() and board.block_at(Vector2i(10, 0)) == Rules.Block.EMPTY and board.block_at(Vector2i(12, 2)) == Rules.Block.EMPTY,
+		"normal digging goes on during drill rush")
+	mining.queue_free()
+
+	# ドリルの Lv が上がると道が太くなる。Lv2 は十字の形なので、道の上下の段も壊す。
+	mining = _start({"drill": 2})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(5, 40):
+		for y in ColumnGenerator.ROWS:
+			if not mining.is_drilling():
+				board.break_block(Vector2i(x, y))
+	board.setup(2)
+	mining.step(0.01, Vector2.ZERO, Vector2i(6, 2))
+	mining.step(0.01, Vector2.ZERO, Vector2i(14, 2))
+	var widened := true
+	for x in range(6, 15):
+		for y in [1, 2, 3]:
+			widened = widened and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(widened, "a higher drill level widens the path")
+	mining.queue_free()
+
+	mining = _start({"range": 5})
+	board = mining.get_node("%Board")
+	board.setup(2)
+	mining.step(5.0, Vector2.ZERO, Vector2i(10, 2))
+	var area_dug := true
+	for x in range(8, 13):
+		for y in range(0, 5):
+			area_dug = area_dug and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(area_dug, "the range card still widens normal digging")
+	mining.queue_free()
+
+	mining = _start()
+	var pace := Rules.target_heat(1) / Rules.phase_seconds
+	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * 2.0)
+	_check(is_equal_approx(mining.momentum(), 2.0), "twice the steady pace is momentum 2")
+	mining.step(Mining.MOMENTUM_SECONDS + 0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.momentum() == 0.0, "momentum fades when no heat comes in")
+	mining.queue_free()
+
+	mining = _start({"erupt": 2})
+	mining.add_heat(Rules.target_heat(1) + 7.0)
+	_check(mining.phase == 2 and mining.heat == 7.0, "eruption carries the heat over the target")
+	mining.queue_free()
+
+	Rules.phase_seconds = 30.0
+	mining = _start({"golden": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(Cards.golden_interval({"golden": 5}), Vector2.ZERO, Mining.NO_CELL)
+	_check(board.golden, "the golden age begins on time")
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == Mining.GOLDEN_HEAT, "every block is worth 10 in the golden age")
+	mining.queue_free()
+	Rules.phase_seconds = 10.0
+
+	mining = _start({"magnet": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(Cards.magnet_interval({"magnet": 5}), Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.get_node("%Flying").get_child_count() == 1, "the magnet sends one block to the fire")
+	mining.queue_free()
+
+	Rules.base_scroll_speed = 1000.0
+	mining = _start({"phoenix": 1})
+	# 復活で消える列（キャラの周り）の外にも壁を置き、2回目も挟まれるようにする。
+	_wall(mining, [3, 8])
+	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty(), "the phoenix saves the player from the scroll")
+	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the phoenix saves only as many times as its level")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+	mining = _start({"phoenix": 1})
+	mining.step(10.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty() and mining.time_left == Mining.REVIVE_SECONDS, "the phoenix gives 15 seconds when the heat falls short")
+	mining.queue_free()
+
+
+func _count_blocks(board: Board) -> int:
+	var count := 0
+	for x in range(0, 30):
+		for y in ColumnGenerator.ROWS:
+			count += 1 if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY else 0
+	return count
+
+
+func _count_diamonds(board: Board) -> int:
+	var count := 0
+	for x in range(0, 30):
+		for y in ColumnGenerator.ROWS:
+			count += 1 if board.block_at(Vector2i(x, y)) == Rules.Block.DIAMOND else 0
+	return count
+
+
+func _block_cell(board: Board, column: int) -> Vector2i:
+	var cell := Vector2i(column, 0)
+	while board.block_at(cell) == Rules.Block.EMPTY:
+		cell.y += 1
+	return cell
+
+
+## 縦に並んだ同じ素材の2マス。
+func _same_pair(board: Board) -> Array[Vector2i]:
+	for x in range(ColumnGenerator.OPEN_COLUMNS, 40):
+		for y in ColumnGenerator.ROWS - 1:
+			var block := board.block_at(Vector2i(x, y))
+			if block != Rules.Block.EMPTY and board.block_at(Vector2i(x, y + 1)) == block:
+				return [Vector2i(x, y), Vector2i(x, y + 1)]
+	return []
+
+
+func _start(cards := {}, roll := Callable()) -> Mining:
 	_result = {}
 	var mining: Mining = MINING.instantiate()
+	mining.cards = cards
+	if roll.is_valid():
+		mining.roll = roll
 	add_child(mining)
 	mining.set_process(false)
 	mining.finished.connect(func(result: Dictionary) -> void: _result = result)

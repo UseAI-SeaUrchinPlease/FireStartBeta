@@ -12,6 +12,8 @@ const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 
 
 func _ready() -> void:
+	# ゲームオーバーの画面は効果音だけ（0060）。
+	Audio.stop_music()
 	%BackButton.pressed.connect(_on_back)
 	%BackButton.grab_focus()
 
