@@ -116,6 +116,12 @@ func _init() -> void:
 	var pierced := Cards.range_shape({"pierce": 1})
 	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
 	_check(Cards.range_shape({"range": 1, "pierce": 1}).size() == 6, "piercing does not repeat range cells")
+	# ドリルラッシュの道は Lv で太くなり（Lv l は採掘範囲 Lv(l−1) の形）、採掘範囲と貫通掘りでは広がらない（0056）。
+	var drill_sizes: Array[int] = []
+	for lv in range(1, Cards.MAX_LEVEL + 1):
+		drill_sizes.append(Cards.drill_shape({"drill": lv, "range": 5, "pierce": 5}).size())
+		_check(Cards.drill_shape({"drill": lv}) == Cards.range_shape({"range": lv - 1}), "drill Lv%d uses the range Lv%d shape" % [lv, lv - 1])
+	_check(drill_sizes == [1, 5, 9, 13, 21], "the drill path grows with its level only")
 	var golden := ColumnGenerator.new(42, 0.0, 1.0)
 	var gold_only := true
 	for i in 40:
