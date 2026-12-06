@@ -468,10 +468,13 @@ func _run_autopause() -> void:
 	var menu: PauseMenu = mining.get_node("%PauseMenu")
 	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_check(menu.visible and get_tree().paused, "leaving the game opens the pause menu")
-	menu.close()
+	# close() は音を鳴らし、テストの終わりに鳴りかけの音が残るので、音なしで閉じる。
+	menu.hide()
+	get_tree().paused = false
 	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	_check(menu.visible and get_tree().paused, "leaving the window opens the pause menu")
-	menu.close()
+	menu.hide()
+	get_tree().paused = false
 	mining._over = true
 	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_check(not menu.visible and not get_tree().paused, "leaving after the run is over does not pause")
