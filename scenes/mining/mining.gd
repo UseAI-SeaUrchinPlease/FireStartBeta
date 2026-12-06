@@ -358,7 +358,7 @@ func _hovered_cell() -> Vector2i:
 
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
-	Audio.play(&"break")
+	Audio.play(Audio.BREAK_SOUNDS[block])
 	var amount := _block_heat(block)
 	if _golden_left > 0.0:
 		amount = maxf(amount, GOLDEN_HEAT)
