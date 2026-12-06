@@ -13,6 +13,8 @@ func _ready() -> void:
 	Rules.phase_seconds = 10.0
 	Rules.base_scroll_speed = 0.0
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
+	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
+	Rules.rush_rate = 1.0
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
@@ -213,6 +215,7 @@ func _run_cards() -> void:
 
 	await _run_corridor()
 	_run_push()
+	_run_rush()
 	await _run_sr()
 	await _run_ssr()
 
@@ -278,6 +281,57 @@ func _run_push() -> void:
 	_check(_result.is_empty() and player.position.x > 5 * Board.CELL, "a pushed player slides into the corridor")
 	_check(not player.pinned and player.modulate == Color.WHITE, "the blinking stops once the push goes through")
 	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+
+## 画面に全部見えている列にブロックがなければ急スクロール（0051）。
+func _run_rush() -> void:
+	var mining := _start()
+	_wall(mining, [5])
+	var board: Board = mining.get_node("%Board")
+	var columns := floori(mining.get_viewport_rect().size.x / Board.CELL)
+	_check(is_equal_approx(board.visible_block_ratio(), 1.0 / columns), "the ratio counts blocks in the fully visible columns")
+	board.scroll_to(16.0, mining.get_viewport_rect().size.x)
+	_check(is_equal_approx(board.visible_block_ratio(), 1.0 / (columns - 1)), "a partly visible column is not counted")
+	mining.queue_free()
+
+	Rules.base_scroll_speed = 24.0
+	Rules.rush_rate = 6.0
+	mining = _start()
+	# 全部見えている列は空。列 30 の壁が全部見えたら（左端が 31×32 − 画面の幅を過ぎたら）元に戻る。
+	_wall(mining, [30])
+	var enters := 31 * Board.CELL - mining.get_viewport_rect().size.x
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush speeds up smoothly")
+	for i in 30:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining._rush, 6.0), "an empty screen scrolls six times faster")
+	_check(mining.get_node("%Hud")._scroll_label.text == "×1.00", "the HUD rate leaves the rush out")
+	while mining.scroll_x < enters and _result.is_empty():
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush slows down smoothly once blocks come in")
+	for i in 30:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining._rush, 1.0) and _result.is_empty(), "the scroll is back to normal and the player was pushed along")
+	mining.queue_free()
+
+	# 氷結で止まっている間は急スクロールを上げず、明けてから上げる。
+	mining = _start({"freeze": 5})
+	_wall(mining, [])
+	# 氷結が明けるまでに制限時間（テストでは10秒）が尽きないようにする。
+	mining.time_left = 100.0
+	mining.step(Cards.freeze_interval({"freeze": 5}) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	var frozen_at := mining.scroll_x
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "a stopped scroll does not rush")
+	while mining.scroll_x == frozen_at and _result.is_empty():
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush starts again after the stop")
+	mining.queue_free()
+	Rules.rush_rate = 1.0
 	Rules.base_scroll_speed = 0.0
 
 
