@@ -23,6 +23,7 @@ func _ready() -> void:
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
 	_trap_focus(%CancelButton, %ConfirmButton)
+	_link_buttons()
 	%ResetBody.text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰%d）に戻します。\nこの操作は元に戻せません。" % Rules.start_ash
 	%PlayButton.pressed.connect(_on_play)
 	%PrayButton.pressed.connect(_on_pray)
@@ -66,6 +67,18 @@ func press_name(now_ms: int) -> int:
 	elif _presses >= WARN_FROM:
 		%WarningLabel.text = "あと%d回押すとデータ初期化の確認が出ます" % (RESET_PRESSES - _presses)
 	return _presses
+
+
+## 焚き火の左の PLAY と右の PRAY・図鑑の間を、キーボードで左右に移れるようにする（PRAY と図鑑は上下）。
+func _link_buttons() -> void:
+	var play: Button = %PlayButton
+	var pray: Button = %PrayButton
+	var zukan: Button = %ZukanButton
+	play.focus_neighbor_right = play.get_path_to(pray)
+	pray.focus_neighbor_left = pray.get_path_to(play)
+	zukan.focus_neighbor_left = zukan.get_path_to(play)
+	pray.focus_neighbor_bottom = pray.get_path_to(zukan)
+	zukan.focus_neighbor_top = zukan.get_path_to(pray)
 
 
 ## 確認の小窓の2つのボタンの間だけで選択が動くようにする。
