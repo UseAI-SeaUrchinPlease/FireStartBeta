@@ -32,6 +32,7 @@
 | 時間切れの警告 | 残り10秒から文字と音、5秒から画面の縁。カチカチの間隔は 1秒 → 0.25秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 | 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で白へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 | ボタンの枠 | 枠 2px。ふだん 枠 #6b6470・塗り 明るさ 10% の灰を不透明度 60%、ホバー 枠 白・塗り 明るさ 22.5% の灰を 60%、押している間 枠 白・塗り 黒を 60%、押せない 枠 #6b6470 を 40%・塗り 明るさ 10% の灰を 30%。選択の点滅は 0.5秒ごと | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0058](decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md) |
+| 1フレームの時間の上限 | 0.1秒（これより長いフレームは 0.1秒として進める） | 遊んで重いと感じたら（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0057](decisions/0057-ゲームから離れたら一時停止しフレームの時間に上限を掛ける.md) |
 
 ## 未決
 

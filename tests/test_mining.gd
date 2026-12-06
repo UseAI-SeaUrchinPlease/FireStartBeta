@@ -69,6 +69,24 @@ func _run() -> void:
 	_check(player.position.y >= Player.SIZE.y / 2.0, "the player stays inside the board")
 	mining.queue_free()
 
+	# フレームが跳んで1回で大きく動いても、壁や盤面の端を飛び越えない（#46）。
+	mining = _start()
+	board = mining.get_node("%Board")
+	player = mining.get_node("%Player")
+	player.position = Vector2(2.5, 0.5) * Board.CELL
+	mining.step(0.5, Vector2.UP, Mining.NO_CELL)
+	_check(player.position.y >= Player.SIZE.y / 2.0, "a long frame does not carry the player above the board")
+	player.position = Vector2(2.5, ColumnGenerator.ROWS - 0.5) * Board.CELL
+	mining.step(0.5, Vector2.DOWN, Mining.NO_CELL)
+	_check(player.position.y <= ColumnGenerator.ROWS * Board.CELL - Player.SIZE.y / 2.0, "a long frame does not carry the player below the board")
+	player.position = Vector2(2.5, 2.5) * Board.CELL
+	var first_wall := 5
+	while not board.is_solid(Vector2i(first_wall, 2)):
+		first_wall += 1
+	mining.step(3.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(player.right_edge() <= first_wall * Board.CELL, "a long frame does not carry the player through a block")
+	mining.queue_free()
+
 	Rules.base_scroll_speed = 1000.0
 	mining = _start()
 	_wall(mining, [3])
@@ -284,6 +302,7 @@ func _run_cards() -> void:
 	_run_rush()
 	_run_freeze()
 	_run_warning()
+	_run_autopause()
 	await _run_sr()
 	await _run_ssr()
 
@@ -493,6 +512,32 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+## ゲームから離れたら一時停止し、フレームが跳んでも進めすぎない（0057）。
+func _run_autopause() -> void:
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the game opens the pause menu")
+	# close() は音を鳴らし、テストの終わりに鳴りかけの音が残るので、音なしで閉じる。
+	menu.hide()
+	get_tree().paused = false
+	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the window opens the pause menu")
+	menu.hide()
+	get_tree().paused = false
+	mining._over = true
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not menu.visible and not get_tree().paused, "leaving after the run is over does not pause")
+	get_tree().paused = false
+	mining.queue_free()
+
+	mining = _start()
+	var before := mining.time_left
+	mining._process(1.0)
+	_check(is_equal_approx(before - mining.time_left, Rules.max_frame_seconds), "a long frame advances the run by the frame cap only")
+	mining.queue_free()
 
 
 func _run_warning() -> void:

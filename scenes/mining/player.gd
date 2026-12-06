@@ -14,6 +14,8 @@ const PINNED_COLOR := Color("ff4040")
 const PINNED_BLINK := 0.15
 ## 押しきったとみなす差（px）。
 const PUSH_TOLERANCE := 0.01
+## 1刻みで動く最大の距離（px）。半マスより短くして、フレームが跳んでも壁を飛び越えないようにする。
+const MAX_STEP := Board.CELL / 4.0
 
 var speed := Rules.player_speed
 ## 体の左端が画面の左端より左にはみ出している（前がふさがって押しきれないか、左を入れて自分から出た）。
@@ -25,21 +27,10 @@ var _pinned_time := 0.0
 func move(direction: Vector2, delta: float, board: Board, left_limit: float, right_limit: float) -> void:
 	var motion := direction * speed * delta
 	var half := SIZE / 2.0
-	var x := minf(position.x + motion.x, right_limit - half.x)
-	var blocked_x := _blocked(Vector2(x, position.y), board)
-	if blocked_x:
-		x = _snap(x, motion.x, half.x)
-	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
-	position.x = x
-	if blocked_x and direction.y == 0.0 and motion.x != 0.0:
-		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), speed * delta, board)
-	var y := position.y + motion.y
-	var blocked_y := _blocked(Vector2(position.x, y), board)
-	if blocked_y:
-		y = _snap(y, motion.y, half.y)
-	position.y = y
-	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
-		position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
+	# 壁は行き先だけで確かめるので、フレームが跳んで大きく動くと途中の壁を飛び越える。短い刻みに分けて確かめる（#46）。
+	var steps := maxi(1, ceili(maxf(absf(motion.x), absf(motion.y)) / MAX_STEP))
+	for i in steps:
+		_step(direction, motion / steps, speed * delta / steps, board, right_limit)
 	if direction.x >= 0.0:
 		_push(left_limit + half.x, direction == Vector2.ZERO, speed * delta, board)
 	# 左を入れて自分から出ていても危ないので点滅させる。
@@ -47,6 +38,26 @@ func move(direction: Vector2, delta: float, board: Board, left_limit: float, rig
 	pinned = position.x - half.x < left_limit - PUSH_TOLERANCE
 	_pinned_time = _pinned_time + delta if pinned else 0.0
 	modulate = PINNED_COLOR if pinned and int(_pinned_time / PINNED_BLINK) % 2 == 0 else Color.WHITE
+
+
+## 1刻み分動いて、壁に当たったら寄せ、通り道への補助を step だけ効かせる。
+func _step(direction: Vector2, motion: Vector2, step: float, board: Board, right_limit: float) -> void:
+	var half := SIZE / 2.0
+	var x := minf(position.x + motion.x, right_limit - half.x)
+	var blocked_x := _blocked(Vector2(x, position.y), board)
+	if blocked_x:
+		x = _snap(x, motion.x, half.x)
+	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
+	position.x = x
+	if blocked_x and direction.y == 0.0 and motion.x != 0.0:
+		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), step, board)
+	var y := position.y + motion.y
+	var blocked_y := _blocked(Vector2(position.x, y), board)
+	if blocked_y:
+		y = _snap(y, motion.y, half.y)
+	position.y = y
+	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
+		position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), step, board)
 
 
 ## 左端に押されて、体の中心を target_x まで右へ動かす。半マス以下の刻みで進め、ブロックにかかったら手前で止める。
