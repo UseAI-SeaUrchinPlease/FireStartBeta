@@ -71,6 +71,8 @@ var _combo := 0
 var _combo_left := 0.0
 var _freeze_wait := 0.0
 var _freeze_left := 0.0
+## 今の急スクロールの倍率（1 から Rules.rush_rate のあいだをなめらかに動く）。
+var _rush := 1.0
 var _shake := 0.0
 var _meteor_wait := 0.0
 var _golden_wait := 0.0
@@ -129,8 +131,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	elapsed += delta
 	time_left -= delta
+	# 画面のブロックは前のフレームの視界で1回だけ数える。
+	var ratio := _board.visible_block_ratio()
 	_step_timers(delta)
-	scroll_x += _scroll_speed() * delta
+	# 止まっている間は急スクロールを上げず、明けてから上げる。
+	var rush_target := Rules.rush_rate if ratio == 0.0 and _scroll_speed() > 0.0 else 1.0
+	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
+	scroll_x += _scroll_speed() * _rush * delta
 	_board.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	var dug := false

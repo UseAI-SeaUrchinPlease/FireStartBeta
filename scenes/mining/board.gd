@@ -70,6 +70,21 @@ func is_solid(cell: Vector2i) -> bool:
 	return block_at(cell) != Rules.Block.EMPTY
 
 
+## 画面に全部見えている列（端で一部だけ見えている列は入れない）のうち、ブロックのあるマスの割合。
+## 全部見えている列がないときは 1（空とはみなさない）。
+func visible_block_ratio() -> float:
+	var first := ceili(_view_left / CELL)
+	var last := floori((_view_left + _view_width) / CELL) - 1
+	if last < first:
+		return 1.0
+	var blocks := 0
+	for x in range(first, last + 1):
+		for y in ColumnGenerator.ROWS:
+			if block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
+				blocks += 1
+	return float(blocks) / ((last - first + 1) * ColumnGenerator.ROWS)
+
+
 func cell_of(local_position: Vector2) -> Vector2i:
 	return Vector2i((local_position / CELL).floor())
 
