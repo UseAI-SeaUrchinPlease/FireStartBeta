@@ -150,16 +150,16 @@ func _run_music() -> void:
 
 	var mining := _start()
 	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "a run plays the mining music")
-	Audio.step(Audio.FADE_SECONDS)
+	Audio.step(Rules.music_fade_seconds)
 	_check(Audio.music_level(&"mining") == 1.0, "the mining music fades in")
 	var pace := Rules.target_heat(1) / Rules.phase_seconds
 	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * Campfire.RAINBOW_MOMENTUM)
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(Audio.music == &"miningdopa" and Audio.music_playing(&"miningdopa"), "a rainbow fire switches to the dopa music")
-	Audio.step(Audio.FADE_SECONDS)
+	Audio.step(Rules.music_fade_seconds)
 	_check(Audio.music_level(&"miningdopa") == 1.0 and Audio.music_level(&"mining") == 0.0 and Audio.music_playing(&"mining"),
 		"the mining music keeps playing quietly under the dopa music")
-	Audio.set_rainbow(false, Audio.RAINBOW_HOLD_SECONDS - 0.1)
+	Audio.set_rainbow(false, Rules.rainbow_music_hold_seconds - 0.1)
 	_check(Audio.music == &"miningdopa", "the dopa music holds for a while after the rainbow")
 	Audio.set_rainbow(false, 0.2)
 	_check(Audio.music == &"mining", "the mining music comes back after the hold")
@@ -168,25 +168,31 @@ func _run_music() -> void:
 	Audio.set_rainbow(true, 0.01)
 	Audio.set_rainbow(false, 1.5)
 	_check(Audio.music == &"miningdopa", "a flickering rainbow keeps the dopa music")
-	Audio.step(Audio.FADE_SECONDS)
+	Audio.step(Rules.music_fade_seconds)
 
 	get_tree().paused = true
 	Audio.step(Audio.PAUSE_FADE_SECONDS)
 	var player: AudioStreamPlayer = Audio._music_players[&"miningdopa"]
-	_check(is_equal_approx(player.volume_db, Audio.MUSIC[&"miningdopa"] + Audio.PAUSE_DB), "pausing turns the music down")
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(&"miningdopa") + Rules.music_pause_db), "pausing turns the music down")
 	get_tree().paused = false
 	Audio.step(Audio.PAUSE_FADE_SECONDS)
-	_check(is_equal_approx(player.volume_db, Audio.MUSIC[&"miningdopa"]), "resuming turns the music back up")
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(&"miningdopa")), "resuming turns the music back up")
+	# 数値設定で BGM 全体の大きさを上げると、曲ごとの差を保ったまま上がる。
+	var lufs := Rules.music_lufs
+	Rules.music_lufs += 6.0
+	Audio.step(0.01)
+	_check(is_equal_approx(player.volume_db, lufs + 6.0 - Audio.MUSIC[&"miningdopa"]), "the BGM loudness in Rules moves every song")
+	Rules.music_lufs = lufs
 	mining.queue_free()
 
 	Audio.stop_music()
-	Audio.step(Audio.FADE_SECONDS)
+	Audio.step(Rules.music_fade_seconds)
 	_check(not Audio.music_playing(&"mining") and not Audio.music_playing(&"miningdopa"), "game over stops the music")
 
 	var chosen := {}
 	for i in 20:
 		Audio.stop_music()
-		Audio.step(Audio.FADE_SECONDS)
+		Audio.step(Rules.music_fade_seconds)
 		Audio.rng.seed = i
 		Audio.play_pray_music()
 		chosen[Audio.music] = true
@@ -195,7 +201,7 @@ func _run_music() -> void:
 	Audio.play_pray_music()
 	_check(Audio.music == playing, "coming back to the gacha keeps the same song")
 	Audio.stop_music()
-	Audio.step(Audio.FADE_SECONDS)
+	Audio.step(Rules.music_fade_seconds)
 	Audio.set_process(true)
 
 

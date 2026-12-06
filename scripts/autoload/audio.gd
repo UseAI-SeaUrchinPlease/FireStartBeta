@@ -15,21 +15,18 @@ const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.DIAMOND: &"break_diamond",
 }
 const POOL_SIZE := 8
-## BGM と、曲ごとの大きさをそろえる分（dB）。目標 -28 LUFS − 測った LUFS（0060。値は todo.md）。
+## BGM と、ffmpeg の ebur128 で測った曲ごとの大きさ（LUFS）。Rules.music_lufs にそろえる（0060）。
 const MUSIC: Dictionary[StringName, float] = {
-	&"mining": -9.4,
-	&"miningdopa": -10.7,
-	&"pray": -6.5,
-	&"pray2": -1.6,
+	&"mining": -18.6,
+	&"miningdopa": -17.3,
+	&"pray": -21.5,
+	&"pray2": -26.4,
 }
 ## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
 const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
 ## ガチャの曲。開くたびにどちらかを選ぶ。
 const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
-## 入れ替えと止めるときの秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量と秒数。
-const FADE_SECONDS := 0.5
-const RAINBOW_HOLD_SECONDS := 2.0
-const PAUSE_DB := -10.0
+## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
 const PAUSE_FADE_SECONDS := 0.2
 const SILENT_DB := -80.0
 
@@ -97,7 +94,7 @@ func stop_music() -> void:
 func set_rainbow(rainbow: bool, delta: float) -> void:
 	if music not in RUN_MUSIC:
 		return
-	_rainbow_hold = RAINBOW_HOLD_SECONDS if rainbow else maxf(_rainbow_hold - delta, 0.0)
+	_rainbow_hold = Rules.rainbow_music_hold_seconds if rainbow else maxf(_rainbow_hold - delta, 0.0)
 	_fade_to(&"miningdopa" if _rainbow_hold > 0.0 else &"mining")
 
 
@@ -108,12 +105,12 @@ func _process(delta: float) -> void:
 ## 音量を進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float) -> void:
 	var paused := get_tree().paused
-	_pause_level = move_toward(_pause_level, db_to_linear(PAUSE_DB) if paused else 1.0, delta / PAUSE_FADE_SECONDS)
+	_pause_level = move_toward(_pause_level, db_to_linear(Rules.music_pause_db) if paused else 1.0, delta / PAUSE_FADE_SECONDS)
 	for track in MUSIC:
 		var player := _music_players[track]
-		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / FADE_SECONDS)
+		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / maxf(Rules.music_fade_seconds, 0.01))
 		var level := _levels[track] * _pause_level
-		player.volume_db = maxf(MUSIC[track] + linear_to_db(level), SILENT_DB) if level > 0.0 else SILENT_DB
+		player.volume_db = maxf(gain_db(track) + linear_to_db(level), SILENT_DB) if level > 0.0 else SILENT_DB
 		# 消えた曲は止める。ラン中の2曲は、戻ったら続きから鳴るように絞ったまま鳴らす。
 		if _levels[track] == 0.0 and player.playing and not (music in RUN_MUSIC and track in RUN_MUSIC):
 			player.stop()
@@ -123,6 +120,11 @@ func _fade_to(track: StringName) -> void:
 	music = track
 	if not _music_players[track].playing:
 		_music_players[track].play()
+
+
+## 曲を Rules.music_lufs にそろえるために足す量（dB）。
+func gain_db(track: StringName) -> float:
+	return Rules.music_lufs - MUSIC[track]
 
 
 ## テスト用: 曲の音の大きさ（0〜1）と鳴っているか。

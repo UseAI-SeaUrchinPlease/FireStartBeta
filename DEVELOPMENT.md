@@ -203,7 +203,7 @@ res://
 
 ブロックが壊れたとき・フェーズクリア・ゲームオーバー・UI のボタン・爆発・発動・復活（[0036](docs/decisions/0036-SRとSSRの演出は試作に近づけ音を足しHUDには状態を出さない.md)）・ガチャで出たレア度（[0034](docs/decisions/0034-ガチャで出たレア度ごとに音を鳴らす.md)）・時間切れの警告のカチカチ（[0053](docs/decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md)）。
 
-- BGM: ラン中は mining。炎が虹の間は miningdopa に 0.5秒で重ねて入れ替え、虹が消えてから 2秒続ける（mining は絞って鳴らし続け、戻ったら続きから）。ガチャは pray と pray2 からランダムに1曲を選んで繰り返し、図鑑を挟んでも続ける。タイトルと、タイトルから開いた図鑑は無音。一時停止の間は小さくして鳴らし続け、ゲームオーバーで止める。曲ごとの音量は LUFS でそろえ、効果音より小さくする（[0060](docs/decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md)）
+- BGM: ラン中は mining。炎が虹の間は miningdopa に 0.5秒で重ねて入れ替え、虹が消えてから 2秒続ける（mining は絞って鳴らし続け、戻ったら続きから）。ガチャは pray と pray2 からランダムに1曲を選んで繰り返し、図鑑を挟んでも続ける。タイトルと、タイトルから開いた図鑑は無音。一時停止の間は小さくして鳴らし続け、ゲームオーバーで止める。曲ごとの音量は LUFS でそろえ、効果音より小さくする。全体の大きさと秒数は数値設定で直せる（[0060](docs/decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md)）
 - 壊す音は素材ごとに違う（[0048](docs/decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md)）
 - BGM は `assets/bgm/` の wav。取り込みは QOA に圧縮し、繰り返し（Forward）にして、頭と終わりの無音は削らない（.import の `compress/mode=2`・`edit/loop_mode=2`・`edit/trim=false`）
 - 効果音は `assets/sounds/` の wav（非圧縮で取り込む）。直すときは `tools/make_sounds.gd` を直して `godot --headless --path . --script res://tools/make_sounds.gd` で書き出し、`godot --headless --path . --import` のあと wav と .import をコミットする

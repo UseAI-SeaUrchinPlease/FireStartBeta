@@ -24,6 +24,11 @@ static var warning_tick_slow := 1.0
 static var warning_tick_fast := 0.25
 ## 1フレームで進めるゲームの時間の上限（秒、0057）。重くて長いフレームはこの秒数として進める。
 static var max_frame_seconds := 0.1
+## BGM（0060）: 曲ごとの大きさをこの LUFS にそろえる。入れ替えと止める秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量（dB）。
+static var music_lufs := -28.0
+static var music_fade_seconds := 0.5
+static var rainbow_music_hold_seconds := 2.0
+static var music_pause_db := -10.0
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
