@@ -69,9 +69,9 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 6
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-columns = 5
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 6
+columns = 7
 
 [node name="Detail" type="Control" parent="."]
 unique_name_in_owner = true

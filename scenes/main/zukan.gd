@@ -1,12 +1,9 @@
 class_name Zukan
 extends Control
-## カード図鑑。カード名だけのタイルを並べ、押すと小窓でレベルごとの効果を出す。
-## 持っていないカードは「？？？」、持っているカードも今のレベルより先の効果は「？？？」。
+## カード図鑑。カードの絵（CardView）を並べ、押すと小窓でレベルごとの効果を出す（0040・0061）。
+## 持っていないカードは影絵と「？？？」、持っているカードも今のレベルより先の効果は「？？？」。
 
 signal back_pressed
-
-const TILE_SIZE := Vector2(108, 40)
-const TILE_BACKGROUND := Color("1b1620")
 
 var _detail_open := false
 var _opened_from: Button
@@ -47,24 +44,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_back()
 
 
-func _tile(card: Dictionary, lv: int) -> Button:
-	var tile := Button.new()
-	tile.custom_minimum_size = TILE_SIZE
-	tile.text = card.name if lv > 0 else Cards.HIDDEN
-	tile.clip_text = true
-	tile.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tile.add_theme_font_size_override("font_size", 12)
-	var color: Color = Pray.RARITY_COLORS[card.rarity]
-	if lv <= 0:
-		color = color.darkened(0.55)
-		tile.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
-	# 選んでいるときの白い枠はテーマの focus を使い、ほかのボタンと同じく点滅させる（0058）。
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = TILE_BACKGROUND if state == "normal" else TILE_BACKGROUND.lightened(0.12)
-		style.border_color = color
-		style.set_border_width_all(2)
-		tile.add_theme_stylebox_override(state, style)
+func _tile(card: Dictionary, lv: int) -> CardView:
+	var tile := CardView.new().setup(card, lv)
 	tile.pressed.connect(func() -> void:
 		_opened_from = tile
 		_open_detail(card, lv))

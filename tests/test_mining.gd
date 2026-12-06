@@ -3,6 +3,7 @@ extends Node
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
 const ZUKAN := preload("res://scenes/main/Zukan.tscn")
+const PRAY := preload("res://scenes/main/Pray.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 const TEST_TUNING_PATH := "user://tuning_test.json"
 
@@ -132,11 +133,50 @@ func _run() -> void:
 	_run_title_reset()
 	_run_sounds()
 	_run_music()
+	_run_card_art()
 
 	await _run_cards()
 
 
 ## BGM（0060）。Audio の音量はテストから step で進める。
+## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
+func _run_card_art() -> void:
+	for rarity in Gacha.RARITY_ORDER:
+		_check(CardView.frame_for(rarity).get_size() == CardView.SIZE, "the %s frame is one pixel per dot" % rarity)
+	var borrowed := 0
+	for card in Cards.ALL:
+		var icon := CardView.icon_for(card.id)
+		_check(icon != null and icon.get_size() == CardView.ICON_SIZE, "the card %s has an icon" % card.id)
+		borrowed += 1 if CardView.ICON_STAND_IN.has(card.id) else 0
+	_check(borrowed == CardView.ICON_STAND_IN.size() and borrowed == 5, "only the five cards without art borrow an icon")
+
+	var shown := CardView.new().setup(Cards.find("drill"), Cards.MAX_LEVEL)
+	_check(shown.name_label.text == "ドリルラッシュ" and shown.level_label.text == "MAX" and shown.icon_rect.self_modulate == Color.WHITE,
+		"an owned card shows its name, level and icon")
+	var hidden := CardView.new().setup(Cards.find("drill"), 0)
+	_check(hidden.name_label.text == Cards.HIDDEN and hidden.level_label.text == "" and hidden.icon_rect.self_modulate == Color.BLACK,
+		"a missing card is a silhouette")
+	shown.free()
+	hidden.free()
+
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(10)
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(10)
+	var layer: Control = pray.get_node("%ResultLayer")
+	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(layer.visible and not pray.get_node("Margin").visible and cards.size() == 10, "ten pulls show ten cards in the result window")
+	_check(get_viewport().gui_get_focus_owner() == cards[0], "the first card is chosen")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	pray._unhandled_input(esc)
+	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+
+
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV
