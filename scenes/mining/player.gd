@@ -16,17 +16,20 @@ func move(direction: Vector2, delta: float, board: Board, right_limit: float) ->
 	var motion := direction * speed * delta
 	var half := SIZE / 2.0
 	var x := minf(position.x + motion.x, right_limit - half.x)
-	if _blocked(Vector2(x, position.y), board):
+	var blocked_x := _blocked(Vector2(x, position.y), board)
+	if blocked_x:
 		x = _snap(x, motion.x, half.x)
-		if direction.y == 0.0 and motion.x != 0.0:
-			position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), speed * delta, board)
+	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
 	position.x = x
+	if blocked_x and direction.y == 0.0 and motion.x != 0.0:
+		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), speed * delta, board)
 	var y := position.y + motion.y
-	if _blocked(Vector2(position.x, y), board):
+	var blocked_y := _blocked(Vector2(position.x, y), board)
+	if blocked_y:
 		y = _snap(y, motion.y, half.y)
-		if direction.x == 0.0 and motion.y != 0.0:
-			position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 	position.y = y
+	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
+		position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 
 
 ## 体の右端。これが画面の左端より左なら追いつかれ。
