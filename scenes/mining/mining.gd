@@ -42,6 +42,8 @@ const REVIVE_FREEZE_SECONDS := 2.5
 const MAGNET_COLUMNS := 20
 ## ドリル中にカーソルの通り道を区切る細かさ（マス）。
 const DRILL_STEP := 0.5
+## ドリルラッシュが壊す範囲（カーソルのマスだけ）。採掘範囲カードの形は使わない。
+const DRILL_SHAPE: Array[Vector2i] = [Vector2i(0, 0)]
 ## 炎の勢いを測る秒数（直近この秒数に入った温度を見る）。
 const MOMENTUM_SECONDS := 2.0
 const CLEAR_COLOR := Color("fffaeb")
@@ -312,14 +314,14 @@ func _magnet() -> void:
 		_board.break_block(best, Board.By.MAGNET)
 
 
-## 前のフレームのカーソルから今のカーソルまでの通り道を、範囲ごと即座に壊す。
+## 前のフレームのカーソルから今のカーソルまでの通り道を、即座に壊す。幅は採掘範囲カードで広げない（0056）。
 func _drill(hovered: Vector2i) -> bool:
 	var from := hovered if _last_hovered == NO_CELL else _last_hovered
 	var steps := maxi(1, ceili(Vector2(hovered - from).length() / DRILL_STEP))
 	var dug := false
 	for i in steps + 1:
 		var center := Vector2i(Vector2(from).lerp(Vector2(hovered), float(i) / steps).round())
-		for offset in _dig_shape:
+		for offset in DRILL_SHAPE:
 			var cell := center + offset
 			if cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
 				continue

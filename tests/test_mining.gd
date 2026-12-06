@@ -615,6 +615,46 @@ func _run_ssr() -> void:
 	_check(drilled, "drill rush digs the whole path of the cursor at once")
 	mining.queue_free()
 
+	# 採掘範囲カードは、ドリルラッシュの道を太くしない（#53）。ふつうに掘るときは広がる。
+	mining = _start({"drill": 5, "range": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(5, 40):
+		for y in ColumnGenerator.ROWS:
+			if not mining.is_drilling():
+				board.break_block(Vector2i(x, y))
+	_check(mining.is_drilling(), "drill rush starts with the range card too")
+	board.setup(2)
+	# 道の隣の段は、はじめからあったブロックの数が変わらないことを確かめる（空きマスは 3% ある）。
+	var beside_before := 0
+	for x in range(6, 15):
+		for y in [1, 3]:
+			if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
+				beside_before += 1
+	mining.step(0.01, Vector2.ZERO, Vector2i(6, 2))
+	mining.step(0.01, Vector2.ZERO, Vector2i(14, 2))
+	var path_dug := true
+	var beside_after := 0
+	for x in range(6, 15):
+		path_dug = path_dug and board.block_at(Vector2i(x, 2)) == Rules.Block.EMPTY
+		for y in [1, 3]:
+			if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
+				beside_after += 1
+	_check(path_dug, "drill rush still digs the path with the range card")
+	_check(beside_before > 0 and beside_after == beside_before, "the range card does not widen the drill path")
+	mining.queue_free()
+
+	mining = _start({"range": 5})
+	board = mining.get_node("%Board")
+	board.setup(2)
+	mining.step(5.0, Vector2.ZERO, Vector2i(10, 2))
+	var area_dug := true
+	for x in range(8, 13):
+		for y in range(0, 5):
+			area_dug = area_dug and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(area_dug, "the range card still widens normal digging")
+	mining.queue_free()
+
 	mining = _start()
 	var pace := Rules.target_heat(1) / Rules.phase_seconds
 	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * 2.0)
