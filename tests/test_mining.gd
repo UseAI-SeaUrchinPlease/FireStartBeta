@@ -405,6 +405,11 @@ func _run_freeze() -> void:
 	_check(is_equal_approx(mining._freeze_wait, Cards.freeze_interval(cards)), "the next freeze is counted from when it started")
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.scroll_x == frozen_at, "the freeze stops the scroll")
+	# 解くボーダー（20%）と起動のボーダー（50%）のあいだ（6列 / 20列 = 30%）では解けない。
+	_wall(mining, [4, 5, 6, 7, 8, 9])
+	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._freeze_left > 0.0 and mining.scroll_x == frozen_at, "a freeze holds while the blocks stay between the borders")
 	# 掘って画面のブロックが解くボーダーより減った。
 	_wall(mining, [5])
 	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
