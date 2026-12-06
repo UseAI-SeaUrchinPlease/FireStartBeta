@@ -84,6 +84,9 @@ var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
 var _revives := 0
+## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
+var _tick_wait := 0.0
+var _ticks := 0
 ## 焚き火に入った温度の記録 [経過秒, 温度]（炎の勢い）。フェーズが変わったら空にする。
 var _inflow: Array[Vector2] = []
 
@@ -170,6 +173,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		else:
 			_end(Cause.COLD)
 	if not _over:
+		_step_warning(delta)
 		_refresh()
 
 
@@ -494,10 +498,30 @@ func _end(cause: Cause) -> void:
 	})
 
 
+## 時間切れの警告の段。0 なし、1 文字と音、2 画面の縁も（0053）。
+func warning_level() -> int:
+	if time_left > Rules.warning_seconds:
+		return 0
+	return 2 if time_left <= Rules.warning_edge_seconds else 1
+
+
+## 警告の間はカチカチを鳴らし、残りが減るほど間隔を詰める。警告に入ったフレームですぐ1回鳴らす。
+func _step_warning(delta: float) -> void:
+	if warning_level() == 0:
+		_tick_wait = 0.0
+		return
+	_tick_wait -= delta
+	if _tick_wait <= 0.0:
+		_tick_wait += Rules.warning_tick_interval(time_left)
+		_ticks += 1
+		Audio.play(&"tick")
+		_hud.tick()
+
+
 func _refresh() -> void:
 	_campfire.ratio = heat / Rules.target_heat(phase)
 	_campfire.momentum = momentum()
-	_hud.show_state(heat, Rules.target_heat(phase), time_left, phase, _scroll_speed() / Rules.base_scroll_speed)
+	_hud.show_state(heat, Rules.target_heat(phase), time_left, phase, _scroll_speed() / Rules.base_scroll_speed, warning_level())
 
 
 func _phase_seconds() -> float:

@@ -11,6 +11,13 @@ func _init() -> void:
 	Rules.base_scroll_speed = 10.0
 	_check(is_equal_approx(Rules.scroll_speed(1), 10.0), "phase 1 scrolls at the base speed")
 	_check(is_equal_approx(Rules.scroll_speed(3), 12.4), "each phase adds 0.12 of the base")
+	Rules.warning_seconds = 10.0
+	Rules.warning_tick_slow = 1.0
+	Rules.warning_tick_fast = 0.25
+	_check(is_equal_approx(Rules.warning_tick_interval(10.0), 1.0), "the warning ticks every second at first")
+	_check(is_equal_approx(Rules.warning_tick_interval(5.0), 0.625), "the tick interval shrinks in proportion")
+	_check(is_equal_approx(Rules.warning_tick_interval(0.0), 0.25), "the warning ticks fastest at zero")
+	_check(Rules.warning_tick_interval(20.0) == 1.0 and Rules.warning_tick_interval(-1.0) == 0.25, "the interval stays between slow and fast")
 
 	_check(Rules.ash_for(1, 0.0) == 2, "a run that dies at once still gives 2 ash")
 	_check(Rules.ash_for(3, 120.0) == 28, "ash is (n-1)*8 + heat/12 + 2")

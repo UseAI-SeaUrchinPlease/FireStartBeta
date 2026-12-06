@@ -16,6 +16,12 @@ static var rush_ramp_seconds := 0.3
 ## 止まっている間にこれより下がったらすぐ解く（0052）。起動 ≥ 解く にしておく。
 static var freeze_start_ratio := 0.5
 static var freeze_thaw_ratio := 0.2
+## 時間切れの警告（0053）: 残りがこの秒数以下で文字と音、warning_edge_seconds 以下で画面の縁も出す。
+## カチカチの間隔は warning_seconds で slow、0秒で fast まで詰める。
+static var warning_seconds := 10.0
+static var warning_edge_seconds := 5.0
+static var warning_tick_slow := 1.0
+static var warning_tick_fast := 0.25
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
@@ -35,6 +41,11 @@ static var heat: Dictionary[Block, float] = {
 static func target_heat(phase: int) -> float:
 	var n := phase - 1
 	return 100.0 + 25.0 * n + n * (n - 1)
+
+
+## 時間切れの警告のカチカチの間隔（秒）。
+static func warning_tick_interval(time_left: float) -> float:
+	return lerpf(warning_tick_fast, warning_tick_slow, clampf(time_left / maxf(warning_seconds, 0.001), 0.0, 1.0))
 
 
 static func scroll_speed(phase: int) -> float:
