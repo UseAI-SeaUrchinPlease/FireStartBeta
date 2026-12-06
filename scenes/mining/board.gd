@@ -9,6 +9,8 @@ enum By { DIG, CHAIN, BLAST, METEOR, MAGNET }
 
 const CELL := 32
 const EMPTY_COLOR := Color("1b1620")
+## 空きマスに描くマスの区切りの線（0070）。ブロックは上に描くので、空きマスにだけ見える。
+const GRID_COLOR := Color(1, 1, 1, 0.06)
 ## 素材の絵（images/。1000×1000 の真ん中に描かれている）。
 ## shortcut: 1000×1000 のまま読んで切り出して描く。重ければ 32px に縮めた版を作る。
 const TEXTURES: Dictionary[Rules.Block, Texture2D] = {
@@ -140,9 +142,15 @@ func scroll_to(left: float, width: float) -> void:
 	queue_redraw()
 
 
+## 盤面は小数の位置にいるので、1px の線を画面の画素にそろえるために足す量。
+static func pixel_snap(board_x: float) -> float:
+	return roundf(board_x) - board_x
+
+
 func _draw() -> void:
 	var first := floori(_view_left / CELL)
 	var last := floori((_view_left + _view_width) / CELL)
+	var snap := pixel_snap(position.x)
 	for x in range(first, last + 1):
 		for y in ColumnGenerator.ROWS:
 			var cell := Vector2i(x, y)
@@ -150,6 +158,10 @@ func _draw() -> void:
 			draw_rect(rect, EMPTY_COLOR)
 			var block := block_at(cell)
 			if block == Rules.Block.EMPTY:
+				# 左と上の辺だけ描くと、隣の空きマスの線と重ならない。
+				var corner := rect.position + Vector2(snap, 0)
+				draw_rect(Rect2(corner, Vector2(1, CELL)), GRID_COLOR)
+				draw_rect(Rect2(corner, Vector2(CELL, 1)), GRID_COLOR)
 				continue
 			var progress: float = _progress.get(cell, 0.0) / dig_seconds(block)
 			draw_texture_rect_region(TEXTURES[block], rect, TEXTURE_REGIONS[block])
