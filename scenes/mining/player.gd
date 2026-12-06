@@ -1,9 +1,13 @@
 class_name Player
 extends Node2D
-## 盤面の上を上下左右に動くキャラ。空きマスだけを歩ける。位置は Board のローカル座標で体の中心。
+## 盤面の上を上下左右に動くキャラ（鉱夫の絵）。空きマスだけを歩ける。位置は Board のローカル座標で体の中心。
+## 当たり判定は絵と同じ縦長の箱（0047）。通り道の入口で半マス未満ずれていたら、そろう向きへ滑らせる。
 
-const SIZE := 20.0
-const COLOR := Color("f2e6c8")
+## 当たり判定と絵の大きさ。1マスは 32px なので、上下の余裕は 1px ずつ。
+const SIZE := Vector2(16, 30)
+const TEXTURE := preload("res://images/miner.png")
+## 素材の中で鉱夫が描かれている範囲。
+const TEXTURE_REGION := Rect2(396, 394, 102, 195)
 
 var speed := Rules.player_speed
 
@@ -11,25 +15,46 @@ var speed := Rules.player_speed
 func move(direction: Vector2, delta: float, board: Board, right_limit: float) -> void:
 	var motion := direction * speed * delta
 	var half := SIZE / 2.0
-	var x := minf(position.x + motion.x, right_limit - half)
-	if _blocked(Vector2(x, position.y), board):
-		x = _snap(x, motion.x)
+	var x := minf(position.x + motion.x, right_limit - half.x)
+	var blocked_x := _blocked(Vector2(x, position.y), board)
+	if blocked_x:
+		x = _snap(x, motion.x, half.x)
+	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
 	position.x = x
+	if blocked_x and direction.y == 0.0 and motion.x != 0.0:
+		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), speed * delta, board)
 	var y := position.y + motion.y
-	if _blocked(Vector2(position.x, y), board):
-		y = _snap(y, motion.y)
+	var blocked_y := _blocked(Vector2(position.x, y), board)
+	if blocked_y:
+		y = _snap(y, motion.y, half.y)
 	position.y = y
+	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
+		position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 
 
 ## 体の右端。これが画面の左端より左なら追いつかれ。
 func right_edge() -> float:
-	return position.x + SIZE / 2.0
+	return position.x + SIZE.x / 2.0
+
+
+## 進みたい向き forward で壁に当たったとき、横の座標 value を、通り道のマスの真ん中へ step だけ寄せた値を返す。
+## 真ん中まで半マス未満で、そこからなら前へ進め、寄せる途中もぶつからないときだけ寄せる。
+func _slide(value: float, forward: Vector2, step: float, board: Board) -> float:
+	var lane := (floorf(value / Board.CELL) + 0.5) * Board.CELL
+	if absf(lane - value) >= Board.CELL / 2.0:
+		return value
+	var at_lane := Vector2(lane, position.y) if forward.y != 0.0 else Vector2(position.x, lane)
+	if _blocked(at_lane + forward, board):
+		return value
+	var next := move_toward(value, lane, step)
+	var at_next := Vector2(next, position.y) if forward.y != 0.0 else Vector2(position.x, next)
+	return next if not _blocked(at_next, board) else value
 
 
 func _blocked(center: Vector2, board: Board) -> bool:
 	var half := SIZE / 2.0
-	var from := board.cell_of(center - Vector2(half, half))
-	var to := board.cell_of(center + Vector2(half, half) - Vector2(0.001, 0.001))
+	var from := board.cell_of(center - half)
+	var to := board.cell_of(center + half - Vector2(0.001, 0.001))
 	for x in range(from.x, to.x + 1):
 		for y in range(from.y, to.y + 1):
 			if board.is_solid(Vector2i(x, y)):
@@ -38,14 +63,11 @@ func _blocked(center: Vector2, board: Board) -> bool:
 
 
 ## ぶつかったマスの縁に体を寄せる。
-func _snap(value: float, motion: float) -> float:
-	var half := SIZE / 2.0
+func _snap(value: float, motion: float, half: float) -> float:
 	if motion > 0.0:
 		return floorf((value + half) / Board.CELL) * Board.CELL - half
 	return (floorf((value - half) / Board.CELL) + 1.0) * Board.CELL + half
 
 
 func _draw() -> void:
-	var rect := Rect2(-Vector2(SIZE, SIZE) / 2.0, Vector2(SIZE, SIZE))
-	draw_rect(rect, COLOR)
-	draw_rect(rect, Color.BLACK, false, 1.0)
+	draw_texture_rect_region(TEXTURE, Rect2(-SIZE / 2.0, SIZE), TEXTURE_REGION)
