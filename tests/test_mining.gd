@@ -18,6 +18,8 @@ func _ready() -> void:
 	# 氷結はいつでも止まり、割合では解けない（確かめるテストだけで値を入れる）。
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
+	# 時間切れの警告は出さない（フェーズが 10秒なので、出すとどのテストでも始めから鳴る）。
+	Rules.warning_seconds = 0.0
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
@@ -220,6 +222,7 @@ func _run_cards() -> void:
 	_run_push()
 	_run_rush()
 	_run_freeze()
+	_run_warning()
 	await _run_sr()
 	await _run_ssr()
 
@@ -387,6 +390,48 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+func _run_warning() -> void:
+	# テストのフェーズは 10秒なので、警告は 5秒・縁は 2.5秒にして、フェーズが進めば消えることを確かめる。
+	Rules.warning_seconds = 5.0
+	Rules.warning_edge_seconds = 2.5
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var heat_label: Label = mining.get_node("%HeatLabel")
+	var edge: WarningEdge = mining.get_node("%WarningEdge")
+	var origin := heat_label.position
+	mining.step(4.9, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.warning_level() == 0 and mining._ticks == 0, "no warning while more than the warning seconds are left")
+	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.warning_level() == 1 and mining._ticks == 1, "the warning ticks as soon as it starts")
+	_check(heat_label.modulate != Color.WHITE and not edge.visible, "the first stage reddens the text without the edge")
+	while mining.time_left > 0.05:
+		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	# 間隔は 1秒から 0.25秒へ詰まる: 1 + ∫ dt / (0.25 + 0.15t) ≒ 10回。
+	_check(mining._ticks >= 9 and mining._ticks <= 11, "the ticks speed up toward the end (%d)" % mining._ticks)
+	_check(mining.warning_level() == 2 and edge.visible, "the edge shows in the last seconds")
+	hud.tick()
+	var pulsed := edge.strength
+	hud._process(Hud.PULSE_SECONDS)
+	_check(edge.strength < pulsed, "the edge pulses with the tick and fades")
+	mining.add_heat(Rules.target_heat(1))
+	_check(mining.warning_level() == 0, "the warning stops when the phase moves on")
+	_check(heat_label.modulate == Color.WHITE and heat_label.position == origin and not edge.visible,
+		"the text and the edge go back at once")
+	var ticks: int = mining._ticks
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._ticks == ticks, "no ticks after the warning stops")
+	# 時の砂や不死鳥で残りが警告の秒数を超えたら止まる。
+	mining.time_left = 3.0
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._ticks == ticks + 1, "the warning ticks at once when it starts again")
+	mining.time_left = Rules.warning_seconds + 1.0
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.warning_level() == 0 and heat_label.modulate == Color.WHITE, "the warning stops when time is added")
+	mining.queue_free()
+	Rules.warning_seconds = 0.0
+	Rules.warning_edge_seconds = 5.0
 
 
 ## 盤面を固定し、始めの列のあとを空けて、columns の列を壁にする（open_row の行だけ空ける）。
