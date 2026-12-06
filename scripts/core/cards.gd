@@ -88,14 +88,25 @@ static func dig_speed(cards: Dictionary) -> float:
 
 
 static func range_shape(cards: Dictionary) -> Array[Vector2i]:
-	var shape: Array[Vector2i] = []
-	for step: Array in RANGE_STEPS.slice(0, level(cards, "range") + 1):
-		for offset: Vector2i in step:
-			shape.append(offset)
+	var shape := _steps_shape(level(cards, "range"))
 	# 貫通掘りは右隣のマスを足す。
 	for x in range(1, pierce(cards) + 1):
 		if not shape.has(Vector2i(x, 0)):
 			shape.append(Vector2i(x, 0))
+	return shape
+
+
+## ドリルラッシュが通り道の1点ごとに壊す形。Lv l は採掘範囲 Lv(l−1) の形で、採掘範囲と貫通掘りでは広げない（0056）。
+static func drill_shape(cards: Dictionary) -> Array[Vector2i]:
+	return _steps_shape(maxi(level(cards, "drill") - 1, 0))
+
+
+## 採掘範囲の段を Lv steps まで重ねた形。
+static func _steps_shape(steps: int) -> Array[Vector2i]:
+	var shape: Array[Vector2i] = []
+	for step: Array in RANGE_STEPS.slice(0, steps + 1):
+		for offset: Vector2i in step:
+			shape.append(offset)
 	return shape
 
 
@@ -311,7 +322,7 @@ static func describe(id: String, lv: int) -> String:
 		"meteor":
 			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
 		"drill":
-			return "%d個壊すたび%d秒間、カーソルが通った所を瞬時に掘る" % [drill_need(only), roundi(drill_seconds(only))]
+			return "%d個壊すたび%d秒間、カーソルが通った所を1点ごとに%dマスの形で瞬時に掘る" % [drill_need(only), roundi(drill_seconds(only)), drill_shape(only).size()]
 		"erupt":
 			return "フェーズクリア時、超えた温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
 		"golden":

@@ -615,8 +615,8 @@ func _run_ssr() -> void:
 	_check(drilled, "drill rush digs the whole path of the cursor at once")
 	mining.queue_free()
 
-	# 採掘範囲カードは、ドリルラッシュの道を太くしない（#53）。ふつうに掘るときは広がる。
-	mining = _start({"drill": 5, "range": 5})
+	# 採掘範囲カードと貫通掘りは、ドリルラッシュの道を太くしない（#53、0056）。ふつうに掘るときは広がる。
+	mining = _start({"drill": 1, "range": 5, "pierce": 1})
 	board = mining.get_node("%Board")
 	board.setup(1)
 	for x in range(5, 40):
@@ -642,6 +642,31 @@ func _run_ssr() -> void:
 				beside_after += 1
 	_check(path_dug, "drill rush still digs the path with the range card")
 	_check(beside_before > 0 and beside_after == beside_before, "the range card does not widen the drill path")
+	_check(board.block_at(Vector2i(15, 2)) != Rules.Block.EMPTY and board.block_at(Vector2i(16, 2)) != Rules.Block.EMPTY,
+		"piercing does not widen the drill path")
+	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る。
+	board.setup(2)
+	mining.step(1.0, Vector2.ZERO, Vector2i(10, 2))
+	_check(mining.is_drilling() and board.block_at(Vector2i(10, 0)) == Rules.Block.EMPTY and board.block_at(Vector2i(12, 2)) == Rules.Block.EMPTY,
+		"normal digging goes on during drill rush")
+	mining.queue_free()
+
+	# ドリルの Lv が上がると道が太くなる。Lv2 は十字の形なので、道の上下の段も壊す。
+	mining = _start({"drill": 2})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(5, 40):
+		for y in ColumnGenerator.ROWS:
+			if not mining.is_drilling():
+				board.break_block(Vector2i(x, y))
+	board.setup(2)
+	mining.step(0.01, Vector2.ZERO, Vector2i(6, 2))
+	mining.step(0.01, Vector2.ZERO, Vector2i(14, 2))
+	var widened := true
+	for x in range(6, 15):
+		for y in [1, 2, 3]:
+			widened = widened and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(widened, "a higher drill level widens the path")
 	mining.queue_free()
 
 	mining = _start({"range": 5})

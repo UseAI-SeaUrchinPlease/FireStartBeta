@@ -42,8 +42,6 @@ const REVIVE_FREEZE_SECONDS := 2.5
 const MAGNET_COLUMNS := 20
 ## ドリル中にカーソルの通り道を区切る細かさ（マス）。
 const DRILL_STEP := 0.5
-## ドリルラッシュが壊す範囲（カーソルのマスだけ）。採掘範囲カードの形は使わない。
-const DRILL_SHAPE: Array[Vector2i] = [Vector2i(0, 0)]
 ## 炎の勢いを測る秒数（直近この秒数に入った温度を見る）。
 const MOMENTUM_SECONDS := 2.0
 const CLEAR_COLOR := Color("fffaeb")
@@ -66,6 +64,8 @@ var rng := RandomNumberGenerator.new()
 
 var _over := false
 var _dig_shape: Array[Vector2i] = []
+## ドリルラッシュが通り道の1点ごとに壊す形（0056）。
+var _drill_shape: Array[Vector2i] = []
 var _streak := 0.0
 var _idle := 0.0
 var _chain_depth := 0
@@ -108,6 +108,7 @@ func _ready() -> void:
 	_player.position = START_CELL * Board.CELL
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
 	_dig_shape = Cards.range_shape(cards)
+	_drill_shape = Cards.drill_shape(cards)
 	time_left = _phase_seconds()
 	_pause_menu.show_cards(Cards.lines(cards))
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
@@ -146,9 +147,10 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	var dug := false
 	_effects.outline.clear()
+	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る（0056）。
 	if hovered != NO_CELL and _drill_left > 0.0:
 		dug = _drill(hovered)
-	elif hovered != NO_CELL:
+	if hovered != NO_CELL:
 		var amount := delta * dig_rate()
 		# 範囲の各マスがそれぞれ1マス分の速さで進む。カーソルが空きマスでも範囲のブロックは掘る。
 		for offset in _dig_shape:
@@ -314,14 +316,14 @@ func _magnet() -> void:
 		_board.break_block(best, Board.By.MAGNET)
 
 
-## 前のフレームのカーソルから今のカーソルまでの通り道を、即座に壊す。幅は採掘範囲カードで広げない（0056）。
+## 前のフレームのカーソルから今のカーソルまでの通り道を、ドリルの Lv の形で即座に壊す。採掘範囲と貫通掘りでは広げない（0056）。
 func _drill(hovered: Vector2i) -> bool:
 	var from := hovered if _last_hovered == NO_CELL else _last_hovered
 	var steps := maxi(1, ceili(Vector2(hovered - from).length() / DRILL_STEP))
 	var dug := false
 	for i in steps + 1:
 		var center := Vector2i(Vector2(from).lerp(Vector2(hovered), float(i) / steps).round())
-		for offset in DRILL_SHAPE:
+		for offset in _drill_shape:
 			var cell := center + offset
 			if cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
 				continue
