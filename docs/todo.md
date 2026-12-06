@@ -16,6 +16,7 @@
 | 盤面の生成 | 最初の5列は空き。各マス 3% で空き。ダイヤ率 min(0.26, 0.015+0.0018d + ダイヤの輝き 0.03l)、木率 max(0.12, 0.72−0.012d)、銅率 min(0.18, 0.02+0.002d)、残りは石（d = 列 − 5） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md)、[0013](decisions/0013-盤面はフェーズをまたいでつながる.md) |
 | 目標を超えた分 | 焚き火に着いた分のうち目標を超えた分は、カード「大噴火」がなければ持ち越さない。あれば min(100, 50l)% を持ち越す。目標に届いた時点で飛んでいる素材は次のフェーズに入る | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0014](decisions/0014-温度は素材が焚き火に着いたときに上がる.md)、[0038](decisions/0038-大噴火はフェーズクリアで超えた温度を持ち越す.md) |
 | タイトルの文言 | ひとこと「掘って、燃やせ。」（試作から）と2行の操作説明 | チームで確認する | [0009](decisions/0009-タイトルはPLAYだけ押せてPRAYは準備中.md) |
+| タイトルのロゴ | キービジュアルどおり「FIRE STARTING」。変えるのはタイトル画面だけで、ウィンドウ名・プロジェクト名は FireStartBeta のまま | チームで確認する | [0055](decisions/0055-タイトルにキービジュアルの場面を組みロゴをFIRE_STARTINGにする.md) |
 | 灰 | max(1, floor(((n−1)×8 + 集めた温度 ÷ 12 + 2) × 灰の倍率))。灰の倍率はカード「灰拾い」「灰の恵み」から | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 新しいセーブの灰 | 50（10連が1回引ける） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0015](decisions/0015-灰と最高フェーズだけを保存し新しいセーブは灰50から.md) |
 | キャラの移動速度 | 100px/s（試作の 150px/s を 640 幅に合わせた）。カード「軽い足取り」の倍率が掛かる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
