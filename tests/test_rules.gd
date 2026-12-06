@@ -182,6 +182,9 @@ func _init() -> void:
 	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
 	var mid := Campfire.flame_color(0.15)
 	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
+	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
+	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
+	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
 
 	if _failures == 0:
 		print("test_rules: OK")
