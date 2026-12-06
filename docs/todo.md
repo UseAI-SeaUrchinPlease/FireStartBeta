@@ -31,6 +31,7 @@
 | 氷結のボーダー | 起動 50%、解く 20%（画面に全部見えている列のブロックの割合）。起動 ≥ 解く でないと、止める・解くが毎フレーム入れ替わる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md) |
 | 時間切れの警告 | 残り10秒から文字と音、5秒から画面の縁。カチカチの間隔は 1秒 → 0.25秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 | 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で白へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
+| 1フレームの時間の上限 | 0.1秒（これより長いフレームは 0.1秒として進める） | 遊んで重いと感じたら（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0057](decisions/0057-ゲームから離れたら一時停止しフレームの時間に上限を掛ける.md) |
 
 ## 未決
 

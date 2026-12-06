@@ -268,6 +268,7 @@ func _run_cards() -> void:
 	_run_rush()
 	_run_freeze()
 	_run_warning()
+	_run_autopause()
 	await _run_sr()
 	await _run_ssr()
 
@@ -477,6 +478,32 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+## ゲームから離れたら一時停止し、フレームが跳んでも進めすぎない（0057）。
+func _run_autopause() -> void:
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the game opens the pause menu")
+	# close() は音を鳴らし、テストの終わりに鳴りかけの音が残るので、音なしで閉じる。
+	menu.hide()
+	get_tree().paused = false
+	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	_check(menu.visible and get_tree().paused, "leaving the window opens the pause menu")
+	menu.hide()
+	get_tree().paused = false
+	mining._over = true
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not menu.visible and not get_tree().paused, "leaving after the run is over does not pause")
+	get_tree().paused = false
+	mining.queue_free()
+
+	mining = _start()
+	var before := mining.time_left
+	mining._process(1.0)
+	_check(is_equal_approx(before - mining.time_left, Rules.max_frame_seconds), "a long frame advances the run by the frame cap only")
+	mining.queue_free()
 
 
 func _run_warning() -> void:
