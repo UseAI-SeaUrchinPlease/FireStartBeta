@@ -16,5 +16,6 @@
 - Godot **4.7.2 stable** を使う
 - `class_name` を持つスクリプトを足したり変えたりしたあとは、一度 `godot --headless --path . --import` を実行する（クラスキャッシュの更新のため）
 - テストは `tests/` にヘッドレスで実行できる形で置く。`extends SceneTree` のものは `godot --headless --path . --script res://tests/xxx.gd`、Autoload に頼るものは `.tscn` にして `godot --headless --path . res://tests/Xxx.tscn` で実行する。終了コードが 0 なら合格
+- 仮決めの数値は、タイトルで Shift を押しながらロゴをクリックすると開く「数値設定」で直せる（ラン中は一時停止の画面で Shift を押しながら見出しをクリック）。直した値は「直した値を書き出す」で issue に貼れる
 - 日本語は `assets/fonts/DotGothic16-Regular.ttf`（OFL 1.1）を `gui/theme/custom_font` に設定して表示している
 - `main` か `dev` に push すると GitHub Actions（`.github/workflows/deploy-web.yml`）が両方を Web 版に書き出し、GitHub Pages に公開する。`main` がトップ、`dev` が `/dev/`

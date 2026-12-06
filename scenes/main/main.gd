@@ -11,6 +11,9 @@ var _screen: Node
 
 
 func _ready() -> void:
+	# 数値設定（0059）: コードの値を初期値として控えてから、直して残した値を入れる。
+	Tuning.capture_defaults()
+	Tuning.load_saved()
 	_show_title()
 
 

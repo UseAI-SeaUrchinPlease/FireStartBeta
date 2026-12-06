@@ -16,6 +16,10 @@ const PRESS_SCALE := Vector2(0.94, 0.94)
 
 var _presses := 0
 var _last_press_ms := 0
+var tuning := TuningPanel.new()
+var _band := TuningBand.new()
+@onready var _top: Control = $Top
+@onready var _top_offsets := Vector2(_top.offset_top, _top.offset_bottom)
 
 
 func _ready() -> void:
@@ -24,11 +28,15 @@ func _ready() -> void:
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
 	_trap_focus(%CancelButton, %ConfirmButton)
 	_link_buttons()
-	%ResetBody.text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰%d）に戻します。\nこの操作は元に戻せません。" % Rules.start_ash
+	_show_reset_body()
+	add_child(_band)
+	_band.toggled.connect(_on_band_toggled)
+	add_child(tuning)
+	tuning.closed.connect(_show_reset_body)
 	%PlayButton.pressed.connect(_on_play)
 	%PrayButton.pressed.connect(_on_pray)
 	%ZukanButton.pressed.connect(_on_zukan)
-	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec()))
+	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))
 	%CancelButton.pressed.connect(_close_reset)
 	%ConfirmButton.pressed.connect(_on_confirm_reset)
 	%PlayButton.grab_focus()
@@ -48,13 +56,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_reset()
 
 
-## タイトルのロゴを押した。now_ms はテストが渡す。押した回数を返す（確認を出したら 0）。
-func press_name(now_ms: int) -> int:
+## タイトルのロゴを押した。now_ms と shift はテストが渡す。押した回数を返す（確認を出したら 0）。
+## Shift を押しながらなら数値設定を開き（0059）、初期化の回数には数えない（それまでの回数も変えない）。
+func press_name(now_ms: int, shift := false) -> int:
 	Audio.play(&"menu_select")
 	var name_button: Button = %NameButton
 	name_button.pivot_offset = name_button.size / 2.0
 	name_button.scale = PRESS_SCALE
 	name_button.create_tween().tween_property(name_button, "scale", Vector2.ONE, 0.12)
+	if shift:
+		tuning.open()
+		return _presses
 	if _presses > 0 and now_ms - _last_press_ms > RESET_GAP_MS:
 		_presses = 0
 	_presses += 1
@@ -105,6 +117,18 @@ func _on_confirm_reset() -> void:
 	_show_record()
 	%WarningLabel.text = "データを初期化しました。"
 	# 数え直しで消えないように、押した回数は 0 のままにする。
+
+
+## 数値設定の赤い帯が出ている間は、ロゴの上を帯に隠されないように上の段を下げる（0059）。
+func _on_band_toggled(shown: bool) -> void:
+	var shift := TuningBand.HEIGHT if shown else 0.0
+	_top.offset_top = _top_offsets.x + shift
+	_top.offset_bottom = _top_offsets.y + shift
+
+
+## 数値設定で新しいセーブの灰を直したときも合うように、閉じたら作り直す。
+func _show_reset_body() -> void:
+	%ResetBody.text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰%d）に戻します。\nこの操作は元に戻せません。" % Rules.start_ash
 
 
 func _show_record() -> void:

@@ -38,5 +38,6 @@
 
 | 内容 | 分かっていること |
 |---|---|
+| 数値設定を正式公開の前に外すか | 今はチームの調整用に、公開版でも隠しコマンドで開ける（[0059](decisions/0059-数値設定は隠しコマンドで開きRulesの数値を遊びながら直す.md)）。外すなら、開く入口を消すか、開発版だけに出す仕組みが要る |
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
 | BGM | スマホ操作はやらない（[0054](decisions/0054-スマホ操作はやらない.md)）。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。焚き火の土台は Claude が描いた（[#31](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/31)）。BGM はまだ何も決めていない。[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) BGM |
