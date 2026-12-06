@@ -26,6 +26,8 @@
 | カードの効果 | 試作のコードの値と振る舞い（石砕きなど素材ごとの砕きは −12l%、採掘範囲は Lv5 まで、錬金術は 木→石→銅→金→ダイヤ→15℃）。祝福・火の粉・連続採掘・連鎖・SR・SSR の細かい動きも試作どおり（黄金時代は周期ごとに始まるよう直した。氷結は画面のブロックの割合で止まる・解ける条件を足した: [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md)） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0027](decisions/0027-カードの効果は試作のコードどおりにする.md)、[0035](decisions/0035-SRの8枚は試作のコードどおりにする.md)、[0037](decisions/0037-SSRの6枚は試作のコードどおりにする.md)、[0045](decisions/0045-素材ごとの砕きのカードを足し高い素材ほどレアにする.md) |
 | 素材の絵の読み込み | 届いた 1000×1000 の PNG（ブロック5枚とキャラ）をそのまま読み、描かれた範囲を切り出して描く（VRAM でおよそ 24MB） | Web 版で重さを確かめる。重ければ 32px に縮めた版を作る | [0046](decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md) |
 | 効果音の音色 | Claude が計算で作ったレトロなチップ音（16音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で16音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
+| BGM の音量と入れ替え | 全体の大きさ −28 LUFS（曲ごとに 目標 − 測った LUFS を足す: mining −9.4dB、miningdopa −10.7dB、pray −6.5dB、pray2 −1.6dB）。入れ替えと止めるとき 0.5秒、虹が消えてから dopa を続けるのは 2秒、一時停止で −10dB（0.2秒で変える） | 聞いて直す（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。0.2秒のほかは数値設定で直せる。効果音より小さく聞こえるかを Web 版で確かめる | [0060](decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md) |
+| BGM の読み込み | 届いた 44.1kHz・ステレオの WAV を QOA で取り込む（ダウンロードはおよそ 7MB 増、Web はサンプル再生でメモリをおよそ 65MB 使う見込み） | Web 版で重さを確かめる。重ければ 22kHz かモノラルにする | [0060](decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md) |
 | 挟まれの点滅 | 赤 #ff4040 と元の色を 0.15 秒ごとに切り替える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。時間切れの警告も同じ赤にした（[0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md)） | [0050](decisions/0050-前が空いていれば画面の左端がキャラを押して進める.md) |
 | 急スクロール | 倍率 ×6、×1 とのあいだを 0.3秒で上げ下げ。素材の割合は列の番号で決まるので、掘り切るほど先の列に早く着き、同じフェーズでも木が減って石・銅・ダイヤが増える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0051](decisions/0051-画面にブロックがなければ次のブロックが入るまでスクロールを速くする.md) |
 | 氷結のボーダー | 起動 50%、解く 20%（画面に全部見えている列のブロックの割合）。起動 ≥ 解く でないと、止める・解くが毎フレーム入れ替わる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md) |
@@ -40,4 +42,3 @@
 |---|---|
 | 数値設定を正式公開の前に外すか | 今はチームの調整用に、公開版でも隠しコマンドで開ける（[0059](decisions/0059-数値設定は隠しコマンドで開きRulesの数値を遊びながら直す.md)）。外すなら、開く入口を消すか、開発版だけに出す仕組みが要る |
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
-| BGM | スマホ操作はやらない（[0054](decisions/0054-スマホ操作はやらない.md)）。ブロックとキャラのドット絵は届いて差し替えた（[#25](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/25)）。焚き火の土台は Claude が描いた（[#31](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/31)）。BGM はまだ何も決めていない。[#10](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/10) BGM |

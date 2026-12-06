@@ -23,6 +23,8 @@ var _band := TuningBand.new()
 
 
 func _ready() -> void:
+	# タイトルは無音（0060）。
+	Audio.stop_music()
 	_show_record()
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()

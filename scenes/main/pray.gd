@@ -21,6 +21,8 @@ var _buttons: Dictionary[int, Button] = {}
 
 
 func _ready() -> void:
+	# 図鑑から戻ったときは、鳴っているガチャの曲を続ける（0060）。
+	Audio.play_pray_music()
 	_rng.randomize()
 	%BackButton.pressed.connect(_on_back)
 	%ZukanButton.pressed.connect(_on_zukan)

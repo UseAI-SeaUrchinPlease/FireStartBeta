@@ -127,8 +127,8 @@ func _add_row(grid: GridContainer, row: Dictionary) -> void:
 	var spin := SpinBox.new()
 	spin.step = row.step
 	spin.min_value = row.min
-	spin.allow_greater = row.get("max", 0.0) <= 0.0
-	spin.max_value = row.get("max", 0.0) if not spin.allow_greater else 9999.0
+	spin.allow_greater = not row.has("max")
+	spin.max_value = row.get("max", 9999.0)
 	spin.custom_minimum_size = Vector2(96, 0)
 	spin.add_theme_font_size_override("font_size", FONT_SIZE)
 	spin.get_line_edit().add_theme_font_size_override("font_size", FONT_SIZE)

@@ -156,7 +156,7 @@
 
 ### 後の PR
 
-BGM。スマホ操作はやらない（[0054](docs/decisions/0054-スマホ操作はやらない.md)）。
+スマホ操作はやらない（[0054](docs/decisions/0054-スマホ操作はやらない.md)）。
 
 ## 5. 技術方針
 
@@ -178,6 +178,7 @@ res://
 │   └── core/      rules.gd（仮決めの数値と式）、tuning.gd（数値設定の初期値・保存・書き出し）、cards.gd（カードの定義と効果の式）、gacha.gd（ガチャの抽選）、column_generator.gd（列の生成）。ノード非依存
 ├── assets/      theme.tres（ボタンのテーマ）
 │   ├── fonts/
+│   ├── bgm/       BGM の wav（届いた曲。QOA に圧縮して取り込み、繰り返す）
 │   └── sounds/    効果音の wav（tools/make_sounds.gd で作る）
 ├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd で作る
 ├── tests/
@@ -185,7 +186,7 @@ res://
 └── docs/          決定の記録・仮決めとキービジュアル（.gdignore で Godot に読ませない）
 ```
 
-- Autoload は `MetaProgress`（灰・最高フェーズ・持っているカード。`user://beta_meta.json`）、`Audio`（効果音。`assets/sounds/` の wav を鳴らす）、`FocusBlink`（キーボードで選んでいるボタンの枠を点滅させる。[0058](docs/decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md)）だけ
+- Autoload は `MetaProgress`（灰・最高フェーズ・持っているカード。`user://beta_meta.json`）、`Audio`（効果音と BGM。`assets/sounds/` と `assets/bgm/` の wav を鳴らす）、`FocusBlink`（キーボードで選んでいるボタンの枠を点滅させる。[0058](docs/decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md)）だけ
 - ラン中の状態は `Mining` シーンが持つ。`GameState` の Autoload は作らない（[0016](docs/decisions/0016-ラン中の状態はMiningシーンが持つ.md)）
 - 子は親にシグナルで伝え、親は子のメソッドを呼ぶ
 
@@ -202,7 +203,9 @@ res://
 
 ブロックが壊れたとき・フェーズクリア・ゲームオーバー・UI のボタン・爆発・発動・復活（[0036](docs/decisions/0036-SRとSSRの演出は試作に近づけ音を足しHUDには状態を出さない.md)）・ガチャで出たレア度（[0034](docs/decisions/0034-ガチャで出たレア度ごとに音を鳴らす.md)）・時間切れの警告のカチカチ（[0053](docs/decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md)）。
 
+- BGM: ラン中は mining。炎が虹の間は miningdopa に 0.5秒で重ねて入れ替え、虹が消えてから 2秒続ける（mining は絞って鳴らし続け、戻ったら続きから）。ガチャは pray と pray2 からランダムに1曲を選んで繰り返し、図鑑を挟んでも続ける。タイトルと、タイトルから開いた図鑑は無音。一時停止の間は小さくして鳴らし続け、ゲームオーバーで止める。曲ごとの音量は LUFS でそろえ、効果音より小さくする。全体の大きさと秒数は数値設定で直せる（[0060](docs/decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md)）
 - 壊す音は素材ごとに違う（[0048](docs/decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md)）
+- BGM は `assets/bgm/` の wav。取り込みは QOA に圧縮し、繰り返し（Forward）にして、頭と終わりの無音は削らない（.import の `compress/mode=2`・`edit/loop_mode=2`・`edit/trim=false`）
 - 効果音は `assets/sounds/` の wav（非圧縮で取り込む）。直すときは `tools/make_sounds.gd` を直して `godot --headless --path . --script res://tools/make_sounds.gd` で書き出し、`godot --headless --path . --import` のあと wav と .import をコミットする
 
 ### テスト（[0017](docs/decisions/0017-テストはheadlessで回しCIでは回さない.md)）

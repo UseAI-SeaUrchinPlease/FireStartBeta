@@ -5,7 +5,7 @@ extends RefCounted
 
 const DEFAULT_PATH := "user://tuning.json"
 ## 画面に並べる行。key は Rules の static var の名前（素材ごとの値は「名前.素材」）。
-## step と min は SpinBox の刻みと下限（0 で割り算が壊れる値は 0 より大きく）。max が 0 なら上限なし。note は画面の添え書き。
+## step と min は SpinBox の刻みと下限（0 で割り算が壊れる値は 0 より大きく）。max がなければ上限なし。note は画面の添え書き。
 const ROWS: Array[Dictionary] = [
 	{"key": "phase_seconds", "label": "フェーズの長さ（秒）", "step": 1.0, "min": 1.0, "note": "次のフェーズから効く"},
 	{"key": "base_scroll_speed", "label": "スクロールの速さ（px/秒）", "step": 1.0, "min": 1.0},
@@ -20,6 +20,10 @@ const ROWS: Array[Dictionary] = [
 	{"key": "warning_tick_slow", "label": "カチカチの間隔・始め（秒）", "step": 0.05, "min": 0.05},
 	{"key": "warning_tick_fast", "label": "カチカチの間隔・終わり（秒）", "step": 0.05, "min": 0.05},
 	{"key": "max_frame_seconds", "label": "1フレームの時間の上限（秒）", "step": 0.05, "min": 0.05, "note": "これより長いフレームは上限の時間で進める"},
+	{"key": "music_lufs", "label": "BGM の大きさ（LUFS）", "step": 1.0, "min": -60.0, "note": "曲ごとの差はそろえたまま全体を上げ下げする"},
+	{"key": "music_fade_seconds", "label": "BGM の入れ替え（秒）", "step": 0.1, "min": 0.1},
+	{"key": "rainbow_music_hold_seconds", "label": "虹のあと盛り上がる曲を続ける（秒）", "step": 0.5, "min": 0.0},
+	{"key": "music_pause_db", "label": "一時停止で BGM を絞る（dB）", "step": 1.0, "min": -60.0, "max": 0.0},
 	{"key": "dig_seconds.WOOD", "label": "掘る時間・木（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.STONE", "label": "掘る時間・石（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.COPPER", "label": "掘る時間・銅（秒）", "step": 0.05, "min": 0.05},
@@ -124,7 +128,7 @@ static func load_saved() -> void:
 		if not entry is Dictionary or not entry.get("value") is float or not entry.get("default") is float:
 			continue
 		var value: float = entry.value
-		if not is_equal_approx(entry.default, defaults[row.key]) or value < row.min or (row.get("max", 0.0) > 0.0 and value > row.max):
+		if not is_equal_approx(entry.default, defaults[row.key]) or value < row.min or (row.has("max") and value > row.max):
 			continue
 		set_value(row.key, value)
 
