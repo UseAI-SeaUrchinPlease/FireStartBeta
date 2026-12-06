@@ -153,7 +153,7 @@ grow_vertical = 0
 theme_override_font_sizes/font_size = 12
 theme_override_styles/normal = SubResource("StyleBoxFlat_howto")
 text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc・P で一時停止
-時間内に焚き火を目標温度まで上げよう。左端に追いつかれたら終わり"
+時間内に焚き火を目標温度まで上げよう。スクロールとブロックに挟まれたら終わり"
 horizontal_alignment = 1
 vertical_alignment = 1
 
