@@ -258,6 +258,29 @@ func _run_push() -> void:
 	_check(_result.get("cause") == Mining.Cause.CAUGHT, "walking left out of the screen is still caught")
 	mining.queue_free()
 
+	# 右を入れていても押す。スクロールをキャラより速くして、押されなければ追いつかれるようにする。
+	Rules.base_scroll_speed = Rules.player_speed * 3.0
+	mining = _start()
+	_wall(mining, [])
+	for i in 60:
+		mining.step(1.0 / 60.0, Vector2.RIGHT, Mining.NO_CELL)
+	_check(_result.is_empty(), "the scroll pushes a player who is walking right")
+	mining.queue_free()
+	Rules.base_scroll_speed = 60.0
+
+	# 押されて壁に当たったとき、上下の入力があれば通り道への補助は効かず、入力どおり動く。
+	mining = _start()
+	_wall(mining, [4], 2)
+	player = mining.get_node("%Player")
+	player.position.y += 10.0
+	# 左端を、押すと壁（x 128）に当たる所まで進める。追いつかれる前の数フレームだけ見る。
+	mining.scroll_x = 4 * Board.CELL - 10.0
+	var before_y := player.position.y
+	for i in 6:
+		mining.step(1.0 / 60.0, Vector2.DOWN, Mining.NO_CELL)
+	_check(_result.is_empty() and player.position.y > before_y + 5.0, "an up or down input turns off the slide while pushed")
+	mining.queue_free()
+
 	mining = _start()
 	_wall(mining, [4])
 	player = mining.get_node("%Player")
@@ -267,6 +290,10 @@ func _run_push() -> void:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
 		blinked = blinked or (player.pinned and player.modulate == Player.PINNED_COLOR)
 	_check(blinked, "a player pinned against a wall blinks red")
+	# 左を入れるとすぐ追いつかれるので、1フレームだけ入れて点滅が続くかを見る。
+	var blink_time := player._pinned_time
+	mining.step(1.0 / 60.0, Vector2.LEFT, Mining.NO_CELL)
+	_check(_result.is_empty() and player.pinned and player._pinned_time > blink_time, "a pinned player keeps blinking while pressing left")
 	_check(player.position.x + Player.SIZE.x / 2.0 <= 4 * Board.CELL and not player._blocked(player.position, mining.get_node("%Board")),
 		"the push stops in front of the wall")
 	for i in 60:

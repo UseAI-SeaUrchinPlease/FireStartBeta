@@ -16,7 +16,7 @@ const PINNED_BLINK := 0.15
 const PUSH_TOLERANCE := 0.01
 
 var speed := Rules.player_speed
-## 押したあとも体の左端が画面の左端より左に残っている（前がふさがって押しきれない）。
+## 体の左端が画面の左端より左にはみ出している（前がふさがって押しきれないか、左を入れて自分から出た）。
 var pinned := false
 var _pinned_time := 0.0
 
@@ -42,8 +42,9 @@ func move(direction: Vector2, delta: float, board: Board, left_limit: float, rig
 		position.x = _slide(position.x, Vector2(0.0, signf(motion.y)), speed * delta, board)
 	if direction.x >= 0.0:
 		_push(left_limit + half.x, direction == Vector2.ZERO, speed * delta, board)
-	# 押しきっても float32 の丸めで左端よりわずかに左に残るので、少しの差は挟まれにしない。
-	pinned = direction.x >= 0.0 and position.x - half.x < left_limit - PUSH_TOLERANCE
+	# 左を入れて自分から出ていても危ないので点滅させる。
+	# 押しきっても float32 の丸めで左端よりわずかに左に残るので、少しの差は点滅させない。
+	pinned = position.x - half.x < left_limit - PUSH_TOLERANCE
 	_pinned_time = _pinned_time + delta if pinned else 0.0
 	modulate = PINNED_COLOR if pinned and int(_pinned_time / PINNED_BLINK) % 2 == 0 else Color.WHITE
 
