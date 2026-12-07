@@ -1,12 +1,12 @@
 class_name Zukan
 extends Control
-## カード図鑑。カード名だけのタイルを並べ、押すと小窓でレベルごとの効果を出す。
-## 持っていないカードは「？？？」、持っているカードも今のレベルより先の効果は「？？？」。
+## カード図鑑。カードの絵（CardView）を並べ、押すと小窓でレベルごとの効果を出す（0040・0061）。
+## 持っていないカードは影絵と「？？？」、持っているカードも今のレベルより先の効果は「？？？」。
+## レア度ごとに見出し（レア度の色と「持っている数/枚数」）を置き、その下にカードを並べる（0064）。
 
 signal back_pressed
 
-const TILE_SIZE := Vector2(108, 40)
-const TILE_BACKGROUND := Color("1b1620")
+const COLUMNS := 7
 
 var _detail_open := false
 var _opened_from: Button
@@ -25,15 +25,27 @@ func _ready() -> void:
 	var owned := 0
 	var first: Button = null
 	for rarity in Gacha.RARITY_ORDER:
-		for card in Cards.ALL:
-			if card.rarity != rarity:
-				continue
+		var cards := Cards.ALL.filter(func(card: Dictionary) -> bool: return card.rarity == rarity)
+		if cards.is_empty():
+			continue
+		var heading := Label.new()
+		heading.add_theme_color_override("font_color", Pray.RARITY_COLORS[rarity])
+		%Sections.add_child(heading)
+		var grid := GridContainer.new()
+		grid.columns = COLUMNS
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 6)
+		%Sections.add_child(grid)
+		var held := 0
+		for card in cards:
 			var lv := Cards.level(MetaProgress.cards, card.id)
-			owned += 1 if lv > 0 else 0
+			held += 1 if lv > 0 else 0
 			var tile := _tile(card, lv)
-			%Grid.add_child(tile)
+			grid.add_child(tile)
 			if first == null:
 				first = tile
+		heading.text = "%s　%d/%d" % [rarity, held, cards.size()]
+		owned += held
 	%CountLabel.text = "所持 %d/%d" % [owned, Cards.ALL.size()]
 	first.grab_focus()
 
@@ -47,24 +59,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_back()
 
 
-func _tile(card: Dictionary, lv: int) -> Button:
-	var tile := Button.new()
-	tile.custom_minimum_size = TILE_SIZE
-	tile.text = card.name if lv > 0 else Cards.HIDDEN
-	tile.clip_text = true
-	tile.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tile.add_theme_font_size_override("font_size", 12)
-	var color: Color = Pray.RARITY_COLORS[card.rarity]
-	if lv <= 0:
-		color = color.darkened(0.55)
-		tile.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
-	# 選んでいるときの白い枠はテーマの focus を使い、ほかのボタンと同じく点滅させる（0058）。
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = TILE_BACKGROUND if state == "normal" else TILE_BACKGROUND.lightened(0.12)
-		style.border_color = color
-		style.set_border_width_all(2)
-		tile.add_theme_stylebox_override(state, style)
+func _tile(card: Dictionary, lv: int) -> CardView:
+	var tile := CardView.new().setup(card, lv)
 	tile.pressed.connect(func() -> void:
 		_opened_from = tile
 		_open_detail(card, lv))
