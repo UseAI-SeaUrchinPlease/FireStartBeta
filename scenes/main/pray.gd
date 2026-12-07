@@ -1,6 +1,7 @@
 class_name Pray
 extends Control
-## PRAY（カードガチャ）。回数ごとのボタンで灰を払って引き、結果を出す。10枚まではタイル、それより多いとカードごとのまとめ。
+## PRAY（カードガチャ）。回数ごとのボタンで灰を払って引き、結果を画面いっぱいの窓に出す（0061）。
+## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
 
 signal back_pressed
 signal zukan_pressed
@@ -9,15 +10,14 @@ const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
 }
 const TILE_LIMIT := 10
-const TILE_SIZE := Vector2(108, 52)
 const TILE_DELAY := 0.09
 const POP_SECONDS := 0.45
-const TILE_BACKGROUND := Color("1b1620")
 ## 「NEW」「UP」「灰+n」の色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
+var _pulled_with := 1
 
 
 func _ready() -> void:
@@ -26,6 +26,7 @@ func _ready() -> void:
 	_rng.randomize()
 	%BackButton.pressed.connect(_on_back)
 	%ZukanButton.pressed.connect(_on_zukan)
+	%OkButton.pressed.connect(close_results)
 	for count in Gacha.PULL_COUNTS:
 		var button := Button.new()
 		button.text = "%s　灰×%d" % ["1回" if count == 1 else "%d連" % count, Gacha.cost(count)]
@@ -43,7 +44,10 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_on_back()
+		if %ResultLayer.visible:
+			close_results()
+		else:
+			_on_back()
 
 
 ## 今あるカードで実際に出る率（カードのないレア度は抜いて振り直す）。
@@ -80,30 +84,49 @@ func _on_pull(count: int) -> void:
 	for child in %Results.get_children():
 		child.queue_free()
 	var draws: Array[Dictionary] = result.draws
+	var first: Control = %OkButton
 	if draws.size() <= TILE_LIMIT:
-		_show_tiles(draws)
+		first = _show_tiles(draws)
 	else:
 		_show_summary(before, draws, result.refund)
 	_refresh()
+	_pulled_with = count
+	# 後ろの画面を隠して、キーボードの選択が窓の外へ抜けないようにする。
+	$Margin.hide()
+	%ResultLayer.show()
+	first.grab_focus()
 
 
-func _show_tiles(draws: Array[Dictionary]) -> void:
+## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
+func close_results() -> void:
+	Audio.play(&"menu_select")
+	%ResultLayer.hide()
+	$Margin.show()
+	for child in %Results.get_children():
+		child.queue_free()
+	var button: Button = _buttons.get(_pulled_with)
+	(button if button and not button.disabled else %BackButton).grab_focus()
+
+
+func _show_tiles(draws: Array[Dictionary]) -> CardView:
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = mini(draws.size(), 5)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	%Results.add_child(grid)
+	var first: CardView = null
 	for i in draws.size():
 		var draw := draws[i]
 		# GridContainer は子の scale を戻すので、枠だけを置いて中のタイルを弾ませる。
 		var slot := Control.new()
-		slot.custom_minimum_size = TILE_SIZE
+		slot.custom_minimum_size = CardView.SIZE
 		grid.add_child(slot)
 		var tile := _tile(draw)
 		slot.add_child(tile)
-		tile.size = TILE_SIZE
-		tile.pivot_offset = TILE_SIZE / 2.0
+		if first == null:
+			first = tile
+		tile.pivot_offset = CardView.SIZE / 2.0
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
 		var tween := tile.create_tween()
@@ -111,41 +134,20 @@ func _show_tiles(draws: Array[Dictionary]) -> void:
 		tween.tween_callback(Audio.play.bind(StringName("rarity_" + draw.rarity)))
 		tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
+	return first
 
 
-func _tile(draw: Dictionary) -> PanelContainer:
-	var tile := PanelContainer.new()
-	tile.custom_minimum_size = TILE_SIZE
-	var style := StyleBoxFlat.new()
-	style.bg_color = TILE_BACKGROUND
-	style.border_color = RARITY_COLORS[draw.rarity]
-	style.set_border_width_all(2)
-	style.set_content_margin_all(4)
-	tile.add_theme_stylebox_override("panel", style)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 0)
-	tile.add_child(column)
-	var top := HBoxContainer.new()
-	column.add_child(top)
-	var name_label := Label.new()
-	name_label.text = Cards.find(draw.id).name
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# 長い名前と「灰+20」が並んでもタイルからはみ出さないように詰める。
-	name_label.clip_text = true
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.add_theme_font_size_override("font_size", 12)
-	top.add_child(name_label)
-	var tag_label := Label.new()
-	tag_label.text = "灰+%d" % draw.refund if draw.refund > 0 else ("NEW" if draw.new else "UP")
-	tag_label.add_theme_font_size_override("font_size", 10)
-	tag_label.add_theme_color_override("font_color", TAG_COLOR)
-	top.add_child(tag_label)
-	var level_label := Label.new()
-	var level := "MAX" if draw.level >= Cards.MAX_LEVEL else "Lv.%d" % draw.level
-	level_label.text = "%s %s" % [draw.rarity, level]
-	level_label.add_theme_font_size_override("font_size", 12)
-	level_label.add_theme_color_override("font_color", RARITY_COLORS[draw.rarity])
-	column.add_child(level_label)
+func _tile(draw: Dictionary) -> CardView:
+	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
+	var tag := Label.new()
+	tag.text = "灰+%d" % draw.refund if draw.refund > 0 else ("NEW" if draw.new else "UP")
+	tag.add_theme_font_size_override("font_size", 10)
+	tag.add_theme_color_override("font_color", TAG_COLOR)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.position = Vector2(CardView.TEXT_RECT.position.x, CardView.TEXT_RECT.end.y - 28)
+	tag.size = Vector2(CardView.TEXT_RECT.size.x, 0)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(tag)
 	return tile
 
 
