@@ -142,8 +142,41 @@ func _run() -> void:
 	_run_skill_popups()
 	await _run_zukan_sections()
 	await _run_game_over()
+	await _run_ash_count()
 
 	await _run_cards()
+
+
+## 灰の数（0071）。絵と数で出し、増え減りは前の数から数える。
+func _run_ash_count() -> void:
+	var ash := AshCount.new().setup(50, true)
+	add_child(ash)
+	_check(ash.number.text == "50" and ash.icon_rect.texture == AshCount.ICON, "ash shows the icon and the number")
+	ash.count_to(40)
+	await get_tree().create_timer(AshCount.COUNT_SECONDS * 0.5).timeout
+	var halfway := int(ash.number.text)
+	_check(halfway < 50 and halfway > 40 and ash.icon_rect.scale != Vector2.ONE, "a change counts down and bounces the icon")
+	await get_tree().create_timer(AshCount.COUNT_SECONDS).timeout
+	_check(ash.number.text == "40" and ash.icon_rect.scale == Vector2.ONE, "the count lands on the new number")
+	ash.queue_free()
+
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(1) + 3
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	_check(pray._ash.value == Gacha.cost(1) + 3, "PRAY shows the ash you have")
+	pray._on_pull(1)
+	_check(pray._ash.value == MetaProgress.ash, "a pull counts the ash down to what is left")
+	var ten: Button = pray._buttons[10]
+	_check(ten.disabled and ten.get_child(0).modulate.a < 1.0, "a price you cannot pay is dimmed")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+
+	var screen: GameOver = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0}, 12, 62)
+	_check(screen.balance.value == 62 and int(screen.balance.number.text) < 62, "the balance counts up from before the run")
+	screen.queue_free()
 
 
 ## ゲームオーバーの結果は、項目名が左、値が右にそろう（0067）。
@@ -155,16 +188,18 @@ func _run_game_over() -> void:
 	await get_tree().process_frame
 	var cells := screen.get_node("%Stats").get_children()
 	_check(cells.size() == 10 and cells[0].text == "到達フェーズ" and cells[1].text == "24" and cells[5].text == "1:15", "the result is a table of names and values")
+	_check(cells[6].text == "得た灰" and cells[7] is AshCount and cells[9] == screen.balance, "the ash rows are in the same table")
 	var lefts := {}
 	var rights := {}
 	for i in cells.size():
-		var label: Label = cells[i]
+		var cell: Control = cells[i]
 		if i % 2 == 0:
-			lefts[label.position.x] = true
+			lefts[cell.position.x] = true
 		else:
-			# 値は右揃えなので、文字の右端 = 枠の右端 − 余白。枠の右端がそろっていれば桁がそろう。
-			rights[label.position.x + label.size.x] = true
-			_check(label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % label.text)
+			# 値は右揃えなので、文字の右端 = 枠の右端 − 余白。枠の右端がそろっていれば桁がそろう。灰の部品は枠ごと右に寄せる。
+			rights[cell.position.x + cell.size.x] = true
+			if cell is Label:
+				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
 

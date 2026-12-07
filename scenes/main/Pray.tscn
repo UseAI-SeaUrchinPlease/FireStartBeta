@@ -49,11 +49,6 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "図鑑"
 
-[node name="AshLabel" type="Label" parent="Margin/Column/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "灰 0"
-
 [node name="Pulls" type="HBoxContainer" parent="Margin/Column"]
 unique_name_in_owner = true
 layout_mode = 2

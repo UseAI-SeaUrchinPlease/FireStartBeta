@@ -10,6 +10,9 @@ const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.GAVE_UP: "あきらめた",
 }
 
+## 灰の残高の部品。テストが見る。
+var balance: AshCount
+
 
 func _ready() -> void:
 	# ゲームオーバーの画面は効果音だけ（0060）。
@@ -25,8 +28,6 @@ func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 		["到達フェーズ", str(result.phase)],
 		["集めた温度", "%d℃" % floori(result.total_heat)],
 		["時間", "%d:%02d" % [seconds / 60, seconds % 60]],
-		["得た灰", "+%d" % ash_gain],
-		["灰の残高", str(ash_total)],
 	]
 	for child in %Stats.get_children():
 		child.free()
@@ -37,6 +38,18 @@ func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			%Stats.add_child(label)
+	# 灰は同じ表に灰の部品で出し、残高は得る前の数から数え上げる（0071）。
+	balance = AshCount.new().setup(ash_total - ash_gain, true)
+	for row in [["得た灰", AshCount.new().setup(ash_gain, false, "+")], ["灰の残高", balance]]:
+		var label := Label.new()
+		label.text = row[0]
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		%Stats.add_child(label)
+		var ash: AshCount = row[1]
+		ash.size_flags_horizontal = Control.SIZE_SHRINK_END
+		%Stats.add_child(ash)
+	balance.count_to(ash_total)
 
 
 func _on_back() -> void:
