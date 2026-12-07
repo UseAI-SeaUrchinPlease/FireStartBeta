@@ -50,14 +50,15 @@ text = "← 戻る"
 
 [node name="Heading" type="Label" parent="Margin/Column/Header"]
 layout_mode = 2
+theme_type_variation = &"Heading"
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
 text = "カード図鑑"
 horizontal_alignment = 1
 
 [node name="CountLabel" type="Label" parent="Margin/Column/Header"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 text = "所持 0/0"
 
 [node name="Scroll" type="ScrollContainer" parent="Margin/Column"]
@@ -114,8 +115,8 @@ theme_override_constants/separation = 8
 [node name="DetailLabel" type="Label" parent="Detail/Panel/Column"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Note"
 size_flags_vertical = 3
-theme_override_font_sizes/font_size = 12
 
 [node name="CloseButton" type="Button" parent="Detail/Panel/Column"]
 unique_name_in_owner = true

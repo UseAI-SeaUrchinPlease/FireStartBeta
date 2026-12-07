@@ -36,6 +36,8 @@ func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 			var label := Label.new()
 			label.text = row[i]
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+			if i == 1:
+				label.theme_type_variation = &"Number"
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			%Stats.add_child(label)
 	# 灰は同じ表に灰の部品で出し、残高は得る前の数から数え上げる（0071）。

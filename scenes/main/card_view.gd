@@ -16,6 +16,8 @@ const ICON_STAND_IN: Dictionary[String, String] = {
 const HIDDEN_FRAME := Color(0.45, 0.45, 0.45)
 ## 12px で1行に入る字数。これより長い名前（ダイヤの輝き・ドリルラッシュ）は 10px にする。
 const NAME_FIT := 5
+## 絵の中の文字の色（Godot の Label の既定の白）。絵の一部なので、テーマの本文の色は当てない（0072）。
+const ART_TEXT := Color.WHITE
 
 ## 下の暗い場所の文字。テストと PRAY が見る。
 var name_label := Label.new()
@@ -67,8 +69,7 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	name_label.position = TEXT_RECT.position
 	name_label.size = Vector2(TEXT_RECT.size.x, 0)
 	name_label.add_theme_font_size_override("font_size", 12 if name_label.text.length() <= NAME_FIT else 10)
-	if hidden:
-		name_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
+	name_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.45) if hidden else ART_TEXT)
 	add_child(name_label)
 	if level_text == "" and not hidden:
 		level_text = "MAX" if lv >= Cards.MAX_LEVEL else "Lv.%d" % lv
