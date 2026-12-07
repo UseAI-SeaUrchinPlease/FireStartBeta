@@ -29,6 +29,7 @@
 | SSR・SR の演出 | SSR は前ぶれ 0.45秒・光 0.55秒・フラッシュ 50%・揺れ 4px、SR はフラッシュ 25% | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。長すぎて待たされないか | [0063](decisions/0063-PRAYでSSRは前ぶれと光と揺れで出しSRは輪で出す.md) |
 | 発動のアイコン | 30px、1秒で 12px 上がって消える（7割から薄く）。頭の 6px 上から積む | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。連鎖や火の粉が多いときにうるさくないか | [0066](decisions/0066-カードが発動したらキャラの頭の上にアイコンを出す.md) |
 | つるはしの絵 | Claude が描いた 12×12px の代わりの絵。持つときは前へ 30°、掘る間は 0.32秒で −35°→95° を振る | 絵が届いたら差し替える。振りの速さと角度は遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0069](decisions/0069-鉱夫につるはしを持たせ掘っている間は振り下ろす.md) |
+| マスの格子 | 白 1px、不透明度 6%（`Board.GRID_COLOR`）。空きマスの左と上の辺に描く | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。目立ちすぎ・見えなさすぎがないか | [0070](decisions/0070-盤面の空きマスに薄いマスの格子を描く.md) |
 | 素材の絵の読み込み | 届いた 1000×1000 の PNG（ブロック5枚とキャラ）をそのまま読み、描かれた範囲を切り出して描く（VRAM でおよそ 24MB） | Web 版で重さを確かめる。重ければ 32px に縮めた版を作る | [0046](decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md) |
 | 効果音の音色 | Claude が計算で作ったレトロなチップ音（16音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で16音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
 | BGM の音量と入れ替え | 全体の大きさ −28 LUFS（曲ごとに 目標 − 測った LUFS を足す: mining −9.4dB、miningdopa −10.7dB、pray −6.5dB、pray2 −1.6dB）。入れ替えと止めるとき 0.5秒、虹が消えてから dopa を続けるのは 2秒、一時停止で −10dB（0.2秒で変える） | 聞いて直す（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。0.2秒のほかは数値設定で直せる。効果音より小さく聞こえるかを Web 版で確かめる | [0060](decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md) |
