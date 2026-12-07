@@ -4,6 +4,7 @@ extends Control
 ## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
+## 選んだカード（ホバーかキーボード）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
 
 signal back_pressed
 signal zukan_pressed
@@ -24,6 +25,9 @@ const SSR_FLASH := 0.5
 const SR_FLASH := 0.25
 const FLASH_SECONDS := 0.3
 const SHAKE_PX := 4.0
+## NEW の札の明滅（不透明度の下限と、1往復の秒数）。
+const NEW_DIM := 0.45
+const NEW_BLINK_SECONDS := 0.9
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
@@ -105,6 +109,8 @@ func _on_pull(count: int) -> void:
 		return
 	for child in %Results.get_children():
 		child.queue_free()
+	%InfoName.text = ""
+	%InfoEffect.text = ""
 	var draws: Array[Dictionary] = result.draws
 	var first: Control = %OkButton
 	if draws.size() <= TILE_LIMIT:
@@ -229,8 +235,13 @@ func _add_effect(effect: PrayBurst, slot: Control, seconds: float) -> void:
 
 func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
+	tile.focus_entered.connect(show_info.bind(draw))
+	tile.mouse_entered.connect(show_info.bind(draw))
+	if draw.new and draw.refund <= 0:
+		tile.add_child(_new_badge())
+		return tile
 	var tag := Label.new()
-	tag.text = "灰+%d" % draw.refund if draw.refund > 0 else ("NEW" if draw.new else "UP")
+	tag.text = "灰+%d" % draw.refund if draw.refund > 0 else "UP"
 	tag.add_theme_font_size_override("font_size", 10)
 	tag.add_theme_color_override("font_color", TAG_COLOR)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -239,6 +250,33 @@ func _tile(draw: Dictionary) -> CardView:
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(tag)
 	return tile
+
+
+## 下の帯に、カードの名前と Lv、引いた時点の Lv の効果を出す。
+func show_info(draw: Dictionary) -> void:
+	var card := Cards.find(draw.id)
+	var level := "MAX" if draw.level >= Cards.MAX_LEVEL else "Lv.%d" % draw.level
+	%InfoName.text = "%s　%s %s" % [card.name, card.rarity, level]
+	%InfoName.add_theme_color_override("font_color", RARITY_COLORS[card.rarity])
+	%InfoEffect.text = Cards.describe(draw.id, draw.level)
+
+
+## 初めて手に入れたカードの右上に斜めに重ねる、黄色の大きな「NEW」。ゆっくり明滅する。
+func _new_badge() -> Label:
+	var badge := Label.new()
+	badge.name = "NewBadge"
+	badge.text = "NEW"
+	badge.add_theme_font_size_override("font_size", 16)
+	badge.add_theme_color_override("font_color", TAG_COLOR)
+	badge.add_theme_color_override("font_outline_color", Color.BLACK)
+	badge.add_theme_constant_override("outline_size", 4)
+	badge.position = Vector2(CardView.SIZE.x - 36, -6)
+	badge.rotation_degrees = 18.0
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tween := badge.create_tween().set_loops()
+	tween.tween_property(badge, "modulate:a", NEW_DIM, NEW_BLINK_SECONDS / 2.0).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(badge, "modulate:a", 1.0, NEW_BLINK_SECONDS / 2.0).set_trans(Tween.TRANS_SINE)
+	return badge
 
 
 func _show_summary(before: Dictionary, draws: Array[Dictionary], refund: int) -> void:
