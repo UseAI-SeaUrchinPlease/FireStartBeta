@@ -1,6 +1,7 @@
 class_name PauseMenu
 extends Control
-## Esc か P で開く一時停止。左に持っているカード、右に「再開 / あきらめる」。
+## Esc か P で開く一時停止。左に持っている能力、右に「再開 / あきらめる」。
+## 能力は SSR から順に、アイコン・名前と Lv（レア度の色）・今の効果（小さく薄く）の2行で出す（0065）。
 
 signal gave_up
 ## Shift を押しながら見出し「一時停止」をクリックした（数値設定を開く。0059）。
@@ -17,8 +18,34 @@ func _ready() -> void:
 	heading.gui_input.connect(_on_heading_input)
 
 
-func show_cards(lines: PackedStringArray) -> void:
-	%CardList.text = "\n".join(lines) if not lines.is_empty() else "カードはまだない"
+func show_abilities(abilities: Array[Dictionary]) -> void:
+	for child in %AbilityList.get_children():
+		child.free()
+	if abilities.is_empty():
+		var none := Label.new()
+		none.text = "まだ何もない"
+		%AbilityList.add_child(none)
+		return
+	for ability in abilities:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var icon := TextureRect.new()
+		icon.texture = CardView.icon_for(ability.id)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		row.add_child(icon)
+		var text := VBoxContainer.new()
+		text.add_theme_constant_override("separation", -2)
+		row.add_child(text)
+		var title := Label.new()
+		title.text = "%s Lv%d" % [ability.name, ability.level]
+		title.add_theme_color_override("font_color", Pray.RARITY_COLORS[ability.rarity])
+		text.add_child(title)
+		var effect := Label.new()
+		effect.text = ability.effect
+		effect.add_theme_font_size_override("font_size", 12)
+		effect.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+		text.add_child(effect)
+		%AbilityList.add_child(row)
 
 
 func open() -> void:

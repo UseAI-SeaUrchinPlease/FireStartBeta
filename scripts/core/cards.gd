@@ -246,13 +246,14 @@ static func revives(cards: Dictionary) -> int:
 	return level(cards, "phoenix")
 
 
-## 一時停止に出す行。持っているカードだけを定義順に「レア度 名前 LvN　今の効果」。
-static func lines(cards: Dictionary) -> PackedStringArray:
-	var result := PackedStringArray()
-	for card in ALL:
-		var lv := level(cards, card.id)
-		if lv > 0:
-			result.append("%s %s Lv%d　%s" % [card.rarity, card.name, lv, describe(card.id, lv)])
+## 一時停止に出す「持っている能力」（0065）。持っているカードだけを SSR → SR → R → N、同じレア度は定義順。
+static func abilities(cards: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for rarity in Gacha.RARITY_ORDER:
+		for card in ALL:
+			var lv := level(cards, card.id)
+			if card.rarity == rarity and lv > 0:
+				result.append({"id": card.id, "name": card.name, "rarity": rarity, "level": lv, "effect": describe(card.id, lv)})
 	return result
 
 

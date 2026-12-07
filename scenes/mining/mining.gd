@@ -118,7 +118,7 @@ func _ready() -> void:
 	_dig_shape = Cards.range_shape(cards)
 	_drill_shape = Cards.drill_shape(cards)
 	time_left = _phase_seconds()
-	_pause_menu.show_cards(Cards.lines(cards))
+	_pause_menu.show_abilities(Cards.abilities(cards))
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
 	var band := TuningBand.new()
@@ -140,7 +140,7 @@ func _ready() -> void:
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
 func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
-	_pause_menu.show_cards(Cards.lines(cards))
+	_pause_menu.show_abilities(Cards.abilities(cards))
 
 
 func _process(delta: float) -> void:
