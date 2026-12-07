@@ -36,16 +36,20 @@ func setup(start: int, framed := false, prefix := "", font_size := 16) -> AshCou
 		plus.add_theme_font_size_override("font_size", font_size)
 		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(plus)
+	# 箱は並べ直すたびに子の scale を 1 に戻すので、弾ませる絵はただの Control に入れる。
+	var holder := Control.new()
+	holder.custom_minimum_size = ICON.get_size()
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon_rect.texture = ICON
-	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	icon_rect.pivot_offset = Vector2(ICON.get_size()) / 2.0
-	row.add_child(icon_rect)
+	holder.add_child(icon_rect)
+	row.add_child(holder)
 	number.add_theme_color_override("font_color", NUMBER_COLOR)
 	number.add_theme_font_size_override("font_size", font_size)
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(number)
-	for child in [row, icon_rect, number]:
+	for child in [row, holder, icon_rect, number]:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	show_value(start)

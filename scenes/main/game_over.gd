@@ -1,6 +1,6 @@
 class_name GameOver
 extends Control
-## ランの結果を出し、ボタンでタイトルへ戻る。
+## ランの結果を出し、ボタンでタイトルへ戻る。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。
 
 signal back_pressed
 
@@ -24,18 +24,31 @@ func _ready() -> void:
 func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
-	%StatsLabel.text = "到達フェーズ　%d\n集めた温度　%d℃\n時間　%d:%02d" % [
-		result.phase, floori(result.total_heat), seconds / 60, seconds % 60,
+	var rows := [
+		["到達フェーズ", str(result.phase)],
+		["集めた温度", "%d℃" % floori(result.total_heat)],
+		["時間", "%d:%02d" % [seconds / 60, seconds % 60]],
 	]
-	# 灰は灰の部品で出し、残高は得る前の数から数え上げる（0071）。
-	for child in %AshRows.get_children():
+	for child in %Stats.get_children():
 		child.free()
+	for row in rows:
+		for i in 2:
+			var label := Label.new()
+			label.text = row[i]
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			%Stats.add_child(label)
+	# 灰は同じ表に灰の部品で出し、残高は得る前の数から数え上げる（0071）。
 	balance = AshCount.new().setup(ash_total - ash_gain, true)
 	for row in [["得た灰", AshCount.new().setup(ash_gain, false, "+")], ["灰の残高", balance]]:
 		var label := Label.new()
 		label.text = row[0]
-		%AshRows.add_child(label)
-		%AshRows.add_child(row[1])
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		%Stats.add_child(label)
+		var ash: AshCount = row[1]
+		ash.size_flags_horizontal = Control.SIZE_SHRINK_END
+		%Stats.add_child(ash)
 	balance.count_to(ash_total)
 
 

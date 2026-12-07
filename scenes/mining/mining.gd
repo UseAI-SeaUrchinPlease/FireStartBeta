@@ -100,6 +100,8 @@ var tuning := TuningPanel.new()
 @onready var _hud: Hud = %Hud
 @onready var _pause_menu: PauseMenu = %PauseMenu
 @onready var _effects: Effects = %Effects
+## 発動したカードのアイコンを頭の上に出す（0066）。
+var popups := SkillPopups.new()
 
 
 func _ready() -> void:
@@ -110,12 +112,13 @@ func _ready() -> void:
 	for block: Rules.Block in Cards.CRUSH_IDS:
 		_board.dig_time_rates[block] = Cards.dig_time_rate(cards, block)
 	_board.block_broken.connect(_on_block_broken)
+	_board.add_child(popups)
 	_player.position = START_CELL * Board.CELL
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
 	_dig_shape = Cards.range_shape(cards)
 	_drill_shape = Cards.drill_shape(cards)
 	time_left = _phase_seconds()
-	_pause_menu.show_cards(Cards.lines(cards))
+	_pause_menu.show_abilities(Cards.abilities(cards))
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
 	var band := TuningBand.new()
@@ -137,7 +140,7 @@ func _ready() -> void:
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
 func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
-	_pause_menu.show_cards(Cards.lines(cards))
+	_pause_menu.show_abilities(Cards.abilities(cards))
 
 
 func _process(delta: float) -> void:
@@ -170,6 +173,8 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	scroll_x += _scroll_speed() * _rush * delta
 	_board.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
+	popups.position = (_player.position + Vector2(0, -Player.SIZE.y / 2.0 - SkillPopups.SIZE / 2.0 - 6.0)).round()
+	popups.step(delta)
 	var dug := false
 	_effects.outline.clear()
 	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る（0056）。
@@ -181,6 +186,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		for offset in _dig_shape:
 			dug = _board.dig(hovered + offset, amount) or dug
 	_last_hovered = hovered
+	_player.swing(dug, delta)
 	if dug:
 		_streak += delta
 		_idle = 0.0
@@ -252,6 +258,8 @@ func rain_diamonds() -> void:
 		if block == Rules.Block.EMPTY or block == Rules.Block.DIAMOND:
 			continue
 		_board.set_block(cell, Rules.Block.DIAMOND)
+		if count == Cards.rain_count(cards):
+			_announce("rain")
 		_effects.ring(_board.position + (Vector2(cell) + Vector2(0.5, 0.5)) * Board.CELL, Board.CELL, RAIN_COLOR, 0.4)
 		count -= 1
 
@@ -264,6 +272,11 @@ func is_drilling() -> bool:
 ## 画面を揺らす。強さはピクセル。
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
+
+
+## カードが発動した瞬間を知らせる（0066）。壊すたび・一定の間隔で起きるもの（時の砂・祝福・コンボ炎・磁石）は呼ばない。
+func _announce(id: String) -> void:
+	popups.popup(id, Cards.level(cards, id))
 
 
 ## ratio は画面に全部見えている列のブロックの割合（氷結の起動と解除に使う）。
@@ -282,6 +295,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 			_freeze_wait = Cards.freeze_interval(cards)
 			_freeze_left = Cards.freeze_seconds(cards)
 			_hud.show_banner("FREEZE", "スクロール停止")
+			_announce("freeze")
 			_effects.ring(Vector2(_view_width() / 2.0, BOARD_TOP + 96.0), 150.0, FREEZE_COLOR, 0.5)
 	_drill_left -= delta
 	_golden_left -= delta
@@ -292,6 +306,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 			_golden_wait = Cards.golden_interval(cards)
 			_golden_left = Cards.golden_seconds(cards)
 			_hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
+			_announce("golden")
 			Audio.play(&"power")
 	_board.golden = _golden_left > 0.0
 	if _meteor_wait > 0.0:
@@ -312,6 +327,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 ## 画面内のランダムな地点（左3マスと右1マスを避ける）に隕石を落とし、3×3 を壊す。
 func _meteor_shower() -> void:
 	_hud.show_banner("METEOR SHOWER")
+	_announce("meteor")
 	for i in Cards.meteor_count(cards):
 		var target := Vector2(
 			scroll_x + rng.randf_range(Board.CELL * 3.0, _view_width() - Board.CELL),
@@ -363,6 +379,7 @@ func _drill(hovered: Vector2i) -> bool:
 
 
 func _erupt() -> void:
+	_announce("erupt")
 	var center := _campfire.position
 	for i in 3:
 		_effects.ring(center, 220.0 + i * 120.0, ERUPT_COLOR, 0.6 + i * 0.15)
@@ -394,6 +411,7 @@ func _revived() -> void:
 	shake(10.0)
 	Audio.play(&"revive")
 	_hud.show_banner("不死鳥の炎", "復活！", 1.2)
+	_announce("phoenix")
 
 
 func _hovered_cell() -> Vector2i:
@@ -410,6 +428,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		amount = maxf(amount, GOLDEN_HEAT)
 	if _rolls(Cards.alchemy_chance(cards)):
 		amount = _alchemy_heat(block)
+		_announce("alch")
 	_combo += 1
 	_combo_left = COMBO_SECONDS
 	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
@@ -417,6 +436,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		_fly(_block_piece(block), amount, from, i * PIECE_DELAY)
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(_spark_piece(), Cards.SPARK_HEAT, from, SPARK_DELAY)
+		_announce("spark")
 	if Cards.sand_seconds(cards) > 0.0:
 		time_left = minf(SAND_LIMIT, time_left + Cards.sand_seconds(cards))
 	# 試作どおり、連鎖は掘ったときと連鎖したときだけ、爆裂は掘ったときだけ起きる。
@@ -430,6 +450,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 			_drill_count = 0
 			_drill_left = Cards.drill_seconds(cards)
 			_hud.show_banner("DRILL RUSH!", "カーソルでなぞって掘りまくれ")
+			_announce("drill")
 			Audio.play(&"power")
 
 
@@ -453,6 +474,7 @@ func _alchemy_heat(block: Rules.Block) -> float:
 
 
 func _blast(cell: Vector2i, center: Vector2) -> void:
+	_announce("blast")
 	_effects.ring(center, Board.CELL * 2.0, BLAST_COLOR, 0.4)
 	shake(7.0)
 	Audio.play(&"boom")
@@ -471,6 +493,7 @@ func _chain_from(block: Rules.Block, cell: Vector2i) -> void:
 	for direction: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 		var next := cell + direction
 		if _board.block_at(next) == block and _rolls(chance):
+			_announce("chain")
 			_board.break_block(next, Board.By.CHAIN)
 	_chain_depth -= 1
 
