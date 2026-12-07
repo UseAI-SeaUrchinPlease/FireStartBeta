@@ -168,6 +168,13 @@ func _run_card_art() -> void:
 	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	_check(layer.visible and not pray.get_node("Margin").visible and cards.size() == 10, "ten pulls show ten cards in the result window")
 	_check(get_viewport().gui_get_focus_owner() == cards[0], "the first card is chosen")
+	# 選んだカードの効果を帯に出し、初めてのカードには NEW の札（0062）。
+	_check(pray.get_node("%InfoName").text.begins_with(cards[0].name_label.text)
+		and pray.get_node("%InfoEffect").text != "", "the band shows the chosen card and its effect")
+	cards[1].mouse_entered.emit()
+	_check(pray.get_node("%InfoName").text.begins_with(cards[1].name_label.text), "hovering another card shows its effect")
+	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
+	_check(badges > 0 and badges == MetaProgress.cards.size(), "every first-time card has a NEW badge")
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"
 	esc.pressed = true
