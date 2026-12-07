@@ -64,6 +64,7 @@ func _label(node_name: String, text: String, at: Vector2) -> Label:
 	label.text = text
 	label.position = at
 	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", CardView.ART_TEXT)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 3)
 	return label

@@ -59,13 +59,13 @@ script = ExtResource("5_hud")
 [node name="HeatLabel" type="Label" parent="Ui/Hud"]
 unique_name_in_owner = true
 layout_mode = 0
+theme_type_variation = &"BigNumber"
 offset_left = 80.0
 offset_top = 104.0
 offset_right = 240.0
 offset_bottom = 132.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 20
 text = "0 / 100℃"
 
 [node name="TopRight" type="VBoxContainer" parent="Ui/Hud"]
@@ -82,6 +82,7 @@ grow_horizontal = 0
 [node name="TimeLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "残り 30秒"
@@ -90,6 +91,7 @@ horizontal_alignment = 2
 [node name="PhaseLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "PHASE 1"
@@ -98,6 +100,7 @@ horizontal_alignment = 2
 [node name="ScrollLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "×1.00"
@@ -107,13 +110,13 @@ horizontal_alignment = 2
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0)
 layout_mode = 0
+theme_type_variation = &"BigHeading"
 offset_left = 160.0
 offset_top = 56.0
 offset_right = 480.0
 offset_bottom = 104.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 32
 text = "PHASE 2"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -174,7 +177,7 @@ theme_override_constants/separation = 4
 
 [node name="Title" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
+theme_type_variation = &"Heading"
 text = "一時停止"
 
 [node name="Heading" type="Label" parent="Ui/PauseMenu/Menu/Cards"]

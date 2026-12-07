@@ -311,7 +311,7 @@ func _show_summary(before: Dictionary, draws: Array[Dictionary], refund: int) ->
 		label.text = "%s %s ×%d　%s%s" % [
 			row.rarity, Cards.find(row.id).name, row.count, levels, "　灰+%d" % row.refund if row.refund > 0 else "",
 		]
-		label.add_theme_font_size_override("font_size", 12)
+		label.theme_type_variation = &"Note"
 		label.add_theme_color_override("font_color", RARITY_COLORS[row.rarity])
 		%Results.add_child(label)
 	Audio.play(StringName("rarity_" + rows[0].rarity))

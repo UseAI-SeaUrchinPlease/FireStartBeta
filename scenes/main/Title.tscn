@@ -90,6 +90,7 @@ alignment = 1
 [node name="BestLabel" type="Label" parent="Top/Record"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "最高フェーズ 0"
@@ -98,10 +99,10 @@ text = "最高フェーズ 0"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 16)
 layout_mode = 2
+theme_type_variation = &"Note"
 theme_override_colors/font_color = Color(1, 0.541176, 0.239216, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 
 [node name="PlayButton" type="Button" parent="."]
@@ -148,6 +149,8 @@ text = "図鑑"
 
 [node name="HowTo" type="Label" parent="."]
 layout_mode = 1
+theme_type_variation = &"Note"
+theme_override_colors/font_color = Color(0.9098039, 0.8784314, 0.8156863, 1)
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
@@ -155,7 +158,6 @@ anchor_bottom = 1.0
 offset_top = -32.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_font_sizes/font_size = 12
 theme_override_styles/normal = SubResource("StyleBoxFlat_howto")
 text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc・P で一時停止
 時間内に焚き火を目標温度まで上げよう。スクロールとブロックに挟まれたら終わり"
@@ -202,14 +204,14 @@ theme_override_constants/separation = 10
 
 [node name="Heading" type="Label" parent="ResetDialog/Panel/Column"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_type_variation = &"Heading"
 text = "最初からやり直しますか？"
 horizontal_alignment = 1
 
 [node name="ResetBody" type="Label" parent="ResetDialog/Panel/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"Note"
 text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰50）に戻します。
 この操作は元に戻せません。"
 horizontal_alignment = 1

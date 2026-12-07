@@ -30,6 +30,9 @@
 | 発動のアイコン | 30px、1秒で 12px 上がって消える（7割から薄く）。頭の 6px 上から積む | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。連鎖や火の粉が多いときにうるさくないか | [0066](decisions/0066-カードが発動したらキャラの頭の上にアイコンを出す.md) |
 | つるはしの絵 | Claude が描いた 12×12px の代わりの絵。持つときは前へ 30°、掘る間は 0.32秒で −35°→95° を振る | 絵が届いたら差し替える。振りの速さと角度は遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0069](decisions/0069-鉱夫につるはしを持たせ掘っている間は振り下ろす.md) |
 | マスの格子 | 白 1px、不透明度 6%（`Board.GRID_COLOR`）。空きマスの左と上の辺に描く | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。目立ちすぎ・見えなさすぎがないか | [0070](decisions/0070-盤面の空きマスに薄いマスの格子を描く.md) |
+| 文字の段と色 | 32・24・16・12px。本文 #e8e0d0、数値 #ffe27a、補足 白 60%（`assets/theme.tres`） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。HUD の黄色がうるさくないか、補足が薄すぎないか | [0072](decisions/0072-文字は4段の大きさと3つの色に分けテーマの型で当てる.md) |
+| 遊び方の文の色 | タイトルの遊び方の文だけ、12px のまま本文の色（ブロックの絵の上で白 60% だと読みにくい） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。#72 の指摘（ルールが分かりにくい）と合わせて見る | [0072](decisions/0072-文字は4段の大きさと3つの色に分けテーマの型で当てる.md) |
+| 数値の色を当てる所 | HUD の温度・残り秒数・フェーズ・倍率、図鑑の所持数、タイトルの最高フェーズ、ゲームオーバーの値、灰の数。一時停止の「持っている能力」と図鑑のレア度の見出しは本文の 16px | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0072](decisions/0072-文字は4段の大きさと3つの色に分けテーマの型で当てる.md) |
 | 素材の絵の読み込み | 届いた 1000×1000 の PNG（ブロック5枚とキャラ）をそのまま読み、描かれた範囲を切り出して描く（VRAM でおよそ 24MB） | Web 版で重さを確かめる。重ければ 32px に縮めた版を作る | [0046](decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md) |
 | 効果音の音色 | Claude が計算で作ったレトロなチップ音（16音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で16音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
 | BGM の音量と入れ替え | 全体の大きさ −28 LUFS（曲ごとに 目標 − 測った LUFS を足す: mining −9.4dB、miningdopa −10.7dB、pray −6.5dB、pray2 −1.6dB）。入れ替えと止めるとき 0.5秒、虹が消えてから dopa を続けるのは 2秒、一時停止で −10dB（0.2秒で変える） | 聞いて直す（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。0.2秒のほかは数値設定で直せる。効果音より小さく聞こえるかを Web 版で確かめる | [0060](decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md) |
@@ -38,7 +41,7 @@
 | 急スクロール | 倍率 ×6、×1 とのあいだを 0.3秒で上げ下げ。素材の割合は列の番号で決まるので、掘り切るほど先の列に早く着き、同じフェーズでも木が減って石・銅・ダイヤが増える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0051](decisions/0051-画面にブロックがなければ次のブロックが入るまでスクロールを速くする.md) |
 | 氷結のボーダー | 起動 50%、解く 20%（画面に全部見えている列のブロックの割合）。起動 ≥ 解く でないと、止める・解くが毎フレーム入れ替わる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md) |
 | 時間切れの警告 | 残り10秒から文字と音、5秒から画面の縁。カチカチの間隔は 1秒 → 0.25秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
-| 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で白へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
+| 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で元の色へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 | ボタンの枠 | 枠 2px。ふだん 枠 #b8b0c0・塗り 明るさ 20% の灰を不透明度 80%、ホバー 枠 白・塗り 明るさ 35% の灰を 80%、押している間 枠 白・塗り 黒を 60%、押せない 枠 #6b6470 を 40%・塗り 明るさ 10% の灰を 30%。選択の点滅は 0.5秒ごと | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0058](decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md)、[0068](decisions/0068-ボタンのふだんの枠を明るい灰にし塗りも明るくする.md) |
 | 1フレームの時間の上限 | 0.1秒（これより長いフレームは 0.1秒として進める） | 遊んで重いと感じたら（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0057](decisions/0057-ゲームから離れたら一時停止しフレームの時間に上限を掛ける.md) |
 

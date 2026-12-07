@@ -42,8 +42,7 @@ func show_abilities(abilities: Array[Dictionary]) -> void:
 		text.add_child(title)
 		var effect := Label.new()
 		effect.text = ability.effect
-		effect.add_theme_font_size_override("font_size", 12)
-		effect.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+		effect.theme_type_variation = &"Note"
 		text.add_child(effect)
 		%AbilityList.add_child(row)
 

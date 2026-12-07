@@ -143,8 +143,43 @@ func _run() -> void:
 	await _run_zukan_sections()
 	await _run_game_over()
 	await _run_ash_count()
+	_run_text_tiers()
 
 	await _run_cards()
+
+
+## 文字の4段と3つの色（0072）。各画面はテーマの型で大きさと色を決め、個別の大きさ指定を持たない。
+func _run_text_tiers() -> void:
+	const BODY := Color("e8e0d0")
+	const NUMBER := Color("ffe27a")
+	for path in ["res://scenes/main/Title.tscn", "res://scenes/main/Pray.tscn", "res://scenes/main/Zukan.tscn",
+			"res://scenes/main/GameOver.tscn", "res://scenes/mining/Mining.tscn"]:
+		_check(not FileAccess.get_file_as_string(path).contains("theme_override_font_sizes"), "%s has no size of its own" % path.get_file())
+	var screen: GameOver = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0}, 1, 51)
+	var heading: Label = screen.get_node("Center/Column/Heading")
+	var cause: Label = screen.get_node("%CauseLabel")
+	var cells := screen.get_node("%Stats").get_children()
+	_check(heading.get_theme_font_size("font_size") == 32 and cause.get_theme_font_size("font_size") == 16, "the big heading is 32 and body text 16")
+	_check(cause.get_theme_color("font_color").is_equal_approx(BODY) and cells[0].get_theme_color("font_color").is_equal_approx(BODY)
+		and cells[1].get_theme_color("font_color").is_equal_approx(NUMBER), "names are body colour and values are the number colour")
+	screen.queue_free()
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	var note: Label = pray.get_node("%NoteLabel")
+	_check(pray.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
+	_check(note.get_theme_font_size("font_size") == 12 and is_equal_approx(note.get_theme_color("font_color").a, 0.6), "a note is 12 and faint")
+	pray.queue_free()
+	# カードの絵の中の文字は絵の一部なので、本文の色にしない。
+	var card := CardView.new().setup(Cards.find("drill"), 1)
+	add_child(card)
+	_check(card.name_label.get_theme_color("font_color") == Color.WHITE, "text inside the card art stays white")
+	card.free()
+	var mining := _start()
+	var heat: Label = mining.get_node("Ui/Hud/HeatLabel")
+	_check(heat.get_theme_font_size("font_size") == 24 and heat.get_theme_color("font_color").is_equal_approx(NUMBER), "the HUD heat is a 24 number")
+	mining.queue_free()
 
 
 ## 灰の数（0071）。絵と数で出し、増え減りは前の数から数える。

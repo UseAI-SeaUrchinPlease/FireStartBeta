@@ -4,8 +4,6 @@ extends PanelContainer
 ## 増え減りしたら、前の数から新しい数へ数え、絵が小さく弾む。タイトル・PRAY・ゲームオーバーで同じ部品を使う。
 
 const ICON := preload("res://images/ash.png")
-## 数の色（PRAY の札と同じ黄色）。
-const NUMBER_COLOR := Color("ffe27a")
 const COUNT_SECONDS := 0.4
 const BOUNCE := Vector2(1.25, 1.25)
 
@@ -32,7 +30,7 @@ func setup(start: int, framed := false, prefix := "", font_size := 16) -> AshCou
 	if prefix != "":
 		var plus := Label.new()
 		plus.text = prefix
-		plus.add_theme_color_override("font_color", NUMBER_COLOR)
+		plus.theme_type_variation = &"Number"
 		plus.add_theme_font_size_override("font_size", font_size)
 		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(plus)
@@ -44,7 +42,7 @@ func setup(start: int, framed := false, prefix := "", font_size := 16) -> AshCou
 	icon_rect.pivot_offset = Vector2(ICON.get_size()) / 2.0
 	holder.add_child(icon_rect)
 	row.add_child(holder)
-	number.add_theme_color_override("font_color", NUMBER_COLOR)
+	number.theme_type_variation = &"Number"
 	number.add_theme_font_size_override("font_size", font_size)
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.size_flags_vertical = Control.SIZE_FILL
