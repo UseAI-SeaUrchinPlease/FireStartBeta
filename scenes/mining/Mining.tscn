@@ -179,19 +179,18 @@ text = "一時停止"
 
 [node name="Heading" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
 layout_mode = 2
-text = "持っているカード"
+text = "持っている能力"
 
 [node name="CardScroll" type="ScrollContainer" parent="Ui/PauseMenu/Menu/Cards"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CardList" type="Label" parent="Ui/PauseMenu/Menu/Cards/CardScroll"]
+[node name="AbilityList" type="VBoxContainer" parent="Ui/PauseMenu/Menu/Cards/CardScroll"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/line_spacing = -3
-theme_override_font_sizes/font_size = 12
-text = "カードはまだない"
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="Buttons" type="VBoxContainer" parent="Ui/PauseMenu/Menu"]
 custom_minimum_size = Vector2(120, 0)

@@ -25,6 +25,10 @@
 | 炎の金・虹 | 勢いが一定のペースの 2倍で金、3倍で虹。勢いは直近2秒で測る | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0042](decisions/0042-炎は温度の入る勢いで金と虹になり火花を上げる.md) |
 | カードの効果 | 試作のコードの値と振る舞い（石砕きなど素材ごとの砕きは −12l%、採掘範囲は Lv5 まで、錬金術は 木→石→銅→金→ダイヤ→15℃）。祝福・火の粉・連続採掘・連鎖・SR・SSR の細かい動きも試作どおり（黄金時代は周期ごとに始まるよう直した。氷結は画面のブロックの割合で止まる・解ける条件を足した: [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md)） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0027](decisions/0027-カードの効果は試作のコードどおりにする.md)、[0035](decisions/0035-SRの8枚は試作のコードどおりにする.md)、[0037](decisions/0037-SSRの6枚は試作のコードどおりにする.md)、[0045](decisions/0045-素材ごとの砕きのカードを足し高い素材ほどレアにする.md) |
 | ドリルラッシュの道の形 | Lv l で採掘範囲 Lv(l−1) の形（1・5・9・13・21マス）。採掘範囲と貫通掘りでは広げない | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。採掘範囲を育てた人が引いて弱く感じないか | [0056](decisions/0056-ドリルラッシュの幅は採掘範囲カードで広げない.md) |
+| カードのアイコンの代用 | 銅の目利き → 石の目利き、木砕き・銅砕き・金砕き・ダイヤ砕き → 石砕きの絵を借りる（`CardView.ICON_STAND_IN`） | 5枚の絵が届いたら art_src/cards/icons に置いて tools/make_card_art.gd を走らせ、代用を消す | [0061](decisions/0061-カードは届いた枠とアイコンの絵で出しPRAYの結果は画面いっぱいの窓に出す.md) |
+| SSR・SR の演出 | SSR は前ぶれ 0.45秒・光 0.55秒・フラッシュ 50%・揺れ 4px、SR はフラッシュ 25% | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。長すぎて待たされないか | [0063](decisions/0063-PRAYでSSRは前ぶれと光と揺れで出しSRは輪で出す.md) |
+| 発動のアイコン | 30px、1秒で 12px 上がって消える（7割から薄く）。頭の 6px 上から積む | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。連鎖や火の粉が多いときにうるさくないか | [0066](decisions/0066-カードが発動したらキャラの頭の上にアイコンを出す.md) |
+| つるはしの絵 | Claude が描いた 12×12px の代わりの絵。持つときは前へ 30°、掘る間は 0.32秒で −35°→95° を振る | 絵が届いたら差し替える。振りの速さと角度は遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0069](decisions/0069-鉱夫につるはしを持たせ掘っている間は振り下ろす.md) |
 | マスの格子 | 白 1px、不透明度 6%（`Board.GRID_COLOR`）。空きマスの左と上の辺に描く | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。目立ちすぎ・見えなさすぎがないか | [0070](decisions/0070-盤面の空きマスに薄いマスの格子を描く.md) |
 | 素材の絵の読み込み | 届いた 1000×1000 の PNG（ブロック5枚とキャラ）をそのまま読み、描かれた範囲を切り出して描く（VRAM でおよそ 24MB） | Web 版で重さを確かめる。重ければ 32px に縮めた版を作る | [0046](decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md) |
 | 効果音の音色 | Claude が計算で作ったレトロなチップ音（16音。壊す音は素材ごと） | 聞いて直す。マージ後に GitHub Pages の /dev/ で16音が鳴るかも確かめる | [0048](decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md) |
@@ -35,7 +39,7 @@
 | 氷結のボーダー | 起動 50%、解く 20%（画面に全部見えている列のブロックの割合）。起動 ≥ 解く でないと、止める・解くが毎フレーム入れ替わる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md) |
 | 時間切れの警告 | 残り10秒から文字と音、5秒から画面の縁。カチカチの間隔は 1秒 → 0.25秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 | 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で白へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
-| ボタンの枠 | 枠 2px。ふだん 枠 #6b6470・塗り 明るさ 10% の灰を不透明度 60%、ホバー 枠 白・塗り 明るさ 22.5% の灰を 60%、押している間 枠 白・塗り 黒を 60%、押せない 枠 #6b6470 を 40%・塗り 明るさ 10% の灰を 30%。選択の点滅は 0.5秒ごと | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0058](decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md) |
+| ボタンの枠 | 枠 2px。ふだん 枠 #b8b0c0・塗り 明るさ 20% の灰を不透明度 80%、ホバー 枠 白・塗り 明るさ 35% の灰を 80%、押している間 枠 白・塗り 黒を 60%、押せない 枠 #6b6470 を 40%・塗り 明るさ 10% の灰を 30%。選択の点滅は 0.5秒ごと | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0058](decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md)、[0068](decisions/0068-ボタンのふだんの枠を明るい灰にし塗りも明るくする.md) |
 | 1フレームの時間の上限 | 0.1秒（これより長いフレームは 0.1秒として進める） | 遊んで重いと感じたら（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0057](decisions/0057-ゲームから離れたら一時停止しフレームの時間に上限を掛ける.md) |
 
 ## 未決
