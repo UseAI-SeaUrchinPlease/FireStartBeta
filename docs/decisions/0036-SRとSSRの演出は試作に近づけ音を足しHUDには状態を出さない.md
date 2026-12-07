@@ -1,7 +1,7 @@
 # 0036 SRとSSRの演出は試作に近づけ音を足しHUDには状態を出さない
 
 - 日付: 2026-12-06
-- 状態: 確定
+- 状態: 置き換え: 0066（発動したカードのアイコンを頭の上に足すことだけ）。ほかは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#16](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/16)、[#17](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/17)、[試作](https://claude.ai/artifact/TLMXLhn3uJQqaa6GP3Udey) の banner・ring・sfx
 

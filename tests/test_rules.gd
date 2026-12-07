@@ -106,9 +106,11 @@ func _init() -> void:
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
 	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.35), "both ash cards add up")
-	_check(Cards.lines({}).is_empty(), "no cards, no lines")
-	_check(Cards.lines({"bless": 2, "mspd": 1}) == PackedStringArray(["N 採掘速度 Lv1　採掘速度 +20%", "R 祝福 Lv2　1ブロックで3個"]),
-		"lines follow the card order")
+	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
+	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
+	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
+		and held[1].level == 2 and held[1].effect == "1ブロックで3個",
+		"abilities go from SSR down, with their level and effect")
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
 	_check(Cards.sanitize(null) == {}, "an old save has no cards")
@@ -198,6 +200,10 @@ func _init() -> void:
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
 	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
+	# マスの格子（0070）は、盤面が小数の位置にいても画面の画素の上に描く。
+	for x in [-37.4, -37.5, -37.6, 0.0, -1000.25]:
+		var snapped: float = x + Board.pixel_snap(x)
+		_check(snapped == roundf(snapped) and absf(Board.pixel_snap(x)) <= 0.5, "the grid snaps to a whole pixel at %s" % x)
 
 	if _failures == 0:
 		print("test_rules: OK")

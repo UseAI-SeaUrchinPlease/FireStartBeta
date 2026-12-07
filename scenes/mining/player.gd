@@ -3,6 +3,7 @@ extends Node2D
 ## 盤面の上を上下左右に動くキャラ（鉱夫の絵）。空きマスだけを歩ける。位置は Board のローカル座標で体の中心。
 ## 当たり判定は絵と同じ縦長の箱（0047）。通り道の入口で半マス未満ずれていたら、そろう向きへ滑らせる。
 ## 画面の左端に追いつかれたら、前が空いている限り押されて進む。押しきれない間（挟まれ）は赤く点滅する（0050）。
+## 手につるはしを持ち、掘っている間は振り下ろす（0069）。つるはしは絵だけで、当たり判定は変えない。
 
 ## 当たり判定と絵の大きさ。1マスは 32px なので、上下の余裕は 1px ずつ。
 const SIZE := Vector2(16, 30)
@@ -12,6 +13,18 @@ const TEXTURE_REGION := Rect2(396, 394, 102, 195)
 ## 挟まれの点滅の色と、色を切り替える間隔（秒）。
 const PINNED_COLOR := Color("ff4040")
 const PINNED_BLINK := 0.15
+## つるはし（tools/make_pickaxe.gd）。握る所を手に合わせて回す。
+const PICKAXE := preload("res://images/pickaxe.png")
+const PICKAXE_GRIP := Vector2(1.5, 11.5)
+## 手の位置（体の中心から）。
+const HAND := Vector2(5, 3)
+## 持っているだけのときの角度と、振り上げ・振り下ろしの角度（度。時計回りが正）。
+const REST_DEGREES := 30.0
+const RAISED_DEGREES := -35.0
+const STRUCK_DEGREES := 95.0
+## 1回振る秒数。はじめの STRIKE_SHARE で振り下ろし、残りで振り上げる。
+const SWING_SECONDS := 0.32
+const STRIKE_SHARE := 0.35
 ## 押しきったとみなす差（px）。
 const PUSH_TOLERANCE := 0.01
 ## 1刻みで動く最大の距離（px）。半マスより短くして、フレームが跳んでも壁を飛び越えないようにする。
@@ -21,6 +34,8 @@ var speed := Rules.player_speed
 ## 体の左端が画面の左端より左にはみ出している（前がふさがって押しきれないか、左を入れて自分から出た）。
 var pinned := false
 var _pinned_time := 0.0
+## 振りの今の位置（0〜1）。掘っていないときは -1。
+var _swing := -1.0
 
 
 ## left_limit と right_limit は画面の左端と右端（Board のローカル座標）。
@@ -114,5 +129,25 @@ func _snap(value: float, motion: float, half: float) -> float:
 	return (floorf((value - half) / Board.CELL) + 1.0) * Board.CELL + half
 
 
+## Mining が毎フレーム、範囲のどれかのマスの採掘が進んだかを渡す。
+func swing(digging: bool, delta: float) -> void:
+	var was := _swing
+	_swing = fposmod(maxf(_swing, 0.0) + delta / SWING_SECONDS, 1.0) if digging else -1.0
+	if _swing != was:
+		queue_redraw()
+
+
+## 今のつるはしの角度（度）。テストが見る。
+func pickaxe_degrees() -> float:
+	if _swing < 0.0:
+		return REST_DEGREES
+	if _swing < STRIKE_SHARE:
+		return lerpf(RAISED_DEGREES, STRUCK_DEGREES, ease(_swing / STRIKE_SHARE, 2.0))
+	return lerpf(STRUCK_DEGREES, RAISED_DEGREES, (_swing - STRIKE_SHARE) / (1.0 - STRIKE_SHARE))
+
+
 func _draw() -> void:
 	draw_texture_rect_region(TEXTURE, Rect2(-SIZE / 2.0, SIZE), TEXTURE_REGION)
+	draw_set_transform(HAND, deg_to_rad(pickaxe_degrees()))
+	draw_texture(PICKAXE, -PICKAXE_GRIP)
+	draw_set_transform(Vector2.ZERO)

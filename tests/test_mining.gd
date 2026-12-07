@@ -3,6 +3,7 @@ extends Node
 const MINING := preload("res://scenes/mining/Mining.tscn")
 const TITLE := preload("res://scenes/main/Title.tscn")
 const ZUKAN := preload("res://scenes/main/Zukan.tscn")
+const PRAY := preload("res://scenes/main/Pray.tscn")
 const GAME_OVER := preload("res://scenes/main/GameOver.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 const TEST_TUNING_PATH := "user://tuning_test.json"
@@ -53,7 +54,11 @@ func _run() -> void:
 	while board.block_at(cell) == Rules.Block.EMPTY:
 		cell.y += 1
 	mining.step(0.15, Vector2.ZERO, cell)
+	var miner: Player = mining.get_node("%Player")
+	# 掘っている間はつるはしを振り、やめると持つだけに戻る（0069）。
+	_check(miner.pickaxe_degrees() != Player.REST_DEGREES, "the miner swings the pickaxe while digging")
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(miner.pickaxe_degrees() == Player.REST_DEGREES, "the pickaxe rests when digging stops")
 	mining.step(0.1, Vector2.ZERO, cell)
 	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
@@ -133,6 +138,9 @@ func _run() -> void:
 	_run_title_reset()
 	_run_sounds()
 	_run_music()
+	await _run_card_art()
+	_run_skill_popups()
+	await _run_zukan_sections()
 	await _run_game_over()
 
 	await _run_cards()
@@ -159,6 +167,134 @@ func _run_game_over() -> void:
 			_check(label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % label.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
+
+
+## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
+func _run_card_art() -> void:
+	for rarity in Gacha.RARITY_ORDER:
+		_check(CardView.frame_for(rarity).get_size() == CardView.SIZE, "the %s frame is one pixel per dot" % rarity)
+	var borrowed := 0
+	for card in Cards.ALL:
+		var icon := CardView.icon_for(card.id)
+		_check(icon != null and icon.get_size() == CardView.ICON_SIZE, "the card %s has an icon" % card.id)
+		borrowed += 1 if CardView.ICON_STAND_IN.has(card.id) else 0
+	_check(borrowed == CardView.ICON_STAND_IN.size() and borrowed == 5, "only the five cards without art borrow an icon")
+
+	var shown := CardView.new().setup(Cards.find("drill"), Cards.MAX_LEVEL)
+	_check(shown.name_label.text == "ドリルラッシュ" and shown.level_label.text == "MAX" and shown.icon_rect.self_modulate == Color.WHITE,
+		"an owned card shows its name, level and icon")
+	var hidden := CardView.new().setup(Cards.find("drill"), 0)
+	_check(hidden.name_label.text == Cards.HIDDEN and hidden.level_label.text == "" and hidden.icon_rect.self_modulate == Color.BLACK,
+		"a missing card is a silhouette")
+	shown.free()
+	hidden.free()
+
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(10)
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(10)
+	var layer: Control = pray.get_node("%ResultLayer")
+	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(layer.visible and not pray.get_node("Margin").visible and cards.size() == 10, "ten pulls show ten cards in the result window")
+	_check(get_viewport().gui_get_focus_owner() == cards[0], "the first card is chosen")
+	# 選んだカードの効果を帯に出し、初めてのカードには NEW の札（0062）。
+	_check(pray.get_node("%InfoName").text.begins_with(cards[0].name_label.text)
+		and pray.get_node("%InfoEffect").text != "", "the band shows the chosen card and its effect")
+	cards[1].mouse_entered.emit()
+	_check(pray.get_node("%InfoName").text.begins_with(cards[1].name_label.text), "hovering another card shows its effect")
+	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
+	_check(badges > 0 and badges == MetaProgress.cards.size(), "every first-time card has a NEW badge")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	pray._unhandled_input(esc)
+	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
+
+	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。
+	var fake: Array[Dictionary] = [
+		{"id": "mspd", "rarity": "N", "level": 1, "new": true, "refund": 0},
+		{"id": "drill", "rarity": "SSR", "level": 1, "new": true, "refund": 0},
+		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
+	]
+	layer.show()
+	pray._show_tiles(fake)
+	await get_tree().create_timer(Pray.POP_SECONDS + 0.05).timeout
+	var popped := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(popped[0].modulate.a == 1.0 and popped[1].modulate.a == 0.0 and popped[2].modulate.a == 0.0,
+		"an SSR holds back while the cards after it wait")
+	_check(pray._effects.any(func(effect: Node) -> bool: return is_instance_valid(effect) and effect is PrayBurst and effect.mode == PrayBurst.Mode.GLOW),
+		"an SSR glows before it shows")
+	_check(pray.is_presenting(), "the result is still being shown")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	pray._input(click)
+	_check(not pray.is_presenting() and popped.all(func(card: CardView) -> bool: return card.modulate.a == 1.0 and card.scale == Vector2.ONE),
+		"a click shows every card at once")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+
+
+## 発動したカードのアイコン（0066）。同じカードは「×N」にまとめ、違うカードは上へ積み、1秒で消える。
+func _run_skill_popups() -> void:
+	var popups := SkillPopups.new()
+	add_child(popups)
+	popups.popup("blast", 2)
+	popups.popup("blast", 2)
+	popups.popup("chain", 1)
+	var blast: Node2D = popups.shown["blast"]
+	var chain: Node2D = popups.shown["chain"]
+	_check(popups.shown.size() == 2 and (blast.get_node("Count") as Label).text == "×2" and (blast.get_node("Level") as Label).text == "Lv2",
+		"the same card counts up instead of stacking")
+	_check(chain.position.y < blast.position.y, "another card stacks above")
+	popups.step(SkillPopups.SECONDS * 0.8)
+	popups.popup("blast", 2)
+	popups.step(SkillPopups.SECONDS * 0.3)
+	_check(popups.shown.keys() == ["blast"], "a card that fires again stays while the other fades")
+	popups.step(SkillPopups.SECONDS)
+	_check(popups.shown.is_empty(), "icons fade out after a second")
+	popups.queue_free()
+
+	var mining := _start({"rain": 1})
+	mining.get_node("%Board").setup(1)
+	mining.rain_diamonds()
+	_check(mining.popups.shown.has("rain"), "a card that fires shows its icon above the miner")
+	mining.queue_free()
+
+
+## 図鑑はレア度ごとに見出しと段を分け、キーボードで段をまたいで動ける（0064）。
+func _run_zukan_sections() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.cards = {"drill": 2, "freeze": 1}
+	var zukan: Zukan = ZUKAN.instantiate()
+	add_child(zukan)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var sections := zukan.get_node("%Sections").get_children()
+	_check(sections.size() == 8 and sections[0] is Label and sections[0].text == "SSR　1/6" and sections[2].text == "SR　1/9",
+		"each rarity has a heading with how many you hold")
+	var ssr: Array = sections[1].get_children()
+	_check(ssr.size() == 6 and ssr.all(func(card: CardView) -> bool: return Cards.find(card.get_meta("id")).rarity == "SSR"),
+		"a section holds only its rarity")
+	# 下を押し続けると、スクロールが付いてきて N の段まで届く。
+	ssr[0].grab_focus()
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
+	var reached := {}
+	for i in 12:
+		Input.parse_input_event(down)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused:
+			reached[focused.get_parent()] = true
+	_check(reached.has(sections[3]) and reached.has(sections[7]), "the keyboard moves down through every rarity")
+	var scroll: ScrollContainer = zukan.get_node("Margin/Column/Scroll")
+	_check(scroll.scroll_vertical > 0, "the list scrolls to follow the keyboard")
+	zukan.queue_free()
+	MetaProgress.reset_progress()
 
 
 ## BGM（0060）。Audio の音量はテストから step で進める。
@@ -390,6 +526,11 @@ func _run_focus_blink(title: Title) -> void:
 	var pray: Button = title.get_node("%PrayButton")
 	var theme: Theme = load("res://assets/theme.tres")
 	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
+	var normal: StyleBoxFlat = theme.get_stylebox("normal", "Button")
+	var hover: StyleBoxFlat = theme.get_stylebox("hover", "Button")
+	# 暗い背景の上でも、触る前からボタンだと分かる明るさの枠（0068）。ホバーは塗りでも見分ける。
+	_check(normal.border_color.get_luminance() > 0.6 and normal.border_color != Color.WHITE, "the normal frame is a light grey, not white")
+	_check(hover.bg_color.get_luminance() > normal.bg_color.get_luminance() + 0.1, "hovering lightens the fill")
 	play.grab_focus()
 	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
 	FocusBlink.step(FocusBlink.INTERVAL)
@@ -407,7 +548,7 @@ func _run_focus_blink(title: Title) -> void:
 	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
 	var zukan: Control = ZUKAN.instantiate()
 	add_child(zukan)
-	var tile: Button = zukan.get_node("%Grid").get_child(0)
+	var tile: Button = zukan.get_node("%Sections").find_children("*", "CardView", true, false)[0]
 	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
 		"zukan tiles keep their rarity frame and blink like other buttons")
 	zukan.queue_free()
@@ -418,7 +559,12 @@ func _run_cards() -> void:
 	var mining := _start({"time": 3, "move": 5, "bless": 2})
 	_check(mining.time_left == 13.0, "extension adds to the phase time")
 	_check(mining.get_node("%Player").speed == Rules.player_speed * 1.5, "light steps speed up the player")
-	_check((mining.get_node("%CardList") as Label).text.contains("祝福 Lv2"), "the pause menu lists the cards")
+	# 一時停止は持っている能力を R → N の順にアイコンつきで並べる（0065）。
+	var rows := mining.get_node("%AbilityList").get_children()
+	var titles := rows.map(func(row: Node) -> String: return row.get_child(1).get_child(0).text)
+	_check(titles == ["祝福 Lv2", "軽い足取り Lv5", "延長 Lv3"] and rows[0].get_child(0).texture == CardView.icon_for("bless"),
+		"the pause menu lists the abilities from the rarest, with icons")
+	_check(rows[0].get_child(1).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"], "an ability shows its rarity colour")
 	mining.add_heat(Rules.target_heat(1))
 	_check(mining.time_left == 13.0, "extension also applies to the next phase")
 	var board: Board = mining.get_node("%Board")
