@@ -1,18 +1,27 @@
 class_name PauseMenu
 extends Control
-## Esc か P で開く一時停止。左に持っている能力、右に「再開 / あきらめる」。
+## Esc か P で開く一時停止。左に持っている能力、右に「再開 / 設定 / あきらめる」。
+## 「設定」は一時停止の中身を音量の設定に切り替え、閉じたら戻す（0073）。
 ## 能力は SSR から順に、アイコン・名前と Lv（レア度の色）・今の効果（小さく薄く）の2行で出す（0065）。
 
 signal gave_up
 ## Shift を押しながら見出し「一時停止」をクリックした（数値設定を開く。0059）。
 signal tuning_requested
 
+var settings := SettingsPanel.new()
 @onready var _resume_button: Button = %ResumeButton
 
 
 func _ready() -> void:
 	%ResumeButton.pressed.connect(close)
+	%SettingsButton.pressed.connect(_open_settings)
 	%GiveUpButton.pressed.connect(_on_give_up)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(settings)
+	add_child(center)
+	settings.closed.connect(_close_settings)
 	var heading: Label = $Menu/Cards/Title
 	heading.mouse_filter = Control.MOUSE_FILTER_STOP
 	heading.gui_input.connect(_on_heading_input)
@@ -48,6 +57,8 @@ func show_abilities(abilities: Array[Dictionary]) -> void:
 
 
 func open() -> void:
+	settings.hide()
+	$Menu.show()
 	show()
 	get_tree().paused = true
 	_resume_button.grab_focus()
@@ -63,6 +74,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()
+
+
+func _open_settings() -> void:
+	Audio.play(&"menu_select")
+	$Menu.hide()
+	settings.open()
+
+
+func _close_settings() -> void:
+	$Menu.show()
+	%SettingsButton.grab_focus()
 
 
 func _on_heading_input(event: InputEvent) -> void:

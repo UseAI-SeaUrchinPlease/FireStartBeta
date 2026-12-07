@@ -7,6 +7,7 @@ const PRAY := preload("res://scenes/main/Pray.tscn")
 const GAME_OVER := preload("res://scenes/main/GameOver.tscn")
 const TEST_SAVE_PATH := "user://beta_meta_test.json"
 const TEST_TUNING_PATH := "user://tuning_test.json"
+const TEST_SETTINGS_PATH := "user://settings_test.json"
 
 var _failures := 0
 var _result: Dictionary = {}
@@ -28,6 +29,7 @@ func _ready() -> void:
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_TUNING_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
 	if _failures == 0:
 		print("test_mining: OK")
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -144,6 +146,7 @@ func _run() -> void:
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
+	await _run_volume()
 
 	await _run_cards()
 
@@ -180,6 +183,124 @@ func _run_text_tiers() -> void:
 	var heat: Label = mining.get_node("Ui/Hud/HeatLabel")
 	_check(heat.get_theme_font_size("font_size") == 24 and heat.get_theme_color("font_color").is_equal_approx(NUMBER), "the HUD heat is a 24 number")
 	mining.queue_free()
+
+
+## 音量（0073）。全体・BGM・効果音をバスの音量で掛け、user:// に残す。設定は「戻る」・Esc・P で閉じる。
+func _run_volume() -> void:
+	Audio.settings_path = TEST_SETTINGS_PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
+	Audio.load_settings()
+	var master := AudioServer.get_bus_index(&"Master")
+	var bgm := AudioServer.get_bus_index(&"BGM")
+	var se := AudioServer.get_bus_index(&"SE")
+	_check(bgm > 0 and se > 0, "music and sounds have their own buses")
+	_check(Audio._music_players[&"mining"].bus == &"BGM" and Audio._players[0].bus == &"SE", "music and sounds play on their buses")
+	_check(Audio.volumes == Audio.DEFAULT_VOLUMES and is_zero_approx(AudioServer.get_bus_volume_db(master))
+		and is_zero_approx(AudioServer.get_bus_volume_db(bgm)) and is_zero_approx(AudioServer.get_bus_volume_db(se)),
+		"the defaults keep the loudness as it was")
+	Audio.set_volume("bgm", 100)
+	Audio.set_volume("master", 50)
+	Audio.set_volume("se", 0)
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(bgm), linear_to_db(2.0)), "100% doubles the amplitude (about 6dB)")
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(master), linear_to_db(0.5)), "the master at 50% halves the amplitude")
+	_check(AudioServer.is_bus_mute(se) and not AudioServer.is_bus_mute(bgm), "0% is silent")
+	Audio.set_volume("se", 120)
+	_check(Audio.volumes["se"] == 100 and not AudioServer.is_bus_mute(se), "a volume stays within 0 to 100")
+	Audio.save_settings()
+	for key in Audio.DEFAULT_VOLUMES:
+		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
+	Audio.load_settings()
+	_check(Audio.volumes == {"master": 50, "bgm": 100, "se": 100}, "saved volumes come back")
+	MetaProgress.reset_progress()
+	_check(Audio.volumes["master"] == 50, "starting over keeps the volumes")
+	var file := FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
+	file.store_string('{"bgm": 250, "se": "loud", "speed": 3}')
+	file.close()
+	Audio.load_settings()
+	_check(Audio.volumes == {"master": 100, "bgm": 100, "se": 50}, "odd values fall back or are clamped")
+	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
+	file.store_string("{broken")
+	file.close()
+	Audio.load_settings()
+	_check(Audio.volumes == Audio.DEFAULT_VOLUMES, "a broken file gives the defaults")
+
+	# 一時停止の「設定」は中身を切り替え、P で一時停止に戻る。
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	menu.open()
+	menu.get_node("%SettingsButton").pressed.emit()
+	var panel := menu.settings
+	_check(panel.visible and not menu.get_node("Menu").visible and get_viewport().gui_get_focus_owner() == panel.sliders["master"],
+		"settings replace the pause menu")
+	var right := InputEventAction.new()
+	right.action = "ui_right"
+	right.pressed = true
+	Input.parse_input_event(right)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(Audio.volumes["master"] == 100 and panel.sliders["master"].value == 100, "the keyboard cannot go past 100%")
+	var left := InputEventAction.new()
+	left.action = "ui_left"
+	left.pressed = true
+	Input.parse_input_event(left)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
+	_check(Audio.volumes["master"] == 95 and saved is Dictionary and saved.master == 95.0, "the keyboard moves 5% and saves at once")
+	var pause := InputEventAction.new()
+	pause.action = "pause"
+	pause.pressed = true
+	Input.parse_input_event(pause)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(not panel.visible and menu.get_node("Menu").visible and menu.visible and get_tree().paused
+		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "P goes back to the pause menu")
+	menu.close()
+	mining.queue_free()
+
+	# タイトルは小窓で開き、Esc で閉じる。
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	title.get_node("%SettingsButton").pressed.emit()
+	_check(title.get_node("%SettingsDialog").visible and title.settings.visible and title.settings.sliders["bgm"].value == 50,
+		"the title opens settings in a window")
+	# マウスで溝を押して離す・ホイールを回すと、そのたびに保存する。
+	var slider: HSlider = title.settings.sliders["bgm"]
+	# 小窓の中を並べ終えてから位置を取る。
+	await get_tree().process_frame
+	# 画面の倍率に左右されないよう、キャンバスの座標で押す。
+	var at := slider.get_global_transform_with_canvas() * Vector2(slider.size.x * 0.25, slider.size.y / 2.0)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at
+		click.global_position = at
+		get_viewport().push_input(click, true)
+		await get_tree().process_frame
+	saved = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
+	_check(Audio.volumes["bgm"] < 50 and saved.bgm == float(Audio.volumes["bgm"]), "clicking the groove sets and saves the volume")
+	var before := Audio.volumes["bgm"]
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = at
+	wheel.global_position = at
+	get_viewport().push_input(wheel, true)
+	await get_tree().process_frame
+	saved = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
+	_check(Audio.volumes["bgm"] > before and saved.bgm == float(Audio.volumes["bgm"]), "the wheel changes and saves the volume")
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	Input.parse_input_event(cancel)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(not title.get_node("%SettingsDialog").visible and get_viewport().gui_get_focus_owner() == title.get_node("%SettingsButton"),
+		"Esc closes the settings window")
+	title.queue_free()
+	for key in Audio.DEFAULT_VOLUMES:
+		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
 
 
 ## 灰の数（0071）。絵と数で出し、増え減りは前の数から数える。
