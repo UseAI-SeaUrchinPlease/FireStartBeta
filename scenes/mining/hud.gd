@@ -1,6 +1,8 @@
 class_name Hud
 extends Control
-## 左上に 温度 / 目標温度、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を出す。
+## 左上に 温度 / 目標温度、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
+## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
+## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -12,19 +14,28 @@ const SHAKE := 1.5
 ## 画面の縁の不透明度。脈のないとき と 鳴った瞬間。
 const EDGE_MIN := 0.15
 const EDGE_MAX := 0.45
+## 大きな文字の上端（px）と、PHASE の入る・止まる・出る秒数、カードの発動の流れる秒数。
+const BANNER_Y := 56.0
+const PHASE_IN := 0.25
+const PHASE_HOLD := 0.8
+const PHASE_OUT := 0.25
+const CARD_SECONDS := 1.6
+## カードの発動が重なったときにずらす高さ（px）。この段の数で元の高さへ戻る。
+const STACK_STEP := 28.0
+const STACK_ROWS := 3
 
 @onready var _heat_label: Label = %HeatLabel
 @onready var _time_label: Label = %TimeLabel
 @onready var _phase_label: Label = %PhaseLabel
 @onready var _scroll_label: Label = %ScrollLabel
-@onready var _banner: Label = %Banner
-@onready var _banner_sub: Label = %BannerSub
 @onready var _edge: WarningEdge = %WarningEdge
 @onready var _heat_origin := _heat_label.position
 @onready var _top_right: Control = $TopRight
 @onready var _top_right_offsets := Vector2(_top_right.offset_top, _top_right.offset_bottom)
 
-var _banner_tween: Tween
+## 流れている大きな文字。テストが見る。
+var phase_banner: Control
+var card_banners: Array[Control] = []
 var _warning := 0
 var _pulse := 0.0
 
@@ -53,23 +64,59 @@ func shift_for_band(shown: bool) -> void:
 	_top_right.offset_bottom = _top_right_offsets.y + shift
 
 
+## PHASE は前の PHASE を消して出し直し、いちばん手前に置く。
 func show_phase(phase: int) -> void:
-	show_banner("PHASE %d" % phase)
+	if is_instance_valid(phase_banner):
+		phase_banner.queue_free()
+	phase_banner = _make_banner("PHASE %d" % phase, "", &"BigHeading")
+	phase_banner.z_index = 1
+	phase_banner.position.y = BANNER_Y
+	var width := size.x
+	var tween := phase_banner.create_tween()
+	tween.tween_property(phase_banner, "position:x", (width - phase_banner.size.x) / 2.0, PHASE_IN).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(PHASE_HOLD)
+	tween.tween_property(phase_banner, "position:x", -phase_banner.size.x, PHASE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(phase_banner.queue_free)
+	phase_banner.set_meta("tween", tween)
 
 
-## 後から出たもので上書きする。
-func show_banner(title: String, subtitle := "", seconds := 0.8) -> void:
-	_banner.text = title
-	_banner_sub.text = subtitle
-	# 前の文字の消える動きが新しい文字を消さないように止める。
-	if _banner_tween:
-		_banner_tween.kill()
-	_banner.modulate.a = 1.0
-	_banner_sub.modulate.a = 1.0
-	_banner_tween = create_tween()
-	_banner_tween.tween_interval(seconds)
-	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.4)
-	_banner_tween.parallel().tween_property(_banner_sub, "modulate:a", 0.0, 0.4)
+## カードの発動。前を消さず、流れている数だけ下にずらす。
+## 通る道を3つに分け、真ん中の 1/3 を半分の速さにする（端 0.4秒・真ん中 0.8秒・端 0.4秒）。
+func show_banner(title: String, subtitle := "") -> void:
+	card_banners = card_banners.filter(func(banner: Control) -> bool: return is_instance_valid(banner) and not banner.is_queued_for_deletion())
+	var banner := _make_banner(title, subtitle, &"Heading")
+	banner.position.y = BANNER_Y + STACK_STEP * (card_banners.size() % STACK_ROWS)
+	card_banners.append(banner)
+	var width := size.x
+	var length := width + banner.size.x
+	var tween := banner.create_tween()
+	tween.tween_property(banner, "position:x", width - length / 3.0, CARD_SECONDS / 4.0)
+	tween.tween_property(banner, "position:x", width - length * 2.0 / 3.0, CARD_SECONDS / 2.0)
+	tween.tween_property(banner, "position:x", -banner.size.x, CARD_SECONDS / 4.0)
+	tween.tween_callback(banner.queue_free)
+	banner.set_meta("tween", tween)
+
+
+## 大きな文字と下の小さい文字を1つにまとめ、右の外に置く（一緒に流す）。
+func _make_banner(title: String, subtitle: String, variation: StringName) -> Control:
+	var banner := VBoxContainer.new()
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_theme_constant_override("separation", 0)
+	for line: Array in [[title, variation, 6], [subtitle, &"", 4]]:
+		if line[0] == "":
+			continue
+		var label := Label.new()
+		label.text = line[0]
+		label.theme_type_variation = line[1]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_color_override("font_outline_color", Color.BLACK)
+		label.add_theme_constant_override("outline_size", line[2])
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner.add_child(label)
+	add_child(banner)
+	banner.size = banner.get_combined_minimum_size()
+	banner.position.x = size.x
+	return banner
 
 
 func _process(delta: float) -> void:

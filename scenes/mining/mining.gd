@@ -410,7 +410,7 @@ func _revived() -> void:
 		_effects.ring(_player.position + _board.position, 80.0 + i * 60.0, REVIVE_COLOR, 0.5 + i * 0.15)
 	shake(10.0)
 	Audio.play(&"revive")
-	_hud.show_banner("不死鳥の炎", "復活！", 1.2)
+	_hud.show_banner("不死鳥の炎", "復活！")
 	_announce("phoenix")
 
 
