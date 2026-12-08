@@ -206,8 +206,10 @@ func _init() -> void:
 			fire.ratio = step / 119.0
 			fire.set("_time", step * 0.053)
 			for layer in Campfire.LAYERS:
-				var flame := fire._flame(Vector2.ZERO, layer[0] * growth, fire._flame_height() * layer[1], float(step))
-				drawable = drawable and not Geometry2D.triangulate_polygon(flame).is_empty()
+				# まん中の炎と、左右の小さな炎（幅 0.4倍・高さ 0.45倍まで）。
+				for size: Vector2 in [Vector2(1.0, 1.0), Vector2(0.4, 0.45), Vector2(0.4, 0.05)]:
+					var flame := fire._flame(Vector2.ZERO, layer[0] * growth * size.x, fire._flame_height() * layer[1] * size.y, float(step))
+					drawable = drawable and not Geometry2D.triangulate_polygon(flame).is_empty()
 	_check(drawable, "the flame can always be drawn")
 	fire.free()
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
