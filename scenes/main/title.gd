@@ -1,7 +1,7 @@
 class_name Title
 extends Control
 ## PLAY でランを始め、PRAY でガチャへ、図鑑でカード図鑑へ行く。
-## タイトルのロゴを続けて押すと、データ初期化の確認を出す。
+## タイトルのロゴを続けて押すと、データ初期化の確認を出す。右上の「設定」で音量の小窓を開く（0073）。
 
 signal play_pressed
 signal pray_pressed
@@ -20,8 +20,10 @@ var _ash := AshCount.new()
 var _last_press_ms := 0
 var tuning := TuningPanel.new()
 var _band := TuningBand.new()
+var settings := SettingsPanel.new()
 @onready var _top: Control = $Top
 @onready var _top_offsets := Vector2(_top.offset_top, _top.offset_bottom)
+@onready var _settings_offsets := Vector2(%SettingsButton.offset_top, %SettingsButton.offset_bottom)
 
 
 func _ready() -> void:
@@ -33,6 +35,8 @@ func _ready() -> void:
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
 	_trap_focus(%CancelButton, %ConfirmButton)
+	%Panel.add_child(settings)
+	settings.closed.connect(_close_settings)
 	_link_buttons()
 	_show_reset_body()
 	add_child(_band)
@@ -42,6 +46,7 @@ func _ready() -> void:
 	%PlayButton.pressed.connect(_on_play)
 	%PrayButton.pressed.connect(_on_pray)
 	%ZukanButton.pressed.connect(_on_zukan)
+	%SettingsButton.pressed.connect(_open_settings)
 	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))
 	%CancelButton.pressed.connect(_close_reset)
 	%ConfirmButton.pressed.connect(_on_confirm_reset)
@@ -88,10 +93,15 @@ func press_name(now_ms: int, shift := false) -> int:
 
 
 ## 焚き火の左の PLAY と右の PRAY・図鑑の間を、キーボードで左右に移れるようにする（PRAY と図鑑は上下）。
+## 右上の設定へは PRAY の上から行く。
 func _link_buttons() -> void:
 	var play: Button = %PlayButton
 	var pray: Button = %PrayButton
 	var zukan: Button = %ZukanButton
+	var gear: Button = %SettingsButton
+	pray.focus_neighbor_top = pray.get_path_to(gear)
+	gear.focus_neighbor_bottom = gear.get_path_to(pray)
+	gear.focus_neighbor_left = gear.get_path_to(play)
 	play.focus_neighbor_right = play.get_path_to(pray)
 	pray.focus_neighbor_left = pray.get_path_to(play)
 	zukan.focus_neighbor_left = zukan.get_path_to(play)
@@ -110,6 +120,17 @@ func _trap_focus(cancel: Button, confirm: Button) -> void:
 		button.focus_previous = button.get_path_to(other)
 
 
+func _open_settings() -> void:
+	Audio.play(&"menu_select")
+	%SettingsDialog.show()
+	settings.open()
+
+
+func _close_settings() -> void:
+	%SettingsDialog.hide()
+	%SettingsButton.grab_focus()
+
+
 func _close_reset() -> void:
 	Audio.play(&"menu_select")
 	%ResetDialog.hide()
@@ -125,11 +146,13 @@ func _on_confirm_reset() -> void:
 	# 数え直しで消えないように、押した回数は 0 のままにする。
 
 
-## 数値設定の赤い帯が出ている間は、ロゴの上を帯に隠されないように上の段を下げる（0059）。
+## 数値設定の赤い帯が出ている間は、ロゴの上と設定のボタンを帯に隠されないように下げる（0059）。
 func _on_band_toggled(shown: bool) -> void:
 	var shift := TuningBand.HEIGHT if shown else 0.0
 	_top.offset_top = _top_offsets.x + shift
 	_top.offset_bottom = _top_offsets.y + shift
+	%SettingsButton.offset_top = _settings_offsets.x + shift
+	%SettingsButton.offset_bottom = _settings_offsets.y + shift
 
 
 ## 数値設定で新しいセーブの灰を直したときも合うように、閉じたら作り直す。
