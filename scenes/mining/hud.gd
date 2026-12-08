@@ -20,9 +20,9 @@ const PHASE_IN := 0.25
 const PHASE_HOLD := 0.8
 const PHASE_OUT := 0.25
 const CARD_SECONDS := 1.6
-## カードの発動が重なったときにずらす高さ（px）。この段の数で元の高さへ戻る。
+## カードの発動が重なったときにずらす高さ（px）と段の数。2段とも流れていたら、いちばん前を行く文字の段に入る。
 const STACK_STEP := 28.0
-const STACK_ROWS := 3
+const STACK_ROWS := 2
 
 @onready var _heat_label: Label = %HeatLabel
 @onready var _time_label: Label = %TimeLabel
@@ -80,12 +80,16 @@ func show_phase(phase: int) -> void:
 	phase_banner.set_meta("tween", tween)
 
 
-## カードの発動。前を消さず、流れている数だけ下にずらす。
+## カードの発動。前を消さず、空いている段に入れる（1つ目は元の高さ、2つ目は1段下、3つ目は元の高さ）。
 ## 通る道を3つに分け、真ん中の 1/3 を半分の速さにする（端 0.4秒・真ん中 0.8秒・端 0.4秒）。
 func show_banner(title: String, subtitle := "") -> void:
 	card_banners = card_banners.filter(func(banner: Control) -> bool: return is_instance_valid(banner) and not banner.is_queued_for_deletion())
 	var banner := _make_banner(title, subtitle, &"Heading")
-	banner.position.y = BANNER_Y + STACK_STEP * (card_banners.size() % STACK_ROWS)
+	var used := card_banners.map(func(other: Control) -> int: return other.get_meta("row"))
+	var row := range(STACK_ROWS).filter(func(free: int) -> bool: return free not in used)
+	# 空いた段がなければ、いちばん先に出た（もう抜けかけている）文字の段に入る。
+	banner.set_meta("row", row[0] if not row.is_empty() else used[0])
+	banner.position.y = BANNER_Y + STACK_STEP * banner.get_meta("row")
 	card_banners.append(banner)
 	var width := size.x
 	var length := width + banner.size.x

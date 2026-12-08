@@ -384,6 +384,8 @@ func _run_banners() -> void:
 		and second.position.y == first.position.y + Hud.STACK_STEP, "a card banner that comes while another flows sits a line lower")
 	hud.show_phase(3)
 	_check(hud.phase_banner.z_index > first.z_index, "PHASE flows in front of the card banners")
+	hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
+	_check(hud.card_banners[2].position.y == first.position.y, "the third card banner goes back to the first height")
 	var card_tween: Tween = first.get_meta("tween")
 	var start := first.position.x
 	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
@@ -393,6 +395,11 @@ func _run_banners() -> void:
 	_check(is_equal_approx(slow * 2.0, fast), "a card banner slows to half speed in the middle")
 	card_tween.custom_step(Hud.CARD_SECONDS / 2.0 + 0.01)
 	_check(first.is_queued_for_deletion(), "a card banner flows all the way out in the same time")
+	# 1つ目が抜けて元の高さが空いたら、2段目がまだ流れていても、新しい文字は空いた元の高さに入る。
+	(hud.card_banners[2].get_meta("tween") as Tween).custom_step(Hud.CARD_SECONDS)
+	hud.show_banner("FREEZE", "スクロール停止")
+	_check(hud.card_banners[-1].position.y == Hud.BANNER_Y and second.position.y == Hud.BANNER_Y + Hud.STACK_STEP,
+		"a new card banner takes a free height, not the one still in use")
 	mining.queue_free()
 
 
