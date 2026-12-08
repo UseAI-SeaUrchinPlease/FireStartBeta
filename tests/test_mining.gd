@@ -143,6 +143,7 @@ func _run() -> void:
 	await _run_card_art()
 	_run_skill_popups()
 	await _run_zukan_sections()
+	await _run_pray_again()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -358,6 +359,38 @@ func _run_game_over() -> void:
 				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
+
+
+## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
+func _run_pray_again() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(10) * 2 + 3
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(10)
+	pray.skip_presentation()
+	var again: Button = pray._again
+	var label: Label = again.get_child(0).get_child(0)
+	_check(label.text.begins_with("もう10連") and not again.disabled and pray._window_ash.value == Gacha.cost(10) + 3,
+		"the window offers ten more and shows the ash left")
+	_check(again.get_index() < pray.get_node("%OkButton").get_index() and pray._window_ash.get_index() < again.get_index(),
+		"the ash and the button sit left of OK")
+	again.pressed.emit()
+	await get_tree().process_frame
+	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(pray.get_node("%ResultLayer").visible and cards.size() == 10 and MetaProgress.ash == 3, "pulling again replaces the results in the same window")
+	_check(pray._window_ash.value == 3 and again.disabled and again.get_child(0).modulate.a < 1.0, "the button greys out when the ash runs short")
+	again.grab_focus()
+	pray._refresh()
+	_check(get_viewport().gui_get_focus_owner() == pray.get_node("%OkButton"), "the choice moves to OK when the button greys out")
+	pray.close_results()
+	MetaProgress.ash = Gacha.cost(1)
+	pray._on_pull(1)
+	pray.skip_presentation()
+	label = pray._again.get_child(0).get_child(0)
+	_check(label.text.begins_with("もう1回") and pray._again.disabled, "after one pull the window offers one more")
+	pray.queue_free()
+	MetaProgress.reset_progress()
 
 
 ## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
