@@ -35,6 +35,14 @@ const POP_FADE := 0.4
 const POP_COLOR := Color("ffe27a")
 ## 金・虹に入った瞬間の光の秒数。
 const LIGHT_SECONDS := 0.4
+## 炎の形（0076）: 色の違う炎を重ね（外から 暗い → 明るい）、縁を揺らし、先を舌のように伸ばす。
+## [幅の半分（px）, 高さの割合, 明るさ（負は暗く）]
+const LAYERS: Array[Array] = [[17.0, 1.0, -0.25], [13.0, 0.85, 0.0], [9.0, 0.65, 0.3], [4.5, 0.4, 0.75]]
+## 縁の点の数。大きくなるほど増やして、拡大しても形が荒く見えないようにする。
+const EDGE_POINTS := 10
+const EDGE_POINTS_PER_GROWTH := 16
+## 勢いで大きくなったら、左右に小さな炎（舌）を足して細かさを保つ。
+const SIDE_FLAMES_FROM := 1.15
 
 var ratio := 0.0:
 	set(value):
@@ -58,6 +66,7 @@ var _pop_left := 0.0
 var _pop_tween: Tween
 var _light_color := Color.TRANSPARENT
 var _light_left := 0.0
+var _noise := FastNoiseLite.new()
 
 
 func _ready() -> void:
@@ -157,8 +166,11 @@ func _draw() -> void:
 		light.a *= _light_left / LIGHT_SECONDS
 		draw_circle(Vector2(0, -18), 48.0, light)
 	var height := _flame_height() + sin(_time * 12.0) * 2.0
-	draw_colored_polygon(_flame(16.0 * growth, height), color)
-	draw_colored_polygon(_flame(8.0 * growth, height * 0.55), color.lightened(0.45))
+	var side := clampf((growth - SIDE_FLAMES_FROM) / (MAX_GROWTH - SIDE_FLAMES_FROM), 0.0, 1.0)
+	if side > 0.0:
+		for x in [-1.0, 1.0]:
+			_draw_flame(Vector2(x * 11.0 * growth, 0), 0.4 * growth, height * 0.45 * side, color, x * 5.0, LAYERS.size() - 1)
+	_draw_flame(Vector2.ZERO, growth, height, color, 0.0, LAYERS.size())
 	# 炎の根元は丸太の後ろに隠す（キービジュアルと同じ重なり）。
 	draw_texture_rect(BASE_TEXTURE, BASE_RECT, false)
 	for spark in _sparks:
@@ -184,8 +196,30 @@ func _float_pop() -> void:
 	_pop_tween.tween_callback(pop.hide)
 
 
-func _flame(half_width: float, height: float) -> PackedVector2Array:
-	return PackedVector2Array([
-		Vector2(-half_width, -2), Vector2(-half_width * 0.7, -height * 0.5), Vector2(0, -height),
-		Vector2(half_width * 0.7, -height * 0.5), Vector2(half_width, -2),
-	])
+## 炎を重ねて描く。width は層の幅に掛ける倍率（左右の小さな炎は小さな値）。seed で揺れをずらす。
+func _draw_flame(origin: Vector2, width: float, height: float, color: Color, seed: float, layers: int) -> void:
+	for i in layers:
+		var layer: Array = LAYERS[i]
+		var shade: Color = color.lightened(layer[2]) if layer[2] >= 0.0 else color.darkened(-layer[2])
+		draw_colored_polygon(_flame(origin, layer[0] * width, height * layer[1], seed + i * 7.0), shade)
+
+
+## 炎の1枚: 根元は太く上へ細くなり、縁は上ほど大きく揺れ、先が舌のように伸びる。
+func _flame(origin: Vector2, half_width: float, height: float, seed: float) -> PackedVector2Array:
+	var points := maxi(EDGE_POINTS, EDGE_POINTS + roundi(EDGE_POINTS_PER_GROWTH * (growth - 1.0)))
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	# 左右の縁は同じだけ揺らす（縁どうしが交わると描けない）。いちばん上は先の点に任せ、縁は1つ手前まで。
+	for i in points:
+		var t := float(i) / points
+		var width := half_width * sqrt(1.0 - t) * (1.0 - 0.3 * t)
+		var sway := _noise.get_noise_2d(_time * 60.0 + seed, t * 80.0) * 6.0 * t
+		var y := -2.0 - height * t
+		left.append(origin + Vector2(-width + sway, y))
+		right.append(origin + Vector2(width + sway, y))
+	var tip := origin + Vector2(_noise.get_noise_2d(_time * 90.0 + seed, 9.0) * 5.0, -2.0 - height * (1.06 + 0.06 * sin(_time * 9.0 + seed)))
+	right.reverse()
+	left.append(tip)
+	left.append_array(right)
+	return left
+
