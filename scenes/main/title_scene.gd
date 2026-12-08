@@ -52,6 +52,8 @@ func _ready() -> void:
 	_campfire.scale = Vector2.ONE * CAMPFIRE_SCALE
 	_campfire.ratio = 1.0
 	_campfire.momentum = Campfire.RAINBOW_MOMENTUM
+	# タイトルの焚き火は2倍で置いているので、勢いでは大きくしない（ロゴにかからないように。0076）。
+	_campfire.grows = false
 	add_child(_front)
 	_front.draw.connect(_draw_front)
 	resized.connect(_layout)

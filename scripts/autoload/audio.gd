@@ -5,7 +5,7 @@ extends Node
 const SOUNDS: Array[StringName] = [
 	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
-	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR",
+	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"feed", &"blaze",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
@@ -15,7 +15,8 @@ const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.GOLD: &"break_gold",
 	Rules.Block.DIAMOND: &"break_diamond",
 }
-const POOL_SIZE := 8
+## 同時に鳴らせる効果音の数。素材が焚き火に着く音（0076）が増えたので 8 から増やした。
+const POOL_SIZE := 16
 ## BGM と、ffmpeg の ebur128 で測った曲ごとの大きさ（LUFS）。Rules.music_lufs にそろえる（0060）。
 const MUSIC: Dictionary[StringName, float] = {
 	&"mining": -18.6,
@@ -78,10 +79,12 @@ func _ready() -> void:
 	load_settings()
 
 
-func play(sound: StringName) -> void:
+## pitch で高さを変える（素材が着く音は素材で変える。0076）。
+func play(sound: StringName, pitch := 1.0) -> void:
 	var player := _players[_next_player]
 	_next_player = (_next_player + 1) % POOL_SIZE
 	player.stream = _streams[sound]
+	player.pitch_scale = pitch
 	player.play()
 
 
