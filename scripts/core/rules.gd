@@ -2,20 +2,45 @@ class_name Rules
 extends RefCounted
 ## 仮決めの数値と式（docs/todo.md）。テストは static var を差し替えて、数値を直しても壊れないようにする。
 
-enum Block { EMPTY, WOOD, STONE, DIAMOND }
+## GOLD はカード「黄金の木」で木から変わる。値は 石＜銅＜金＜ダイヤ の順（0043）。
+enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER }
 
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
 static var player_speed := 100.0
 static var start_ash := 50
+## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
+static var rush_rate := 6.0
+static var rush_ramp_seconds := 0.3
+## カード「氷結」は、画面のブロックの割合がこれ以上のときだけ止め（保留していたら超えた時点で止める）、
+## 止まっている間にこれより下がったらすぐ解く（0052）。起動 ≥ 解く にしておく。
+static var freeze_start_ratio := 0.5
+static var freeze_thaw_ratio := 0.2
+## 時間切れの警告（0053）: 残りがこの秒数以下で文字と音、warning_edge_seconds 以下で画面の縁も出す。
+## カチカチの間隔は warning_seconds で slow、0秒で fast まで詰める。
+static var warning_seconds := 10.0
+static var warning_edge_seconds := 5.0
+static var warning_tick_slow := 1.0
+static var warning_tick_fast := 0.25
+## 1フレームで進めるゲームの時間の上限（秒、0057）。重くて長いフレームはこの秒数として進める。
+static var max_frame_seconds := 0.1
+## BGM（0060）: 曲ごとの大きさをこの LUFS にそろえる。入れ替えと止める秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量（dB）。
+static var music_lufs := -28.0
+static var music_fade_seconds := 0.5
+static var rainbow_music_hold_seconds := 2.0
+static var music_pause_db := -10.0
 static var dig_seconds: Dictionary[Block, float] = {
 	Block.WOOD: 0.3,
 	Block.STONE: 0.6,
+	Block.COPPER: 0.8,
+	Block.GOLD: 1.0,
 	Block.DIAMOND: 1.2,
 }
 static var heat: Dictionary[Block, float] = {
 	Block.WOOD: 1.0,
 	Block.STONE: 5.0,
+	Block.COPPER: 7.0,
+	Block.GOLD: 8.0,
 	Block.DIAMOND: 10.0,
 }
 
@@ -25,9 +50,15 @@ static func target_heat(phase: int) -> float:
 	return 100.0 + 25.0 * n + n * (n - 1)
 
 
+## 時間切れの警告のカチカチの間隔（秒）。
+static func warning_tick_interval(time_left: float) -> float:
+	return lerpf(warning_tick_fast, warning_tick_slow, clampf(time_left / maxf(warning_seconds, 0.001), 0.0, 1.0))
+
+
 static func scroll_speed(phase: int) -> float:
 	return base_scroll_speed * (1.0 + 0.12 * (phase - 1))
 
 
-static func ash_for(phase: int, total_heat: float) -> int:
-	return maxi(1, floori((phase - 1) * 8 + total_heat / 12.0 + 2.0))
+## multiplier はカード（灰拾い・灰の恵み）の倍率。切り捨ての前に掛ける。
+static func ash_for(phase: int, total_heat: float, multiplier := 1.0) -> int:
+	return maxi(1, floori(((phase - 1) * 8 + total_heat / 12.0 + 2.0) * multiplier))

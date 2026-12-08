@@ -1,0 +1,41 @@
+extends SceneTree
+## 届いたカードの絵（art_src/cards/。ゲームには読ませない）を、絵の1ドット = 1px に縮めて images/cards/ に書き出す（0061）。
+## 枠は 8px、アイコンは 16px が1ドット。各ドットの真ん中の色を取るので、ドットは崩れない。
+## アイコンは「NN_レア度_id.png」から id だけの名前にする。
+##   godot --headless --path . --script res://tools/make_card_art.gd
+##   godot --headless --path . --import
+
+const SOURCE := "res://art_src/cards/"
+const OUT := "res://images/cards/"
+const FRAME_DOT := 8
+const ICON_DOT := 16
+
+
+func _init() -> void:
+	var ok := true
+	for rarity in ["N", "R", "SR", "SSR"]:
+		ok = _shrink("frames/frame_%s.png" % rarity, "frame_%s.png" % rarity, FRAME_DOT) and ok
+	for file in DirAccess.get_files_at(SOURCE + "icons"):
+		if file.get_extension() == "png":
+			ok = _shrink("icons/" + file, "icon_%s.png" % file.get_basename().get_slice("_", 2), ICON_DOT) and ok
+	quit(0 if ok else 1)
+
+
+## ドットの真ん中を拾って縮める。拾った色で元の大きさに戻したときに元と違う画素が多ければ、ドットの区切りがずれている。
+func _shrink(from: String, to: String, dot: int) -> bool:
+	var image := Image.load_from_file(ProjectSettings.globalize_path(SOURCE + from))
+	image.convert(Image.FORMAT_RGBA8)
+	var size := image.get_size() / dot
+	var small := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for y in size.y:
+		for x in size.x:
+			small.set_pixel(x, y, image.get_pixel(x * dot + dot / 2, y * dot + dot / 2))
+	var wrong := 0
+	for y in image.get_height():
+		for x in image.get_width():
+			if not image.get_pixel(x, y).is_equal_approx(small.get_pixel(mini(x / dot, size.x - 1), mini(y / dot, size.y - 1))):
+				wrong += 1
+	var share := float(wrong) / (image.get_width() * image.get_height())
+	print("%s -> %s %s  ずれ %.2f%%" % [from, to, size, share * 100.0])
+	small.save_png(ProjectSettings.globalize_path(OUT + to))
+	return share < 0.01

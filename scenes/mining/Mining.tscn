@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scenes/mining/mining.gd" id="1_mining"]
 [ext_resource type="Script" path="res://scenes/mining/board.gd" id="2_board"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://scenes/mining/campfire.gd" id="4_campfire"]
 [ext_resource type="Script" path="res://scenes/mining/hud.gd" id="5_hud"]
 [ext_resource type="Script" path="res://scenes/mining/pause_menu.gd" id="6_pause"]
+[ext_resource type="Script" path="res://scenes/mining/effects.gd" id="7_effects"]
+[ext_resource type="Script" path="res://scenes/mining/warning_edge.gd" id="8_edge"]
 
 [node name="Mining" type="Node2D"]
 script = ExtResource("1_mining")
@@ -26,7 +28,23 @@ script = ExtResource("4_campfire")
 [node name="Flying" type="Node2D" parent="."]
 unique_name_in_owner = true
 
+[node name="Effects" type="Node2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("7_effects")
+
 [node name="Ui" type="CanvasLayer" parent="."]
+
+[node name="WarningEdge" type="Control" parent="Ui"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("8_edge")
 
 [node name="Hud" type="Control" parent="Ui"]
 unique_name_in_owner = true
@@ -41,13 +59,13 @@ script = ExtResource("5_hud")
 [node name="HeatLabel" type="Label" parent="Ui/Hud"]
 unique_name_in_owner = true
 layout_mode = 0
+theme_type_variation = &"BigNumber"
 offset_left = 80.0
 offset_top = 104.0
 offset_right = 240.0
 offset_bottom = 132.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 20
 text = "0 / 100℃"
 
 [node name="TopRight" type="VBoxContainer" parent="Ui/Hud"]
@@ -64,6 +82,7 @@ grow_horizontal = 0
 [node name="TimeLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "残り 30秒"
@@ -72,6 +91,7 @@ horizontal_alignment = 2
 [node name="PhaseLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "PHASE 1"
@@ -80,6 +100,7 @@ horizontal_alignment = 2
 [node name="ScrollLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"Number"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "×1.00"
@@ -89,14 +110,27 @@ horizontal_alignment = 2
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0)
 layout_mode = 0
+theme_type_variation = &"BigHeading"
 offset_left = 160.0
 offset_top = 56.0
 offset_right = 480.0
 offset_bottom = 104.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 32
 text = "PHASE 2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BannerSub" type="Label" parent="Ui/Hud"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+offset_left = 120.0
+offset_top = 104.0
+offset_right = 520.0
+offset_bottom = 124.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -119,35 +153,60 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.6)
+color = Color(0, 0, 0, 0.85)
 
-[node name="Menu" type="VBoxContainer" parent="Ui/PauseMenu"]
+[node name="Menu" type="HBoxContainer" parent="Ui/PauseMenu"]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -80.0
-offset_top = -60.0
-offset_right = 80.0
-offset_bottom = 60.0
+offset_left = -296.0
+offset_top = -160.0
+offset_right = 296.0
+offset_bottom = 160.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 24
+
+[node name="Cards" type="VBoxContainer" parent="Ui/PauseMenu/Menu"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "一時停止"
+
+[node name="Heading" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
+layout_mode = 2
+text = "持っている能力"
+
+[node name="CardScroll" type="ScrollContainer" parent="Ui/PauseMenu/Menu/Cards"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="AbilityList" type="VBoxContainer" parent="Ui/PauseMenu/Menu/Cards/CardScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Buttons" type="VBoxContainer" parent="Ui/PauseMenu/Menu"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+size_flags_vertical = 4
 theme_override_constants/separation = 8
 
-[node name="Title" type="Label" parent="Ui/PauseMenu/Menu"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "一時停止"
-horizontal_alignment = 1
-
-[node name="ResumeButton" type="Button" parent="Ui/PauseMenu/Menu"]
+[node name="ResumeButton" type="Button" parent="Ui/PauseMenu/Menu/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "再開"
 
-[node name="GiveUpButton" type="Button" parent="Ui/PauseMenu/Menu"]
+[node name="GiveUpButton" type="Button" parent="Ui/PauseMenu/Menu/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "あきらめる"

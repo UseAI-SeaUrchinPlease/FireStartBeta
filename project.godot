@@ -29,9 +29,11 @@ window/stretch/scale_mode="integer"
 
 MetaProgress="*res://scripts/autoload/meta_progress.gd"
 Audio="*res://scripts/autoload/audio.gd"
+FocusBlink="*res://scripts/autoload/focus_blink.gd"
 
 [gui]
 
+theme/custom="res://assets/theme.tres"
 theme/custom_font="res://assets/fonts/DotGothic16-Regular.ttf"
 
 [input]
@@ -74,3 +76,9 @@ textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.web="gl_compatibility"
 rendering_device/driver.windows="d3d12"
+
+[importer_defaults]
+
+wav={
+"compress/mode": 0
+}

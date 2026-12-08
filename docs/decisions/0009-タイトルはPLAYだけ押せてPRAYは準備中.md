@@ -1,7 +1,7 @@
 # 0009 タイトルはPLAYだけ押せてPRAYは準備中
 
 - 日付: 2026-12-05
-- 状態: 確定
+- 状態: 置き換え: 0032（PRAY を押せるようにした。PLAY と灰・最高フェーズの表示は確定のまま）
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [共有会話](https://claude.ai/share/8d72f6ec-97d9-4235-8f4a-cc5afcedb992)
 
