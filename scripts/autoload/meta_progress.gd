@@ -6,6 +6,8 @@ var best_phase: int = 0
 ## 持っているカード {id: レベル}。
 var cards: Dictionary = {}
 var last_ash_gain: int = 0
+## 初めてのランの「遊び方」を見たか（0081）。データ初期化で消える。
+var intro_seen := false
 
 
 func _ready() -> void:
@@ -37,6 +39,7 @@ func reset_progress() -> void:
 	best_phase = 0
 	cards = {}
 	last_ash_gain = 0
+	intro_seen = false
 
 
 func load_from_disk() -> void:
@@ -49,6 +52,8 @@ func load_from_disk() -> void:
 	ash = int(data.get("ash", Rules.start_ash))
 	best_phase = int(data.get("best_phase", 0))
 	cards = Cards.sanitize(data.get("cards"))
+	# 記録がない前のセーブは、もう遊んだ人（最高フェーズ 1 以上）なら見たことにする。
+	intro_seen = bool(data.get("intro_seen", best_phase >= 1))
 
 
 func save_to_disk() -> void:
@@ -57,4 +62,5 @@ func save_to_disk() -> void:
 		"ash": ash,
 		"best_phase": best_phase,
 		"cards": cards,
+		"intro_seen": intro_seen,
 	}))
