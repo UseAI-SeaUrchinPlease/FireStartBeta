@@ -1,7 +1,7 @@
 # 0059 数値設定は隠しコマンドで開き、Rules の数値を遊びながら直す
 
 - 日付: 2026-12-06
-- 状態: 確定
+- 状態: 置き換え: 0078（P は効かない、だけ。P は一時停止のキーでなくなった）。ほかは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#55](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/55)
 

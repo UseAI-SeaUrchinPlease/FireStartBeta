@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends VBoxContainer
 ## 設定（0073）: 全体・BGM・効果音の音量のスライダー。動かすとすぐ鳴り方が変わり、動かし終えるたびに保存する。
-## タイトルは小窓の中に、一時停止は中身を切り替えて置く。「戻る」・Esc・P で閉じる。
+## タイトルは小窓の中に、一時停止は中身を切り替えて置く。「戻る」・Esc で閉じる。
 
 signal closed
 
@@ -80,7 +80,7 @@ func close() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+	if visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
 

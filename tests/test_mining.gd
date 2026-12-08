@@ -185,7 +185,7 @@ func _run_text_tiers() -> void:
 	mining.queue_free()
 
 
-## 音量（0073）。全体・BGM・効果音をバスの音量で掛け、user:// に残す。設定は「戻る」・Esc・P で閉じる。
+## 音量（0073）。全体・BGM・効果音をバスの音量で掛け、user:// に残す。設定は「戻る」・Esc で閉じる（0078）。
 func _run_volume() -> void:
 	Audio.settings_path = TEST_SETTINGS_PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
@@ -224,7 +224,7 @@ func _run_volume() -> void:
 	Audio.load_settings()
 	_check(Audio.volumes == Audio.DEFAULT_VOLUMES, "a broken file gives the defaults")
 
-	# 一時停止の「設定」は中身を切り替え、P で一時停止に戻る。
+	# 一時停止の「設定」は中身を切り替え、Esc で一時停止に戻る。P は効かない（0078）。
 	var mining := _start()
 	var menu: PauseMenu = mining.get_node("%PauseMenu")
 	menu.open()
@@ -247,15 +247,19 @@ func _run_volume() -> void:
 	await get_tree().process_frame
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
 	_check(Audio.volumes["master"] == 95 and saved is Dictionary and saved.master == 95.0, "the keyboard moves 5% and saves at once")
-	var pause := InputEventAction.new()
-	pause.action = "pause"
-	pause.pressed = true
-	Input.parse_input_event(pause)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await _press_key(KEY_P)
+	_check(panel.visible, "P does nothing in the settings")
+	await _press_key(KEY_ESCAPE)
 	_check(not panel.visible and menu.get_node("Menu").visible and menu.visible and get_tree().paused
-		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "P goes back to the pause menu")
+		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "Esc goes back to the pause menu")
 	menu.close()
+	# ラン中は Esc だけで一時停止を開閉する。
+	await _press_key(KEY_P)
+	_check(not menu.visible and not get_tree().paused, "P no longer pauses")
+	await _press_key(KEY_ESCAPE)
+	_check(menu.visible and get_tree().paused, "Esc pauses")
+	await _press_key(KEY_ESCAPE)
+	_check(not menu.visible and not get_tree().paused, "Esc resumes")
 	mining.queue_free()
 
 	# タイトルは小窓で開き、Esc で閉じる。
@@ -1439,6 +1443,18 @@ func _start(cards := {}, roll := Callable()) -> Mining:
 	mining.set_process(false)
 	mining.finished.connect(func(result: Dictionary) -> void: _result = result)
 	return mining
+
+
+## 本物のキーを押して離す（入力の割り当てを確かめる）。
+func _press_key(keycode: Key) -> void:
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _check(condition: bool, message: String) -> void:
