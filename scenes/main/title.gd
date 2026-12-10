@@ -30,8 +30,8 @@ var settings := SettingsPanel.new()
 
 
 func _ready() -> void:
-	# タイトルは無音（0060）。
-	Audio.stop_music()
+	# タイトルの曲（0079）。図鑑との行き来では途切れない。
+	Audio.play_title_music()
 	%Record.add_child(_ash.setup(MetaProgress.ash, true))
 	%Record.move_child(_ash, 0)
 	_make_pray_badge()
