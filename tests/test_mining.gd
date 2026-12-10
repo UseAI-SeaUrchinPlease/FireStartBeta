@@ -143,6 +143,8 @@ func _run() -> void:
 	await _run_card_art()
 	_run_skill_popups()
 	await _run_zukan_sections()
+	_run_banners()
+	await _run_pray_again()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -185,7 +187,7 @@ func _run_text_tiers() -> void:
 	mining.queue_free()
 
 
-## 音量（0073）。全体・BGM・効果音をバスの音量で掛け、user:// に残す。設定は「戻る」・Esc・P で閉じる。
+## 音量（0073）。全体・BGM・効果音をバスの音量で掛け、user:// に残す。設定は「戻る」・Esc で閉じる（0078）。
 func _run_volume() -> void:
 	Audio.settings_path = TEST_SETTINGS_PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
@@ -224,7 +226,7 @@ func _run_volume() -> void:
 	Audio.load_settings()
 	_check(Audio.volumes == Audio.DEFAULT_VOLUMES, "a broken file gives the defaults")
 
-	# 一時停止の「設定」は中身を切り替え、P で一時停止に戻る。
+	# 一時停止の「設定」は中身を切り替え、Esc で一時停止に戻る。P は効かない（0078）。
 	var mining := _start()
 	var menu: PauseMenu = mining.get_node("%PauseMenu")
 	menu.open()
@@ -247,15 +249,19 @@ func _run_volume() -> void:
 	await get_tree().process_frame
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
 	_check(Audio.volumes["master"] == 95 and saved is Dictionary and saved.master == 95.0, "the keyboard moves 5% and saves at once")
-	var pause := InputEventAction.new()
-	pause.action = "pause"
-	pause.pressed = true
-	Input.parse_input_event(pause)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await _press_key(KEY_P)
+	_check(panel.visible, "P does nothing in the settings")
+	await _press_key(KEY_ESCAPE)
 	_check(not panel.visible and menu.get_node("%Menu").visible and menu.visible and get_tree().paused
-		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "P goes back to the pause menu")
+		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "Esc goes back to the pause menu")
 	menu.close()
+	# ラン中は Esc だけで一時停止を開閉する。
+	await _press_key(KEY_P)
+	_check(not menu.visible and not get_tree().paused, "P no longer pauses")
+	await _press_key(KEY_ESCAPE)
+	_check(menu.visible and get_tree().paused, "Esc pauses")
+	await _press_key(KEY_ESCAPE)
+	_check(not menu.visible and not get_tree().paused, "Esc resumes")
 	mining.queue_free()
 
 	# タイトルは小窓で開き、Esc で閉じる。
@@ -358,6 +364,80 @@ func _run_game_over() -> void:
 				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
+
+
+## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
+func _run_banners() -> void:
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var width := hud.size.x
+	hud.show_phase(2)
+	var phase := hud.phase_banner
+	var tween: Tween = phase.get_meta("tween")
+	_check(phase.position.x >= width and (phase.get_child(0) as Label).text == "PHASE 2"
+		and phase.get_child(0).get_theme_font_size("font_size") == 32, "PHASE starts outside on the right in the biggest size")
+	tween.custom_step(Hud.PHASE_IN + Hud.PHASE_HOLD / 2.0)
+	_check(is_equal_approx(phase.position.x + phase.size.x / 2.0, width / 2.0), "PHASE stops in the middle")
+	tween.custom_step(Hud.PHASE_HOLD / 2.0 + Hud.PHASE_OUT + 0.01)
+	_check(phase.is_queued_for_deletion(), "PHASE flows out to the left and goes away")
+
+	hud.show_banner("FREEZE", "スクロール停止")
+	hud.show_banner("METEOR SHOWER")
+	var first := hud.card_banners[0]
+	var second := hud.card_banners[1]
+	_check(first.get_child_count() == 2 and first.get_child(0).get_theme_font_size("font_size") == 24
+		and second.position.y == first.position.y + Hud.STACK_STEP, "a card banner that comes while another flows sits a line lower")
+	hud.show_phase(3)
+	_check(hud.phase_banner.z_index > first.z_index, "PHASE flows in front of the card banners")
+	hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
+	_check(hud.card_banners[2].position.y == first.position.y, "the third card banner goes back to the first height")
+	var card_tween: Tween = first.get_meta("tween")
+	var start := first.position.x
+	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
+	var fast := start - first.position.x
+	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
+	var slow := start - fast - first.position.x
+	_check(is_equal_approx(slow * 2.0, fast), "a card banner slows to half speed in the middle")
+	card_tween.custom_step(Hud.CARD_SECONDS / 2.0 + 0.01)
+	_check(first.is_queued_for_deletion(), "a card banner flows all the way out in the same time")
+	# 1つ目が抜けて元の高さが空いたら、2段目がまだ流れていても、新しい文字は空いた元の高さに入る。
+	(hud.card_banners[2].get_meta("tween") as Tween).custom_step(Hud.CARD_SECONDS)
+	hud.show_banner("FREEZE", "スクロール停止")
+	_check(hud.card_banners[-1].position.y == Hud.BANNER_Y and second.position.y == Hud.BANNER_Y + Hud.STACK_STEP,
+		"a new card banner takes a free height, not the one still in use")
+	mining.queue_free()
+
+
+## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
+func _run_pray_again() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(10) * 2 + 3
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(10)
+	pray.skip_presentation()
+	var again: Button = pray._again
+	var label: Label = again.get_child(0).get_child(0)
+	_check(label.text.begins_with("もう10連") and not again.disabled and pray._window_ash.value == Gacha.cost(10) + 3,
+		"the window offers ten more and shows the ash left")
+	_check(again.get_index() < pray.get_node("%OkButton").get_index() and pray._window_ash.get_index() < again.get_index(),
+		"the ash and the button sit left of OK")
+	again.pressed.emit()
+	await get_tree().process_frame
+	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(pray.get_node("%ResultLayer").visible and cards.size() == 10 and MetaProgress.ash == 3, "pulling again replaces the results in the same window")
+	_check(pray._window_ash.value == 3 and again.disabled and again.get_child(0).modulate.a < 1.0, "the button greys out when the ash runs short")
+	again.grab_focus()
+	pray._refresh()
+	_check(get_viewport().gui_get_focus_owner() == pray.get_node("%OkButton"), "the choice moves to OK when the button greys out")
+	pray.close_results()
+	MetaProgress.ash = Gacha.cost(1)
+	pray._on_pull(1)
+	pray.skip_presentation()
+	label = pray._again.get_child(0).get_child(0)
+	_check(label.text.begins_with("もう1回") and pray._again.disabled, "after one pull the window offers one more")
+	pray.queue_free()
+	MetaProgress.reset_progress()
 
 
 ## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
@@ -495,15 +575,28 @@ func _run_music() -> void:
 		_check(stream != null and stream.get_length() > 0.0 and stream.format == AudioStreamWAV.FORMAT_QOA
 			and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the music %s is compressed and loops" % track)
 	Audio.set_process(false)
+	# タイトルは theme を頭から鳴らし、図鑑から戻ったときは続ける（0079）。
 	var title: Title = TITLE.instantiate()
 	add_child(title)
-	_check(Audio.music == &"", "the title is silent")
+	_check(Audio.music == &"theme" and Audio.music_playing(&"theme"), "the title plays its own song")
+	Audio.step(Rules.music_fade_seconds)
+	_check(Audio.music_level(&"theme") == 1.0, "the title song fades in")
 	title.queue_free()
+	var zukan: Zukan = ZUKAN.instantiate()
+	add_child(zukan)
+	_check(Audio.music == &"theme", "the book opened from the title keeps the title song")
+	zukan.queue_free()
+	var player_theme: AudioStreamPlayer = Audio._music_players[&"theme"]
+	var title_again: Title = TITLE.instantiate()
+	add_child(title_again)
+	_check(Audio.music == &"theme" and player_theme.playing, "coming back from the book keeps the title song going")
+	title_again.queue_free()
 
 	var mining := _start()
 	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "a run plays the mining music")
 	Audio.step(Rules.music_fade_seconds)
-	_check(Audio.music_level(&"mining") == 1.0, "the mining music fades in")
+	_check(Audio.music_level(&"mining") == 1.0 and Audio.music_level(&"theme") == 0.0 and not Audio.music_playing(&"theme"),
+		"the mining music takes over from the title song")
 	var pace := Rules.target_heat(1) / Rules.phase_seconds
 	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * Campfire.RAINBOW_MOMENTUM)
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
@@ -560,6 +653,10 @@ func _run_music() -> void:
 	var playing := Audio.music
 	Audio.play_pray_music()
 	_check(Audio.music == playing, "coming back to the gacha keeps the same song")
+	# 前に鳴らしたところの途中で止まっていても、タイトルに戻ったら theme は頭から。
+	player_theme.play(20.0)
+	Audio.play_title_music()
+	_check(Audio.music == &"theme" and player_theme.playing and player_theme.get_playback_position() < 0.5, "going back to the title starts its song over")
 	Audio.stop_music()
 	Audio.step(Rules.music_fade_seconds)
 	Audio.set_process(true)
@@ -1454,6 +1551,18 @@ func _start(cards := {}, roll := Callable()) -> Mining:
 	mining.set_process(false)
 	mining.finished.connect(func(result: Dictionary) -> void: _result = result)
 	return mining
+
+
+## 本物のキーを押して離す（入力の割り当てを確かめる）。
+func _press_key(keycode: Key) -> void:
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _check(condition: bool, message: String) -> void:
