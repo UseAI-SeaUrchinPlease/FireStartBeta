@@ -1,6 +1,6 @@
 class_name Board
 extends Node2D
-## 盤面のマスと掘る途中の進み具合。座標はこのノードのローカルで、列と行に CELL をかけた位置。
+## 盤面のマスと掘る途中の進み具合。掘るのをやめたマスは少しおいて元に戻る（0082）。座標はこのノードのローカルで、列と行に CELL をかけた位置。
 
 signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i, by: By)
 
@@ -47,6 +47,8 @@ const GOLDEN_TINT := Color(1.0, 0.84, 0.29, 0.35)
 var _generator: ColumnGenerator
 var _columns: Array[Array] = []
 var _progress: Dictionary[Vector2i, float] = {}
+## 掘る途中のマスが最後に掘られてからの秒数。
+var _idle: Dictionary[Vector2i, float] = {}
 var _view_left := 0.0
 var _view_width := 640.0
 
@@ -55,6 +57,7 @@ func setup(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 	_generator = ColumnGenerator.new(seed_value, diamond_bonus, gold_chance)
 	_columns.clear()
 	_progress.clear()
+	_idle.clear()
 
 
 func block_at(cell: Vector2i) -> Rules.Block:
@@ -97,6 +100,7 @@ func dig(cell: Vector2i, amount: float) -> bool:
 	if block == Rules.Block.EMPTY:
 		return false
 	_progress[cell] = _progress.get(cell, 0.0) + amount
+	_idle[cell] = 0.0
 	if _progress[cell] >= dig_seconds(block):
 		break_block(cell)
 	queue_redraw()
@@ -108,6 +112,7 @@ func break_block(cell: Vector2i, by := By.DIG) -> void:
 	if block == Rules.Block.EMPTY:
 		return
 	_progress.erase(cell)
+	_idle.erase(cell)
 	_columns[cell.x][cell.y] = Rules.Block.EMPTY
 	queue_redraw()
 	block_broken.emit(block, to_global((Vector2(cell) + Vector2(0.5, 0.5)) * CELL), cell, by)
@@ -118,6 +123,7 @@ func clear_block(cell: Vector2i) -> void:
 	if block_at(cell) == Rules.Block.EMPTY:
 		return
 	_progress.erase(cell)
+	_idle.erase(cell)
 	_columns[cell.x][cell.y] = Rules.Block.EMPTY
 	queue_redraw()
 
@@ -127,8 +133,27 @@ func set_block(cell: Vector2i, block: Rules.Block) -> void:
 	if block_at(cell) == Rules.Block.EMPTY:
 		return
 	_progress.erase(cell)
+	_idle.erase(cell)
 	_columns[cell.x][cell.y] = block
 	queue_redraw()
+
+
+## 掘るのをやめて Rules.restore_delay 秒たったマスを、1秒で掘る1秒分ずつ戻す。dig の前に呼ぶ。
+func restore(delta: float) -> void:
+	for cell in _progress.keys():
+		_idle[cell] += delta
+		if _idle[cell] <= Rules.restore_delay:
+			continue
+		_progress[cell] -= delta
+		if _progress[cell] <= 0.0:
+			_progress.erase(cell)
+			_idle.erase(cell)
+		queue_redraw()
+
+
+## 掘る途中の進み具合（秒）。掘っていなければ 0。
+func progress_at(cell: Vector2i) -> float:
+	return _progress.get(cell, 0.0)
 
 
 func dig_seconds(block: Rules.Block) -> float:

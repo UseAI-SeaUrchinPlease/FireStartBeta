@@ -177,6 +177,8 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	popups.step(delta)
 	var dug := false
 	_effects.outline.clear()
+	# 戻してから掘るので、今掘っているマスは戻らない（0082）。
+	_board.restore(delta)
 	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る（0056）。
 	if hovered != NO_CELL and _drill_left > 0.0:
 		dug = _drill(hovered)

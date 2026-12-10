@@ -25,6 +25,7 @@ func _ready() -> void:
 	Rules.freeze_thaw_ratio = 0.0
 	# 時間切れの警告は出さない（フェーズが 10秒なので、出すとどのテストでも始めから鳴る）。
 	Rules.warning_seconds = 0.0
+	Rules.restore_delay = 0.5
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
@@ -62,11 +63,27 @@ func _run() -> void:
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(miner.pickaxe_degrees() == Player.REST_DEGREES, "the pickaxe rests when digging stops")
 	mining.step(0.1, Vector2.ZERO, cell)
-	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is away")
+	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is briefly away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
 	_check(mining.heat == 0.0, "heat waits until the piece reaches the fire")
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
+
+	# 掘るのをやめたマスは restore_delay 秒おいて、1秒で掘る1秒分ずつ戻る。戻る途中に掘れば続きから（0082）。
+	var left := cell + Vector2i(1, 0)
+	while board.block_at(left) == Rules.Block.EMPTY:
+		left.x += 1
+	mining.step(0.15, Vector2.ZERO, left)
+	mining.step(0.45, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(board.progress_at(left), 0.15), "progress waits before it starts to go back")
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(board.progress_at(left), 0.05), "abandoned progress goes back at the base digging speed")
+	# 戻ってきたフレームはまだ戻る（戻してから掘る）ので、短いフレームで戻ってから続きを掘る。
+	mining.step(0.01, Vector2.ZERO, left)
+	mining.step(0.05, Vector2.ZERO, left)
+	_check(is_equal_approx(board.progress_at(left), 0.1), "digging again continues from what is left")
+	mining.step(0.6, Vector2.ZERO, Mining.NO_CELL)
+	_check(board.progress_at(left) == 0.0 and board.block_at(left) != Rules.Block.EMPTY, "an abandoned block goes back to whole")
 
 	var player: Player = mining.get_node("%Player")
 	var overlapped := false

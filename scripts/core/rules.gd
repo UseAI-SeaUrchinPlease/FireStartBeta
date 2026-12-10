@@ -23,6 +23,9 @@ static var warning_edge_seconds := 5.0
 static var warning_tick_slow := 1.0
 static var warning_tick_fast := 0.25
 ## 1フレームで進めるゲームの時間の上限（秒、0057）。重くて長いフレームはこの秒数として進める。
+## 掘るのをやめたマスが戻り始めるまでの秒数（0082）。戻る速さは1秒で掘る1秒分。
+static var restore_delay := 0.5
+
 static var max_frame_seconds := 0.1
 ## BGM（0060）: 曲ごとの大きさをこの LUFS にそろえる。入れ替えと止める秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量（dB）。
 static var music_lufs := -28.0
