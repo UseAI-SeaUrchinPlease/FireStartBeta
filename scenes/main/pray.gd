@@ -5,6 +5,7 @@ extends Control
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
 ## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
+## 窓の下には残りの灰と「もう1回」「もう10連」も出し、窓を閉じずに同じ回数で引き直せる（0080）。
 
 signal back_pressed
 signal zukan_pressed
@@ -31,11 +32,15 @@ const NEW_BLINK_SECONDS := 0.9
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
+var _pulled_with := 1
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _presenting: Array[Tween] = []
 var _effects: Array[Node] = []
 ## 持っている灰（0071）。引くと前の数から数える。
 var _ash := AshCount.new()
+## 結果の窓の中の、残りの灰と「もう〇」のボタン（0080）。
+var _window_ash := AshCount.new()
+var _again: Button
 
 
 func _ready() -> void:
@@ -46,6 +51,9 @@ func _ready() -> void:
 	%ZukanButton.pressed.connect(_on_zukan)
 	%Header.add_child(_ash.setup(MetaProgress.ash, true))
 	%OkButton.pressed.connect(close_results)
+	%Bottom.add_child(_window_ash.setup(MetaProgress.ash, true))
+	_window_ash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	%Bottom.move_child(_window_ash, %OkButton.get_index())
 	for count in Gacha.PULL_COUNTS:
 		var button := _pull_button("1回" if count == 1 else "%d連" % count, Gacha.cost(count))
 		button.pressed.connect(_on_pull.bind(count))
@@ -111,18 +119,39 @@ func _has_rarity(rarity: String) -> bool:
 
 func _refresh() -> void:
 	_ash.count_to(MetaProgress.ash)
+	_window_ash.count_to(MetaProgress.ash)
 	for count in _buttons:
-		var button := _buttons[count]
-		button.disabled = MetaProgress.ash < Gacha.cost(count)
-		# 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
-		button.get_child(0).modulate.a = 0.4 if button.disabled else 1.0
+		_enable(_buttons[count], MetaProgress.ash >= Gacha.cost(count))
+	if _again:
+		_enable(_again, MetaProgress.ash >= Gacha.cost(_pulled_with))
+
+
+## 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
+func _enable(button: Button, enabled: bool) -> void:
+	button.disabled = not enabled
+	button.get_child(0).modulate.a = 1.0 if enabled else 0.4
+
+
+## 窓の「もう1回」「もう10連」を、引いた回数で作り直す。
+func _make_again(count: int) -> void:
+	if _again:
+		_again.free()
+	_again = _pull_button("もう" + ("1回" if count == 1 else "%d連" % count), Gacha.cost(count))
+	_again.pressed.connect(_on_pull.bind(count))
+	%Bottom.add_child(_again)
+	%Bottom.move_child(_again, %OkButton.get_index())
 
 
 func _on_pull(count: int) -> void:
 	var before := MetaProgress.cards.duplicate()
+	# PRAY の画面から引いたときも、窓の灰は引く前の数から数えて減らす。
+	if not %ResultLayer.visible:
+		_window_ash.show_value(MetaProgress.ash)
 	var result := MetaProgress.pray(count, _rng)
 	if result.is_empty():
 		return
+	# 引き直しで、前の結果の光や揺れが残らないようにする。
+	skip_presentation()
 	for child in %Results.get_children():
 		child.queue_free()
 	%InfoName.text = ""
@@ -134,6 +163,10 @@ func _on_pull(count: int) -> void:
 		show_info(draws[0])
 	else:
 		_show_summary(before, draws, result.refund)
+	_pulled_with = count
+	if not _again or _again.get_meta("count", 0) != count:
+		_make_again(count)
+		_again.set_meta("count", count)
 	_refresh()
 	$Margin.hide()
 	%ResultLayer.show()

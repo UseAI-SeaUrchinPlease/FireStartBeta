@@ -9,6 +9,13 @@ const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.CAUGHT: "スクロールに追いつかれた",
 	Mining.Cause.GAVE_UP: "あきらめた",
 }
+## 原因の下に出すヒント（0081）。あきらめたときは出さない。
+const HINT_TEXT: Dictionary[Mining.Cause, String] = {
+	Mining.Cause.COLD: "金やダイヤなど高い素材ほど温度が上がる",
+	Mining.Cause.CAUGHT: "前のブロックを掘って道を開けよう",
+}
+## ガチャを一度も引いていない（カードが0枚）ときに出す一文（0081）。
+const PRAY_HINT := "灰で PRAY を引くと、ランで効くカードが手に入る"
 
 ## 灰の残高の部品。テストが見る。
 var balance: AshCount
@@ -23,6 +30,13 @@ func _ready() -> void:
 func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
+	var hints := PackedStringArray()
+	if HINT_TEXT.has(result.cause):
+		hints.append(HINT_TEXT[result.cause])
+	if MetaProgress.cards.is_empty():
+		hints.append(PRAY_HINT)
+	%HintLabel.text = "\n".join(hints)
+	%HintLabel.visible = not hints.is_empty()
 	var rows := [
 		["到達フェーズ", str(result.phase)],
 		["集めた温度", "%d℃" % floori(result.total_heat)],
