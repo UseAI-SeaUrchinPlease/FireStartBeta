@@ -199,6 +199,21 @@ func _init() -> void:
 	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
 	var mid := Campfire.flame_color(0.15)
 	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
+	# 炎の形（0076）は、どの大きさ・どの時刻でも縁が交わらず描ける（描けないと炎が消える）。
+	var fire := Campfire.new()
+	var drawable := true
+	for growth in [1.0, 1.25, Campfire.MAX_GROWTH]:
+		for step in 120:
+			fire.growth = growth
+			fire.ratio = step / 119.0
+			fire.set("_time", step * 0.053)
+			for layer in Campfire.LAYERS:
+				# まん中の炎と、左右の小さな炎（幅 0.4倍・高さ 0.45倍まで）。
+				for size: Vector2 in [Vector2(1.0, 1.0), Vector2(0.4, 0.45), Vector2(0.4, 0.05)]:
+					var flame := fire._flame(Vector2.ZERO, layer[0] * growth * size.x, fire._flame_height() * layer[1] * size.y, float(step))
+					drawable = drawable and not Geometry2D.triangulate_polygon(flame).is_empty()
+	_check(drawable, "the flame can always be drawn")
+	fire.free()
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
 	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")

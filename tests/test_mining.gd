@@ -143,6 +143,7 @@ func _run() -> void:
 	await _run_card_art()
 	_run_skill_popups()
 	await _run_zukan_sections()
+	await _run_fire_feel()
 	await _run_how_to_play()
 	_run_banners()
 	await _run_pray_again()
@@ -365,6 +366,56 @@ func _run_game_over() -> void:
 				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
+
+
+## 焚き火の手応え（0076）: 着くたびの数字と音、勢いの大きさ、金・虹に入った瞬間。
+func _run_fire_feel() -> void:
+	Audio.play(&"feed", 1.3)
+	var last: AudioStreamPlayer = Audio._players[(Audio._next_player - 1 + Audio.POOL_SIZE) % Audio.POOL_SIZE]
+	_check(Audio.POOL_SIZE == 16 and is_equal_approx(last.pitch_scale, 1.3), "a sound can play higher")
+	var mining := _start()
+	var fire: Campfire = mining._campfire
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(fire.pop_total > 0.0 and fire.pop.visible and fire.pop.text == "+%d℃" % roundi(fire.pop_total), "a piece that lands shows the heat it brought")
+	var first := fire.pop_total
+	mining._on_fed(5.0, 1.0)
+	_check(fire.pop_total == first + 5.0, "pieces that keep landing add up in one number")
+	fire._process(Campfire.POP_HOLD + 0.01)
+	mining._on_fed(3.0, 1.0)
+	_check(fire.pop_total == 3.0, "after a pause the number starts again")
+
+	fire.momentum = Campfire.RAINBOW_MOMENTUM
+	fire._process(1.0)
+	_check(is_equal_approx(fire.growth, Campfire.MAX_GROWTH), "a blazing pace grows the fire to one and a half times")
+	fire.momentum = 1.0
+	fire._process(1.0)
+	_check(is_equal_approx(fire.growth, 1.0), "a calm pace keeps the fire its size")
+
+	mining._shake = 0.0
+	mining._check_blaze(Campfire.GOLD_MOMENTUM + 0.1)
+	_check(mining._shake == Mining.GOLD_SHAKE and fire._light_left > 0.0, "turning gold shakes a little and lights the fire")
+	mining._shake = 0.0
+	mining._check_blaze(Campfire.GOLD_MOMENTUM + 0.2)
+	mining._check_blaze(Mining.GOLD_REARM + 0.1)
+	mining._check_blaze(Campfire.GOLD_MOMENTUM + 0.1)
+	_check(mining._shake == 0.0, "wobbling around gold does not repeat the moment")
+	mining._check_blaze(Mining.GOLD_REARM - 0.1)
+	mining._check_blaze(Campfire.GOLD_MOMENTUM + 0.1)
+	_check(mining._shake == Mining.GOLD_SHAKE, "dropping clearly below gold lets it happen again")
+	mining._shake = 0.0
+	mining._check_blaze(Campfire.RAINBOW_MOMENTUM + 0.1)
+	_check(mining._shake == Mining.RAINBOW_SHAKE, "turning rainbow shakes harder")
+	mining.queue_free()
+
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	var title_fire: Campfire = title.get_node("Scene/Campfire")
+	title_fire._process(1.0)
+	_check(title_fire.growth == 1.0, "the title fire does not grow with its pace")
+	title.queue_free()
 
 
 ## ルールの伝え方（0081）: 初めてのランの遊び方の1枚、負けた理由のヒント、ガチャを促す一文、PRAY の札。
