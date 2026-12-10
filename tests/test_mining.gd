@@ -232,7 +232,7 @@ func _run_volume() -> void:
 	menu.open()
 	menu.get_node("%SettingsButton").pressed.emit()
 	var panel := menu.settings
-	_check(panel.visible and not menu.get_node("Menu").visible and get_viewport().gui_get_focus_owner() == panel.sliders["master"],
+	_check(panel.visible and not menu.get_node("%Menu").visible and get_viewport().gui_get_focus_owner() == panel.sliders["master"],
 		"settings replace the pause menu")
 	var right := InputEventAction.new()
 	right.action = "ui_right"
@@ -252,7 +252,7 @@ func _run_volume() -> void:
 	await _press_key(KEY_P)
 	_check(panel.visible, "P does nothing in the settings")
 	await _press_key(KEY_ESCAPE)
-	_check(not panel.visible and menu.get_node("Menu").visible and menu.visible and get_tree().paused
+	_check(not panel.visible and menu.get_node("%Menu").visible and menu.visible and get_tree().paused
 		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "Esc goes back to the pause menu")
 	menu.close()
 	# ラン中は Esc だけで一時停止を開閉する。
@@ -847,12 +847,27 @@ func _run_cards() -> void:
 	var mining := _start({"time": 3, "move": 5, "bless": 2})
 	_check(mining.time_left == 13.0, "extension adds to the phase time")
 	_check(mining.get_node("%Player").speed == Rules.player_speed * 1.5, "light steps speed up the player")
-	# 一時停止は持っている能力を R → N の順にアイコンつきで並べる（0065）。
-	var rows := mining.get_node("%AbilityList").get_children()
-	var titles := rows.map(func(row: Node) -> String: return row.get_child(1).get_child(0).text)
-	_check(titles == ["祝福 Lv2", "軽い足取り Lv5", "延長 Lv3"] and rows[0].get_child(0).texture == CardView.icon_for("bless"),
-		"the pause menu lists the abilities from the rarest, with icons")
-	_check(rows[0].get_child(1).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"], "an ability shows its rarity colour")
+	# 一時停止は持っている能力のアイコンを R → N の順に並べ、角に Lv。重ねると吹き出しに名前と効果（0077）。
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	var icons := mining.get_node("%AbilityList").get_children()
+	_check(icons.map(func(icon: Node) -> String: return icon.get_meta("id")) == ["bless", "move", "time"]
+		and icons[0].texture == CardView.icon_for("bless") and icons[1].get_node("Level").text == "Lv5",
+		"the pause window lines up the ability icons from the rarest, with their level")
+	_check(not menu.tip.visible, "no tip shows until the mouse is on an icon")
+	icons[0].mouse_entered.emit()
+	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	_check(menu.tip.visible and tip_text == ["祝福 Lv2", Cards.describe("bless", 2)]
+		and menu.tip.get_child(0).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"],
+		"hovering an icon shows its name, level and effect in the rarity colour")
+	icons[0].mouse_exited.emit()
+	_check(not menu.tip.visible, "the tip goes away with the mouse")
+	var window: Control = mining.get_node("%Window")
+	menu.open()
+	_check(window.theme_type_variation == &"Dialog" and window.custom_minimum_size == Vector2(480, 300)
+		and is_equal_approx(menu.get_node("Dim").color.a, 0.5) and menu.settings.get_parent() == window and window.scale.x < 1.0,
+		"the pause is a window over a half-dark board, holds the settings and swells as it opens")
+	menu.hide()
+	get_tree().paused = false
 	mining.add_heat(Rules.target_heat(1))
 	_check(mining.time_left == 13.0, "extension also applies to the next phase")
 	var board: Board = mining.get_node("%Board")

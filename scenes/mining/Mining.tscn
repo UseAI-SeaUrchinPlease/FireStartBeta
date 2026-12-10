@@ -125,65 +125,72 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.85)
+color = Color(0, 0, 0, 0.5)
 
-[node name="Menu" type="HBoxContainer" parent="Ui/PauseMenu"]
+[node name="Center" type="CenterContainer" parent="Ui/PauseMenu"]
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -296.0
-offset_top = -160.0
-offset_right = 296.0
-offset_bottom = 160.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 24
+mouse_filter = 2
 
-[node name="Cards" type="VBoxContainer" parent="Ui/PauseMenu/Menu"]
+[node name="Window" type="PanelContainer" parent="Ui/PauseMenu/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(480, 300)
+layout_mode = 2
+theme_type_variation = &"Dialog"
+
+[node name="Menu" type="HBoxContainer" parent="Ui/PauseMenu/Center/Window"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Cards" type="VBoxContainer" parent="Ui/PauseMenu/Center/Window/Menu"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="Title" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
+[node name="Title" type="Label" parent="Ui/PauseMenu/Center/Window/Menu/Cards"]
 layout_mode = 2
 theme_type_variation = &"Heading"
 text = "一時停止"
 
-[node name="Heading" type="Label" parent="Ui/PauseMenu/Menu/Cards"]
+[node name="Heading" type="Label" parent="Ui/PauseMenu/Center/Window/Menu/Cards"]
 layout_mode = 2
 text = "持っている能力"
 
-[node name="CardScroll" type="ScrollContainer" parent="Ui/PauseMenu/Menu/Cards"]
+[node name="CardScroll" type="ScrollContainer" parent="Ui/PauseMenu/Center/Window/Menu/Cards"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="AbilityList" type="VBoxContainer" parent="Ui/PauseMenu/Menu/Cards/CardScroll"]
+[node name="AbilityList" type="GridContainer" parent="Ui/PauseMenu/Center/Window/Menu/Cards/CardScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 8
 
-[node name="Buttons" type="VBoxContainer" parent="Ui/PauseMenu/Menu"]
+[node name="Buttons" type="VBoxContainer" parent="Ui/PauseMenu/Center/Window/Menu"]
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_constants/separation = 8
 
-[node name="ResumeButton" type="Button" parent="Ui/PauseMenu/Menu/Buttons"]
+[node name="ResumeButton" type="Button" parent="Ui/PauseMenu/Center/Window/Menu/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "再開"
 
-[node name="SettingsButton" type="Button" parent="Ui/PauseMenu/Menu/Buttons"]
+[node name="SettingsButton" type="Button" parent="Ui/PauseMenu/Center/Window/Menu/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "設定"
 
-[node name="GiveUpButton" type="Button" parent="Ui/PauseMenu/Menu/Buttons"]
+[node name="GiveUpButton" type="Button" parent="Ui/PauseMenu/Center/Window/Menu/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "あきらめる"
