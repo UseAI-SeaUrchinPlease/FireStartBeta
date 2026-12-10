@@ -180,7 +180,7 @@ res://
 │   ├── main/      Main（画面の切り替え）、Title、GameOver、Pray、Zukan、カード1枚の絵（CardView）、灰の数（AshCount）、音量の設定（SettingsPanel）、数値設定の画面と赤い帯
 │   └── mining/    Mining（ランの状態・フェーズ・スクロール）、盤面、キャラ、焚き火、HUD、一時停止
 ├── scripts/
-│   ├── autoload/  meta_progress.gd、audio.gd、focus_blink.gd
+│   ├── autoload/  meta_progress.gd、audio.gd、mouse_only.gd
 │   └── core/      rules.gd（仮決めの数値と式）、tuning.gd（数値設定の初期値・保存・書き出し）、cards.gd（カードの定義と効果の式）、gacha.gd（ガチャの抽選）、column_generator.gd（列の生成）。ノード非依存
 ├── assets/      theme.tres（ボタンのテーマ）
 │   ├── fonts/
