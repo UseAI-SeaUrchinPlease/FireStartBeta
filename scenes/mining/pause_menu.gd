@@ -9,7 +9,6 @@ signal gave_up
 signal tuning_requested
 
 var settings := SettingsPanel.new()
-@onready var _resume_button: Button = %ResumeButton
 
 
 func _ready() -> void:
@@ -61,7 +60,6 @@ func open() -> void:
 	$Menu.show()
 	show()
 	get_tree().paused = true
-	_resume_button.grab_focus()
 
 
 func close() -> void:
@@ -84,7 +82,6 @@ func _open_settings() -> void:
 
 func _close_settings() -> void:
 	$Menu.show()
-	%SettingsButton.grab_focus()
 
 
 func _on_heading_input(event: InputEvent) -> void:

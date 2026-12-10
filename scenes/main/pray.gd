@@ -4,7 +4,7 @@ extends Control
 ## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
-## 選んだカード（ホバーかキーボード）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
+## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
 
 signal back_pressed
 signal zukan_pressed
@@ -31,7 +31,6 @@ const NEW_BLINK_SECONDS := 0.9
 
 var _rng := RandomNumberGenerator.new()
 var _buttons: Dictionary[int, Button] = {}
-var _pulled_with := 1
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _presenting: Array[Tween] = []
 var _effects: Array[Node] = []
@@ -56,7 +55,6 @@ func _ready() -> void:
 		_rates_text(), Gacha.GUARANTEE_EVERY, Cards.MAX_LEVEL,
 	]
 	_refresh()
-	_buttons[Gacha.PULL_COUNTS[0]].grab_focus()
 
 
 ## 「1回 [灰]5」のボタン。値段は灰の部品で出す（Button の文字には絵を混ぜられないので、子に並べる）。
@@ -118,9 +116,6 @@ func _refresh() -> void:
 		button.disabled = MetaProgress.ash < Gacha.cost(count)
 		# 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
 		button.get_child(0).modulate.a = 0.4 if button.disabled else 1.0
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused is Button and focused.disabled:
-		%BackButton.grab_focus()
 
 
 func _on_pull(count: int) -> void:
@@ -133,17 +128,15 @@ func _on_pull(count: int) -> void:
 	%InfoName.text = ""
 	%InfoEffect.text = ""
 	var draws: Array[Dictionary] = result.draws
-	var first: Control = %OkButton
 	if draws.size() <= TILE_LIMIT:
-		first = _show_tiles(draws)
+		_show_tiles(draws)
+		# 開いたときから下の帯に1枚目を出しておき、マウスを重ねたカードに切り替える（0083）。
+		show_info(draws[0])
 	else:
 		_show_summary(before, draws, result.refund)
 	_refresh()
-	_pulled_with = count
-	# 後ろの画面を隠して、キーボードの選択が窓の外へ抜けないようにする。
 	$Margin.hide()
 	%ResultLayer.show()
-	first.grab_focus()
 
 
 ## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
@@ -154,18 +147,15 @@ func close_results() -> void:
 	$Margin.show()
 	for child in %Results.get_children():
 		child.queue_free()
-	var button: Button = _buttons.get(_pulled_with)
-	(button if button and not button.disabled else %BackButton).grab_focus()
 
 
-func _show_tiles(draws: Array[Dictionary]) -> CardView:
+func _show_tiles(draws: Array[Dictionary]) -> void:
 	var grid := GridContainer.new()
 	grid.columns = mini(draws.size(), 5)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	%Results.add_child(grid)
-	var first: CardView = null
 	var start := 0.0
 	for i in draws.size():
 		var draw := draws[i]
@@ -175,8 +165,6 @@ func _show_tiles(draws: Array[Dictionary]) -> CardView:
 		grid.add_child(slot)
 		var tile := _tile(draw)
 		slot.add_child(tile)
-		if first == null:
-			first = tile
 		tile.pivot_offset = CardView.SIZE / 2.0
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
@@ -192,7 +180,6 @@ func _show_tiles(draws: Array[Dictionary]) -> CardView:
 		tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
 		start += SSR_GLOW_SECONDS + BURST_SECONDS if draw.rarity == "SSR" else TILE_DELAY
-	return first
 
 
 func is_presenting() -> bool:
@@ -256,7 +243,6 @@ func _add_effect(effect: PrayBurst, slot: Control, seconds: float) -> void:
 
 func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
-	tile.focus_entered.connect(show_info.bind(draw))
 	tile.mouse_entered.connect(show_info.bind(draw))
 	if draw.new and draw.refund <= 0:
 		tile.add_child(_new_badge())

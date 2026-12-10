@@ -18,7 +18,6 @@ func _ready() -> void:
 	# ゲームオーバーの画面は効果音だけ（0060）。
 	Audio.stop_music()
 	%BackButton.pressed.connect(_on_back)
-	%BackButton.grab_focus()
 
 
 func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:

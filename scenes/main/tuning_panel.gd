@@ -1,7 +1,8 @@
 class_name TuningPanel
 extends CanvasLayer
 ## 数値設定の画面（0059）。タイトルと一時停止の上に重ねる。直した値はすぐ Rules に入り、そのつど保存する。
-## 開いている間はフォーカスを中に閉じ込め、Esc でこの画面だけを閉じる（一時停止の Esc / P も効かない）。
+## 開いている間は数字の欄の選択を中に閉じ込め、Esc でこの画面だけを閉じる（一時停止の Esc / P も効かない）。
+## ボタンはほかの画面と同じく選択を取らない（0083）。
 
 signal closed
 
@@ -17,7 +18,6 @@ var _root: Control
 var _status: Label
 var _export: TextEdit
 var _first: Control
-var _focus_before: Control
 var _refreshing := false
 
 
@@ -33,7 +33,6 @@ func open() -> void:
 	# シーンを直接動かしたとき（Main を通らない）は、ここで今の値を初期値として控える。
 	if Tuning.defaults.is_empty():
 		Tuning.capture_defaults()
-	_focus_before = get_viewport().gui_get_focus_owner()
 	_status.text = ""
 	_export.visible = false
 	_refresh()
@@ -43,8 +42,7 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
-	if is_instance_valid(_focus_before) and _focus_before.is_visible_in_tree():
-		_focus_before.grab_focus()
+	get_viewport().gui_release_focus()
 	closed.emit()
 
 
