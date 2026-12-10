@@ -143,6 +143,7 @@ func _run() -> void:
 	await _run_card_art()
 	_run_skill_popups()
 	await _run_zukan_sections()
+	_run_banners()
 	await _run_pray_again()
 	await _run_game_over()
 	await _run_ash_count()
@@ -359,6 +360,48 @@ func _run_game_over() -> void:
 				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
+
+
+## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
+func _run_banners() -> void:
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var width := hud.size.x
+	hud.show_phase(2)
+	var phase := hud.phase_banner
+	var tween: Tween = phase.get_meta("tween")
+	_check(phase.position.x >= width and (phase.get_child(0) as Label).text == "PHASE 2"
+		and phase.get_child(0).get_theme_font_size("font_size") == 32, "PHASE starts outside on the right in the biggest size")
+	tween.custom_step(Hud.PHASE_IN + Hud.PHASE_HOLD / 2.0)
+	_check(is_equal_approx(phase.position.x + phase.size.x / 2.0, width / 2.0), "PHASE stops in the middle")
+	tween.custom_step(Hud.PHASE_HOLD / 2.0 + Hud.PHASE_OUT + 0.01)
+	_check(phase.is_queued_for_deletion(), "PHASE flows out to the left and goes away")
+
+	hud.show_banner("FREEZE", "スクロール停止")
+	hud.show_banner("METEOR SHOWER")
+	var first := hud.card_banners[0]
+	var second := hud.card_banners[1]
+	_check(first.get_child_count() == 2 and first.get_child(0).get_theme_font_size("font_size") == 24
+		and second.position.y == first.position.y + Hud.STACK_STEP, "a card banner that comes while another flows sits a line lower")
+	hud.show_phase(3)
+	_check(hud.phase_banner.z_index > first.z_index, "PHASE flows in front of the card banners")
+	hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
+	_check(hud.card_banners[2].position.y == first.position.y, "the third card banner goes back to the first height")
+	var card_tween: Tween = first.get_meta("tween")
+	var start := first.position.x
+	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
+	var fast := start - first.position.x
+	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
+	var slow := start - fast - first.position.x
+	_check(is_equal_approx(slow * 2.0, fast), "a card banner slows to half speed in the middle")
+	card_tween.custom_step(Hud.CARD_SECONDS / 2.0 + 0.01)
+	_check(first.is_queued_for_deletion(), "a card banner flows all the way out in the same time")
+	# 1つ目が抜けて元の高さが空いたら、2段目がまだ流れていても、新しい文字は空いた元の高さに入る。
+	(hud.card_banners[2].get_meta("tween") as Tween).custom_step(Hud.CARD_SECONDS)
+	hud.show_banner("FREEZE", "スクロール停止")
+	_check(hud.card_banners[-1].position.y == Hud.BANNER_Y and second.position.y == Hud.BANNER_Y + Hud.STACK_STEP,
+		"a new card banner takes a free height, not the one still in use")
+	mining.queue_free()
 
 
 ## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
