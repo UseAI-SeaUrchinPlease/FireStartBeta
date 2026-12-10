@@ -1,7 +1,7 @@
 # 0055 タイトルにキービジュアルの場面を組み、ロゴを「FIRE STARTING」にする
 
 - 日付: 2026-12-06
-- 状態: 確定（ロゴの名前は仮。docs/todo.md）
+- 状態: 置き換え: 0086（虹の炎の光の筋・輪を、炎の後ろの段の光にした）。ほかは確定（ロゴの名前は仮。docs/todo.md）
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#43](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/43)、チームのキービジュアル [docs/key_visual.png](../key_visual.png)
 

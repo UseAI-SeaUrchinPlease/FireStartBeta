@@ -40,7 +40,7 @@ var pieces: Array[Dictionary] = []
 var _spawned := 0
 var _spawn_wait := 0.0
 var _grain: Array[Vector2] = []
-## 地面と積んだブロックは焚き火より手前に描く（炎の輪や光の筋が地面の奥へ回る）。
+## 地面と積んだブロックは焚き火より手前に描く（炎の後ろの光が地面の奥へ回る）。
 var _front := Node2D.new()
 
 @onready var _campfire: Campfire = $Campfire
