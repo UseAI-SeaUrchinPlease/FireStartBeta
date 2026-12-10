@@ -143,6 +143,7 @@ func _run() -> void:
 	await _run_card_art()
 	_run_skill_popups()
 	await _run_zukan_sections()
+	await _run_how_to_play()
 	_run_banners()
 	await _run_pray_again()
 	await _run_game_over()
@@ -364,6 +365,82 @@ func _run_game_over() -> void:
 				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
 	screen.queue_free()
+
+
+## ルールの伝え方（0081）: 初めてのランの遊び方の1枚、負けた理由のヒント、ガチャを促す一文、PRAY の札。
+func _run_how_to_play() -> void:
+	var mining: Mining = MINING.instantiate()
+	mining.show_intro = true
+	var closed := [false]
+	mining.intro_closed.connect(func() -> void: closed[0] = true)
+	add_child(mining)
+	var sheet := mining.intro
+	_check(is_instance_valid(sheet) and sheet.visible and get_viewport().gui_get_focus_owner() == sheet.start_button,
+		"the first run opens with the how-to-play sheet, the start button chosen")
+	var before := mining.time_left
+	mining._process(0.5)
+	_check(mining.time_left == before, "the run waits while the sheet is up")
+	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not mining.get_node("%PauseMenu").visible and not get_tree().paused, "leaving the game does not stack the pause on the sheet")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(not is_instance_valid(sheet) and closed[0] and not mining.get_node("%PauseMenu").visible, "Esc closes the sheet and starts the run")
+	mining._process(0.5)
+	_check(mining.time_left < before, "the run moves once the sheet is closed")
+	mining.queue_free()
+	mining = _start()
+	_check(mining.intro == null, "a run that is not the first one has no sheet")
+	mining.queue_free()
+
+	# 見たかはセーブに残り、データ初期化で消える。記録のない前のセーブは、遊んだ人なら見たことにする。
+	MetaProgress.reset_progress()
+	_check(not MetaProgress.intro_seen, "a new save has not seen the sheet")
+	MetaProgress.intro_seen = true
+	MetaProgress.save_to_disk()
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.intro_seen, "seeing the sheet is saved")
+	for best in [0, 2]:
+		var file := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+		file.store_string(JSON.stringify({"ash": 50, "best_phase": best, "cards": {}}))
+		file.close()
+		MetaProgress.load_from_disk()
+		_check(MetaProgress.intro_seen == (best >= 1), "an old save with best phase %d counts as seen: %s" % [best, best >= 1])
+	MetaProgress.reset_progress()
+
+	# 負けた理由のヒントと、ガチャを引いていないときの一文。
+	var screen: GameOver = GAME_OVER.instantiate()
+	add_child(screen)
+	var hint: Label = screen.get_node("%HintLabel")
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 1, "total_heat": 50.0, "seconds": 30.0}, 3, 53)
+	_check(hint.visible and hint.text == GameOver.HINT_TEXT[Mining.Cause.COLD] + "\n" + GameOver.PRAY_HINT, "a cold loss hints at hotter materials and at PRAY")
+	MetaProgress.cards = {"mspd": 1}
+	screen.show_result({"cause": Mining.Cause.CAUGHT, "phase": 1, "total_heat": 50.0, "seconds": 30.0}, 3, 53)
+	_check(hint.text == GameOver.HINT_TEXT[Mining.Cause.CAUGHT], "once you have a card the PRAY line goes away")
+	screen.show_result({"cause": Mining.Cause.GAVE_UP, "phase": 1, "total_heat": 50.0, "seconds": 30.0}, 0, 50)
+	_check(not hint.visible, "giving up with cards shows no hint")
+	screen.queue_free()
+
+	# タイトルの PRAY ボタンの札: 1回引ける灰があると出し、引いたことがなければ明滅する。
+	MetaProgress.reset_progress()
+	var title: Title = TITLE.instantiate()
+	add_child(title)
+	_check(title.pray_badge.visible and title._badge_tween != null and title._badge_tween.is_running(), "PRAY says you can pull, blinking until the first pull")
+	title.queue_free()
+	MetaProgress.cards = {"mspd": 1}
+	title = TITLE.instantiate()
+	add_child(title)
+	_check(title.pray_badge.visible and title._badge_tween == null, "after a pull the sign stays still")
+	title.queue_free()
+	MetaProgress.ash = Gacha.cost(1) - 1
+	title = TITLE.instantiate()
+	add_child(title)
+	_check(not title.pray_badge.visible, "without enough ash there is no sign")
+	title.queue_free()
 
 
 ## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
