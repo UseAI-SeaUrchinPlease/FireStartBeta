@@ -408,6 +408,12 @@ func _run_fire_feel() -> void:
 	mining._shake = 0.0
 	mining._check_blaze(Campfire.RAINBOW_MOMENTUM + 0.1)
 	_check(mining._shake == Mining.RAINBOW_SHAKE, "turning rainbow shakes harder")
+	# 段の光（0086）がいちばん大きく脈打っても、温度の文字にかからない。文字は光の中心より下にあるので、文字の上の端で比べる。
+	var heat: Label = mining.get_node("%HeatLabel")
+	var radii := Campfire.GLOW_RADII * (1.0 + Campfire.GLOW_PULSE_RAINBOW.y)
+	var below := heat.position.y - (fire.position.y + Campfire.GLOW_CENTER.y)
+	var reach := radii.x * sqrt(maxf(0.0, 1.0 - pow(below / radii.y, 2.0)))
+	_check(below > 0.0 and fire.position.x + reach < heat.position.x, "the glow behind the fire stays clear of the heat text")
 	mining.queue_free()
 
 	var title: Title = TITLE.instantiate()

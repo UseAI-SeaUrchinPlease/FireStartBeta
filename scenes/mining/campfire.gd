@@ -4,6 +4,7 @@ extends Node2D
 ## 温度の入る勢いが一定のペースの2倍を超えると金に寄り、3倍を超えると虹になる。炎から火花が上がる。
 ## 手応え（0076）: 勢いで炎が最大 1.5倍まで大きくなる。素材が着くたびに炎がはね、火花がはじけ、
 ## 入った温度を「+12℃」とまとめて上に出す。金・虹に入った瞬間は焚き火のまわりが光る。
+## 金・虹の炎の後ろには段の光を出す（0086）。
 
 const FLAME_STOPS: Array[float] = [0.0, 0.3, 0.6, 0.85, 1.0]
 const FLAME_COLORS: Array[Color] = [
@@ -19,7 +20,21 @@ const RAINBOW_MOMENTUM := 3.0
 const GOLD_COLOR := Color("ffc628")
 ## 虹の色相が回る速さ（回転/秒。試作の 160°/秒）。
 const RAINBOW_SPEED := 160.0 / 360.0
-const RAY_COUNT := 8
+## 段の光（0086）: 中心が明るい楕円を重ね、段の境を見せる。炎がいちばん育ったとき（MAX_GROWTH）の大きさと中心。
+## 横は温度の文字にかからない幅にとどめ、上へ伸ばす。炎の育ち方で伸び縮みし、炎に対する大きさをそろえる。
+const GLOW_RADII := Vector2(30, 56)
+const GLOW_CENTER := Vector2(0, -52)
+const GLOW_STEPS := 4
+## 1段ごとに小さくする割合と、1段の不透明度（重なって中心ほど濃い）。
+const GLOW_STEP_SHRINK := 0.22
+const GLOW_STEP_ALPHA := 0.16
+## 虹は段ごとに色相をずらし、外から内へ虹の帯にする。
+const GLOW_RAINBOW_HUE_STEP := 0.12
+## 脈: 金はゆっくり小さく、虹は速く大きく。[速さ（ラジアン/秒）, 振れ幅]
+const GLOW_PULSE_GOLD := Vector2(2.0, 0.04)
+const GLOW_PULSE_RAINBOW := Vector2(6.0, 0.08)
+## 入った瞬間は、下の端をそのままに上へこの割合だけ伸ばす。
+const GLOW_BURST_STRETCH := 0.25
 const SPARK_SECONDS := 0.8
 ## 勢い 1 で 1 倍、3 で 1.5 倍の大きさ。毎秒この割合で目標へ寄せる（急に跳ねない）。
 const MAX_GROWTH := 1.5
@@ -104,7 +119,7 @@ func feed(amount: float) -> void:
 	_pop_tween.tween_property(pop, "scale", Vector2.ONE, 0.12)
 
 
-## 金・虹に入った瞬間の光（焚き火のまわり）。strength は不透明度。
+## 金・虹に入った瞬間の光。段の光を上へ伸ばして明るくする（0086）。strength は明るくする強さ。
 func flash(color: Color, strength: float) -> void:
 	_light_color = Color(color, strength)
 	_light_left = LIGHT_SECONDS
@@ -152,19 +167,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var color := blaze_color(ratio, momentum, _time)
-	if momentum > GOLD_MOMENTUM:
-		var strength := clampf(inverse_lerp(GOLD_MOMENTUM, RAINBOW_MOMENTUM, momentum), 0.2, 1.0)
-		for i in RAY_COUNT:
-			var angle := _time * 1.5 + TAU * i / RAY_COUNT
-			var ray := color.lightened(0.3)
-			ray.a = 0.5 + 0.4 * strength
-			draw_line(Vector2(0, -18), Vector2(0, -18) + Vector2.from_angle(angle) * 44.0, ray, 3.0)
-	if momentum >= RAINBOW_MOMENTUM:
-		draw_arc(Vector2(0, -18), 36.0 + sin(_time * 6.0) * 3.0, 0.0, TAU, 40, color, 2.0)
-	if _light_left > 0.0:
-		var light := _light_color
-		light.a *= _light_left / LIGHT_SECONDS
-		draw_circle(Vector2(0, -18), 48.0, light)
+	# 入った瞬間の光は、勢いがすぐ落ちても最後まで見せる。
+	if momentum > GOLD_MOMENTUM or _light_left > 0.0:
+		_draw_glow(color)
 	var height := _flame_height() + sin(_time * 12.0) * 2.0
 	var side := clampf((growth - SIDE_FLAMES_FROM) / (MAX_GROWTH - SIDE_FLAMES_FROM), 0.0, 1.0)
 	if side > 0.0:
@@ -177,6 +182,35 @@ func _draw() -> void:
 		var spark_color := color.lightened(0.3)
 		spark_color.a = 1.0 - spark.t / SPARK_SECONDS
 		draw_rect(Rect2(spark.position - Vector2(1, 1), Vector2(2, 2)), spark_color)
+
+
+## 金・虹の炎の後ろの段の光（0086）。金は勢い 2→3 で濃くなり、虹は段ごとに色相をずらす。
+## 入った瞬間（flash）は上へ伸びて明るくなり、LIGHT_SECONDS で戻る。
+func _draw_glow(color: Color) -> void:
+	var rainbow := momentum >= RAINBOW_MOMENTUM
+	var strength := 1.0 if rainbow else clampf(inverse_lerp(GOLD_MOMENTUM, RAINBOW_MOMENTUM, momentum), 0.2, 1.0)
+	var pulse := GLOW_PULSE_RAINBOW if rainbow else GLOW_PULSE_GOLD
+	var fit := growth / MAX_GROWTH
+	var size := GLOW_RADII * fit * (1.0 + pulse.y * sin(_time * pulse.x))
+	var burst := _light_left / LIGHT_SECONDS
+	for step in GLOW_STEPS:
+		var radii := size * (1.0 - step * GLOW_STEP_SHRINK)
+		var stretched := Vector2(radii.x, radii.y * (1.0 + GLOW_BURST_STRETCH * burst))
+		# 下の端をそろえたまま上へ伸ばす。
+		var center := GLOW_CENTER * fit + Vector2(0, radii.y - stretched.y)
+		var light := color.lightened(0.2)
+		if rainbow:
+			light = Color.from_hsv(fposmod(_time * RAINBOW_SPEED + step * GLOW_RAINBOW_HUE_STEP, 1.0), 0.65, 1.0)
+		light = light.lerp(_light_color, burst * 0.5)
+		light.a = GLOW_STEP_ALPHA * strength + _light_color.a * 0.5 * burst
+		draw_colored_polygon(_ellipse(center, stretched), light)
+
+
+static func _ellipse(center: Vector2, radii: Vector2) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in 32:
+		points.append(center + Vector2.from_angle(TAU * i / 32) * radii)
+	return points
 
 
 ## 割合の高さに、勢いの大きさとはねを掛けたもの。
