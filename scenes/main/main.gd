@@ -42,8 +42,15 @@ func _show_zukan(back_to: Callable) -> void:
 func _start_run() -> void:
 	var mining: Mining = MINING.instantiate()
 	mining.cards = MetaProgress.cards
+	mining.show_intro = not MetaProgress.intro_seen
+	mining.intro_closed.connect(_on_intro_closed)
 	mining.finished.connect(_on_run_finished)
 	_swap(mining)
+
+
+func _on_intro_closed() -> void:
+	MetaProgress.intro_seen = true
+	MetaProgress.save_to_disk()
 
 
 func _on_run_finished(result: Dictionary) -> void:

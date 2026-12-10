@@ -4,6 +4,8 @@ var _failures := 0
 
 
 func _init() -> void:
+	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
+	_run_card_table()
 	_check(Rules.target_heat(1) == 100.0, "phase 1 needs 100")
 	_check(Rules.target_heat(2) == 125.0, "phase 2 needs 125")
 	_check(Rules.target_heat(3) == 152.0, "phase 3 adds the (n-1)(n-2) term")
@@ -109,7 +111,7 @@ func _init() -> void:
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
-		and held[1].level == 2 and held[1].effect == "1ブロックで3個",
+		and held[1].level == 2 and held[1].effect == "1ブロックで3個ドロップ",
 		"abilities go from SSR down, with their level and effect")
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
@@ -197,6 +199,21 @@ func _init() -> void:
 	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
 	var mid := Campfire.flame_color(0.15)
 	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
+	# 炎の形（0076）は、どの大きさ・どの時刻でも縁が交わらず描ける（描けないと炎が消える）。
+	var fire := Campfire.new()
+	var drawable := true
+	for growth in [1.0, 1.25, Campfire.MAX_GROWTH]:
+		for step in 120:
+			fire.growth = growth
+			fire.ratio = step / 119.0
+			fire.set("_time", step * 0.053)
+			for layer in Campfire.LAYERS:
+				# まん中の炎と、左右の小さな炎（幅 0.4倍・高さ 0.45倍まで）。
+				for size: Vector2 in [Vector2(1.0, 1.0), Vector2(0.4, 0.45), Vector2(0.4, 0.05)]:
+					var flame := fire._flame(Vector2.ZERO, layer[0] * growth * size.x, fire._flame_height() * layer[1] * size.y, float(step))
+					drawable = drawable and not Geometry2D.triangulate_polygon(flame).is_empty()
+	_check(drawable, "the flame can always be drawn")
+	fire.free()
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
 	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
@@ -208,6 +225,29 @@ func _init() -> void:
 	if _failures == 0:
 		print("test_rules: OK")
 	quit(1 if _failures > 0 else 0)
+
+
+## docs/cards.md が正（0074）。全カードの名前・レア度・アイコン・Lv1 の説明が、ゲームの定義と同じ。
+func _run_card_table() -> void:
+	var rows := {}
+	for line in FileAccess.get_file_as_string("res://docs/cards.md").split("\n"):
+		var cells := Array(line.split("|")).map(func(cell: String) -> String: return cell.strip_edges())
+		# 区切りの | の外側は空。番号の列が数の行だけが表の中身。
+		if cells.size() == 8 and cells[1].is_valid_int():
+			rows[cells[2]] = {"rarity": cells[3], "name": cells[4], "icon": cells[5], "text": cells[6]}
+	_check(rows.size() == Cards.ALL.size(), "the card table lists every card once")
+	for card in Cards.ALL:
+		var row: Dictionary = rows.get(card.id, {})
+		_check(row.get("name") == card.name and row.get("rarity") == card.rarity, "%s has the table's name and rarity" % card.id)
+		_check(row.get("text") == Cards.describe(card.id, 1), "%s says what the table says: %s" % [card.id, Cards.describe(card.id, 1)])
+		var icon: String = row.get("icon", "")
+		if icon.ends_with(".png"):
+			var parts := icon.get_basename().split("_")
+			_check(FileAccess.file_exists("res://art_src/cards/icons/" + icon) and parts[1] == card.rarity and parts[2] == card.id,
+				"%s's icon file matches its rarity and id" % card.id)
+		else:
+			var drawn := Array(DirAccess.get_files_at("res://art_src/cards/icons")).any(func(file: String) -> bool: return file.ends_with("_%s.png" % card.id))
+			_check(icon.begins_with("未着") and not drawn, "%s borrows an icon only while its art has not come" % card.id)
 
 
 func _check(condition: bool, message: String) -> void:

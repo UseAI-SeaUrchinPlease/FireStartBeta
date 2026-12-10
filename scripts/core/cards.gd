@@ -292,11 +292,11 @@ static func describe(id: String, lv: int) -> String:
 		"ash":
 			return "獲得する灰 +%d%%" % (10 * lv)
 		"bless":
-			return "1ブロックで%d個" % pieces(only)
+			return "1ブロックで%d個ドロップ" % pieces(only)
 		"spark":
-			return "ブロックが壊れるたび%d%%で焚き火に+%d℃" % [10 * lv, int(SPARK_HEAT)]
+			return "掘るたび%d%%で焚き火に+%d℃" % [10 * lv, int(SPARK_HEAT)]
 		"streak":
-			return "掘り続けるほど採掘速度アップ（最大+%d%%）" % (50 * lv)
+			return "掘り続けるほど採掘速度UP（最大+%d%%）" % (50 * lv)
 		"dia":
 			return "ダイヤの出現率 +%d%%" % (3 * lv)
 		"chain":
@@ -304,17 +304,17 @@ static func describe(id: String, lv: int) -> String:
 		"ashr":
 			return "獲得する灰 +%d%%" % (25 * lv)
 		"blast":
-			return "掘って壊すと%d%%で周囲3×3を壊す" % (5 * lv)
+			return "%d%%で周囲3×3を一斉に破壊" % (5 * lv)
 		"pierce":
 			return "右隣%dマスも同時に掘る" % pierce(only)
 		"goldw":
 			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":
-			return "壊すたび%d%%で上位素材の温度になる" % (5 * lv)
+			return "掘るたび%d%%で上位素材の温度になる" % (5 * lv)
 		"combo":
 			return "コンボ1つにつき温度 +%d%%（最大×3）" % (5 * lv)
 		"sand":
-			return "壊すたび制限時間 +%.1f秒" % sand_seconds(only)
+			return "掘るたび制限時間 +%.1f秒" % sand_seconds(only)
 		"rain":
 			return "フェーズ開始時にダイヤが%d個出現" % rain_count(only)
 		"freeze":
@@ -323,9 +323,11 @@ static func describe(id: String, lv: int) -> String:
 		"meteor":
 			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
 		"drill":
-			return "%d個壊すたび%d秒間、カーソルが通った所を1点ごとに%dマスの形で瞬時に掘る" % [drill_need(only), roundi(drill_seconds(only)), drill_shape(only).size()]
+			# Lv1 は1マスなので範囲を書かない（docs/cards.md の文のまま）。
+			var area := "" if lv <= 1 else "（範囲%dマス）" % drill_shape(only).size()
+			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る%s" % [drill_need(only), roundi(drill_seconds(only)), area]
 		"erupt":
-			return "フェーズクリア時、超えた温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
+			return "フェーズクリア時、余った温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
 		"golden":
 			return "%d秒ごとに%d秒間、全ブロックの温度が10℃" % [roundi(golden_interval(only)), roundi(golden_seconds(only))]
 		"magnet":

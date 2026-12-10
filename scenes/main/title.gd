@@ -17,6 +17,9 @@ const PRESS_SCALE := Vector2(0.94, 0.94)
 var _presses := 0
 ## 持っている灰（0071）。
 var _ash := AshCount.new()
+## PRAY ボタンの右上の「引ける！」の札（0081）。1回引ける灰があると出す。
+var pray_badge := Label.new()
+var _badge_tween: Tween
 var _last_press_ms := 0
 var tuning := TuningPanel.new()
 var _band := TuningBand.new()
@@ -27,10 +30,11 @@ var settings := SettingsPanel.new()
 
 
 func _ready() -> void:
-	# タイトルは無音（0060）。
-	Audio.stop_music()
+	# タイトルの曲（0079）。図鑑との行き来では途切れない。
+	Audio.play_title_music()
 	%Record.add_child(_ash.setup(MetaProgress.ash, true))
 	%Record.move_child(_ash, 0)
+	_make_pray_badge()
 	_show_record()
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
@@ -163,6 +167,31 @@ func _show_reset_body() -> void:
 func _show_record() -> void:
 	_ash.show_value(MetaProgress.ash)
 	%BestLabel.text = "最高フェーズ %d" % MetaProgress.best_phase
+	_show_pray_badge()
+
+
+func _make_pray_badge() -> void:
+	pray_badge.text = "引ける！"
+	pray_badge.theme_type_variation = &"Note"
+	pray_badge.add_theme_color_override("font_color", Pray.TAG_COLOR)
+	pray_badge.add_theme_color_override("font_outline_color", Color.BLACK)
+	pray_badge.add_theme_constant_override("outline_size", 4)
+	pray_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pray: Button = %PrayButton
+	pray.add_child(pray_badge)
+	pray_badge.position = Vector2(pray.custom_minimum_size.x - 34, -10)
+
+
+## 灰で引けるときだけ出す。一度も引いていない（カードが0枚）間は明滅させて目を引く。
+func _show_pray_badge() -> void:
+	pray_badge.visible = MetaProgress.ash >= Gacha.cost(1)
+	if _badge_tween:
+		_badge_tween.kill()
+	pray_badge.modulate.a = 1.0
+	if pray_badge.visible and MetaProgress.cards.is_empty():
+		_badge_tween = pray_badge.create_tween().set_loops()
+		_badge_tween.tween_property(pray_badge, "modulate:a", 0.35, 0.45).set_trans(Tween.TRANS_SINE)
+		_badge_tween.tween_property(pray_badge, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 func _on_play() -> void:
