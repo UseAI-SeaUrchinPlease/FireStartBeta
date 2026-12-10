@@ -3,9 +3,22 @@ extends Node2D
 ## ランの状態（フェーズ・温度・残り時間・スクロール）を持ち、ゲームオーバーで finished を出す。
 
 signal finished(result: Dictionary)
+## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
+signal intro_closed
 
 enum Cause { COLD, CAUGHT, GAVE_UP }
 
+## 素材が焚き火に着く音の高さ（0076）。高い素材ほど高い。
+const FEED_PITCH: Dictionary[Rules.Block, float] = {
+	Rules.Block.WOOD: 0.8, Rules.Block.STONE: 0.9, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.15, Rules.Block.DIAMOND: 1.3,
+}
+## 着く音を続けて鳴らさない間（秒）。
+const FEED_SOUND_GAP := 0.05
+## 炎が金・虹に入った瞬間（0076）: 段をはっきり下りるまで（金 1.5・虹 2.5 を下回るまで）もう一度は出さない。
+const GOLD_REARM := 1.5
+const RAINBOW_REARM := 2.5
+const GOLD_SHAKE := 2.0
+const RAINBOW_SHAKE := 4.0
 const BOARD_TOP := 168.0
 const FLY_SECONDS := 0.5
 ## 祝福で2個目からずらして飛ばす秒数と、火の粉を遅らせる秒数（試作）。
@@ -57,6 +70,9 @@ var elapsed := 0.0
 var scroll_x := 0.0
 ## 持っているカード {id: レベル}。add_child の前に入れる（main.gd・テスト）。
 var cards: Dictionary = {}
+## 初めてのランなら、始めに「遊び方」の1枚を出す（0081）。main.gd が決めて渡す。出している間はランを止める。
+var show_intro := false
+var intro: IntroSheet
 ## 確率の判定。テストは常に当たり・常に外れに差し替える。
 var roll: Callable = func(chance: float) -> bool: return randf() < chance
 ## 位置や個数のばらつき（ダイヤの雨など）。テストは seed を決める。
@@ -78,6 +94,9 @@ var _hold_left := 0.0
 ## 今の急スクロールの倍率（1 から Rules.rush_rate のあいだをなめらかに動く）。
 var _rush := 1.0
 var _shake := 0.0
+var _feed_sound_at := -1.0
+var _gold_armed := true
+var _rainbow_armed := true
 var _meteor_wait := 0.0
 var _golden_wait := 0.0
 var _golden_left := 0.0
@@ -135,6 +154,10 @@ func _ready() -> void:
 	_revives = Cards.revives(cards)
 	rain_diamonds()
 	_refresh()
+	if show_intro:
+		intro = IntroSheet.new()
+		intro.closed.connect(intro_closed.emit)
+		$Ui.add_child(intro)
 
 
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
@@ -144,13 +167,16 @@ func apply_tuning() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(intro):
+		return
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
 	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
 
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible:
+	# 遊び方を出している間はもう止まっているので、一時停止は重ねない。
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible and not is_instance_valid(intro):
 		_pause_menu.open()
 
 
@@ -267,6 +293,26 @@ func rain_diamonds() -> void:
 ## ドリル中か（カード「ドリルラッシュ」）。
 func is_drilling() -> bool:
 	return _drill_left > 0.0
+
+
+## 炎が金・虹に入った瞬間に一度だけ、揺れ・光・音を出す。段をはっきり下りたらまた出せる。
+func _check_blaze(pace: float) -> void:
+	if pace < GOLD_REARM:
+		_gold_armed = true
+	if pace < RAINBOW_REARM:
+		_rainbow_armed = true
+	if _rainbow_armed and pace >= Campfire.RAINBOW_MOMENTUM:
+		_rainbow_armed = false
+		_gold_armed = false
+		shake(RAINBOW_SHAKE)
+		_campfire.flash(Color.WHITE, 0.4)
+		_effects.ring(_campfire.position + Vector2(0, -18), 60.0, Color.WHITE, 0.5)
+		Audio.play(&"blaze", 1.3)
+	elif _gold_armed and pace >= Campfire.GOLD_MOMENTUM:
+		_gold_armed = false
+		shake(GOLD_SHAKE)
+		_campfire.flash(Campfire.GOLD_COLOR, 0.25)
+		Audio.play(&"blaze")
 
 
 ## 画面を揺らす。強さはピクセル。
@@ -410,7 +456,7 @@ func _revived() -> void:
 		_effects.ring(_player.position + _board.position, 80.0 + i * 60.0, REVIVE_COLOR, 0.5 + i * 0.15)
 	shake(10.0)
 	Audio.play(&"revive")
-	_hud.show_banner("不死鳥の炎", "復活！", 1.2)
+	_hud.show_banner("不死鳥の炎", "復活！")
 	_announce("phoenix")
 
 
@@ -433,7 +479,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	_combo_left = COMBO_SECONDS
 	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
 	for i in Cards.pieces(cards):
-		_fly(_block_piece(block), amount, from, i * PIECE_DELAY)
+		_fly(_block_piece(block), amount, from, i * PIECE_DELAY, FEED_PITCH[block])
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(_spark_piece(), Cards.SPARK_HEAT, from, SPARK_DELAY)
 		_announce("spark")
@@ -516,7 +562,7 @@ func _spark_piece() -> Node2D:
 	return piece
 
 
-func _fly(piece: Node2D, amount: float, from: Vector2, delay: float) -> void:
+func _fly(piece: Node2D, amount: float, from: Vector2, delay: float, pitch := 1.0) -> void:
 	piece.position = from
 	_flying.add_child(piece)
 	var tween := piece.create_tween()
@@ -526,7 +572,18 @@ func _fly(piece: Node2D, amount: float, from: Vector2, delay: float) -> void:
 	tween.parallel().tween_property(piece, "scale", piece.scale * 0.4, FLY_SECONDS)
 	tween.tween_callback(func() -> void:
 		piece.queue_free()
-		add_heat(amount))
+		add_heat(amount)
+		_on_fed(amount, pitch))
+
+
+## 素材が着いた手応え（0076）: 炎のはね・火花・数字と、小さな音（続けて鳴りすぎないよう間を空ける）。
+func _on_fed(amount: float, pitch: float) -> void:
+	if _over:
+		return
+	_campfire.feed(amount)
+	if _feed_sound_at < 0.0 or elapsed - _feed_sound_at >= FEED_SOUND_GAP:
+		_feed_sound_at = elapsed
+		Audio.play(&"feed", pitch)
 
 
 func _rolls(chance: float) -> bool:
@@ -572,6 +629,7 @@ func _step_warning(delta: float) -> void:
 func _refresh() -> void:
 	_campfire.ratio = heat / Rules.target_heat(phase)
 	_campfire.momentum = momentum()
+	_check_blaze(_campfire.momentum)
 	_hud.show_state(heat, Rules.target_heat(phase), time_left, phase, _scroll_speed() / Rules.base_scroll_speed, warning_level())
 
 

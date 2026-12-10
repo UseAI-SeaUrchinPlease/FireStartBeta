@@ -5,7 +5,7 @@ extends Node
 const SOUNDS: Array[StringName] = [
 	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
-	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card",
+	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
@@ -15,16 +15,20 @@ const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.GOLD: &"break_gold",
 	Rules.Block.DIAMOND: &"break_diamond",
 }
-const POOL_SIZE := 8
+## 同時に鳴らせる効果音の数。素材が焚き火に着く音（0076）が増えたので 8 から増やした。
+const POOL_SIZE := 16
 ## BGM と、ffmpeg の ebur128 で測った曲ごとの大きさ（LUFS）。Rules.music_lufs にそろえる（0060）。
 const MUSIC: Dictionary[StringName, float] = {
 	&"mining": -18.6,
 	&"miningdopa": -17.3,
 	&"pray": -21.5,
 	&"pray2": -26.4,
+	&"theme": -20.3,
 }
 ## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
 const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
+## タイトルの曲（0079）。タイトルとタイトルから開いた図鑑で鳴らす。
+const TITLE_MUSIC := &"theme"
 ## ガチャの曲。開くたびにどちらかを選ぶ。
 const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
 ## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
@@ -78,10 +82,12 @@ func _ready() -> void:
 	load_settings()
 
 
-func play(sound: StringName) -> void:
+## pitch で高さを変える（素材が着く音は素材で変える。0076）。
+func play(sound: StringName, pitch := 1.0) -> void:
 	var player := _players[_next_player]
 	_next_player = (_next_player + 1) % POOL_SIZE
 	player.stream = _streams[sound]
+	player.pitch_scale = pitch
 	player.play()
 
 
@@ -98,6 +104,14 @@ func start_run_music() -> void:
 func play_pray_music() -> void:
 	if music not in PRAY_MUSIC:
 		_fade_to(PRAY_MUSIC[rng.randi() % PRAY_MUSIC.size()])
+
+
+## タイトルを開いた。図鑑から戻ったとき（theme が鳴っている）は続け、ほかの画面から来たら頭から鳴らす。
+func play_title_music() -> void:
+	if music == TITLE_MUSIC:
+		return
+	_music_players[TITLE_MUSIC].stop()
+	_fade_to(TITLE_MUSIC)
 
 
 func stop_music() -> void:
