@@ -5,6 +5,7 @@ extends Control
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
 ## 選んだカード（ホバーかキーボード）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
+## 初めて手に入れたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 
 signal back_pressed
 signal zukan_pressed
@@ -34,6 +35,14 @@ var _buttons: Dictionary[int, Button] = {}
 var _pulled_with := 1
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _presenting: Array[Tween] = []
+## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
+var _sequence := false
+## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
+var _wait_tween: Tween
+## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
+var _run := 0
+## 出している大写し。テストが見る。
+var closeup: CardCloseup
 var _effects: Array[Node] = []
 ## 持っている灰（0071）。引くと前の数から数える。
 var _ash := AshCount.new()
@@ -77,8 +86,16 @@ func _pull_button(label: String, cost: int) -> Button:
 
 
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
+## 大写しの間は大写しに渡す（演出を飛ばすか閉じる）。
 func _input(event: InputEvent) -> void:
-	if not %ResultLayer.visible or not is_presenting():
+	if not %ResultLayer.visible:
+		return
+	if closeup:
+		if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			get_viewport().set_input_as_handled()
+			closeup.press()
+		return
+	if not is_presenting():
 		return
 	if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
 		get_viewport().set_input_as_handled()
@@ -88,6 +105,9 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		# 大写しの間は Esc で閉じない（0084）。
+		if closeup:
+			return
 		if %ResultLayer.visible:
 			close_results()
 		else:
@@ -137,7 +157,7 @@ func _on_pull(count: int) -> void:
 	if draws.size() <= TILE_LIMIT:
 		first = _show_tiles(draws)
 	else:
-		_show_summary(before, draws, result.refund)
+		_present_summary(before, draws, result.refund)
 	_refresh()
 	_pulled_with = count
 	# 後ろの画面を隠して、キーボードの選択が窓の外へ抜けないようにする。
@@ -149,6 +169,7 @@ func _on_pull(count: int) -> void:
 ## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
 func close_results() -> void:
 	Audio.play(&"menu_select")
+	_run += 1
 	skip_presentation()
 	%ResultLayer.hide()
 	$Margin.show()
@@ -165,42 +186,102 @@ func _show_tiles(draws: Array[Dictionary]) -> CardView:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	%Results.add_child(grid)
-	var first: CardView = null
-	var start := 0.0
-	for i in draws.size():
-		var draw := draws[i]
+	var slots: Array[Control] = []
+	var tiles: Array[CardView] = []
+	for draw in draws:
 		# GridContainer は子の scale を戻すので、枠だけを置いて中のタイルを弾ませる。
 		var slot := Control.new()
 		slot.custom_minimum_size = CardView.SIZE
 		grid.add_child(slot)
 		var tile := _tile(draw)
 		slot.add_child(tile)
-		if first == null:
-			first = tile
 		tile.pivot_offset = CardView.SIZE / 2.0
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
-		var tween := tile.create_tween()
-		_presenting.append(tween)
-		tween.tween_interval(start)
-		if draw.rarity == "SSR":
-			tween.tween_callback(_glow.bind(slot))
-			tween.tween_interval(SSR_GLOW_SECONDS)
-		tween.tween_callback(Audio.play.bind(StringName("rarity_" + draw.rarity)))
-		if draw.rarity == "SR" or draw.rarity == "SSR":
-			tween.tween_callback(_burst.bind(slot, draw.rarity))
-		tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
-		start += SSR_GLOW_SECONDS + BURST_SECONDS if draw.rarity == "SSR" else TILE_DELAY
-	return first
+		slots.append(slot)
+		tiles.append(tile)
+	_present_tiles(slots, tiles, draws)
+	return tiles[0]
+
+
+## カードを順に弾ませて出す。SSR は前ぶれを光らせてから出し、あとのカードは光が終わるまで待つ（0063）。
+## 初めてのカードは着いたところで大写しを出し、閉じてから続ける（0084）。
+func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary]) -> void:
+	var run := _run
+	_sequence = true
+	for i in draws.size():
+		var draw := draws[i]
+		var ssr: bool = draw.rarity == "SSR"
+		if _sequence and ssr:
+			_glow(slots[i])
+			await _wait(SSR_GLOW_SECONDS)
+			if run != _run:
+				return
+		# 前ぶれの間に飛ばしたら、カードはもう出ている。
+		if _sequence:
+			_pop(slots[i], tiles[i], draw)
+		if _is_new(draw):
+			await _wait(BURST_SECONDS if ssr else POP_SECONDS)
+			if run != _run:
+				return
+			await _show_closeup(draw, tiles[i])
+			if run != _run:
+				return
+		else:
+			await _wait(BURST_SECONDS if ssr else TILE_DELAY)
+			if run != _run:
+				return
+	_sequence = false
+
+
+func _pop(slot: Control, tile: CardView, draw: Dictionary) -> void:
+	Audio.play(StringName("rarity_" + draw.rarity))
+	if draw.rarity == "SR" or draw.rarity == "SSR":
+		_burst(slot, draw.rarity)
+	var tween := tile.create_tween()
+	_presenting.append(tween)
+	tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
+
+
+## 11枚以上: 初めてのカードを1枚ずつ大写しにしてから、まとめを出す（0084）。
+func _present_summary(before: Dictionary, draws: Array[Dictionary], refund: int) -> void:
+	var run := _run
+	for draw in draws:
+		if _is_new(draw):
+			await _show_closeup(draw, null)
+			if run != _run:
+				return
+	_show_summary(before, draws, refund)
+
+
+func _show_closeup(draw: Dictionary, from: Control) -> void:
+	closeup = CardCloseup.new().setup(draw, from)
+	%ResultLayer.add_child(closeup)
+	await closeup.closed
+	closeup = null
+
+
+## 並べている途中だけ待つ。飛ばしたあとは待たない。
+func _wait(seconds: float) -> void:
+	if not _sequence:
+		return
+	_wait_tween = create_tween()
+	_wait_tween.tween_interval(seconds)
+	await _wait_tween.finished
+
+
+func _is_new(draw: Dictionary) -> bool:
+	return draw.new and draw.refund <= 0
 
 
 func is_presenting() -> bool:
-	return _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
+	return _sequence or _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
 
 
-## 残りの見せ方を飛ばして、全部のカードをすぐ出す。
+## 残りの見せ方を飛ばして、全部のカードをすぐ出す。初めてのカードの大写しは、このあと1枚ずつ出す。
 func skip_presentation() -> void:
+	_sequence = false
 	for tween in _presenting:
 		if tween.is_valid():
 			tween.kill()
@@ -213,6 +294,9 @@ func skip_presentation() -> void:
 	for tile in %Results.find_children("*", "CardView", true, false):
 		tile.scale = Vector2.ONE
 		tile.modulate.a = 1.0
+	# カードを出し終えてから並べる続きへ進める（大写しが持ち上げるカードを隠したままにするため）。
+	if _wait_tween and _wait_tween.is_valid():
+		_wait_tween.custom_step(3600.0)
 
 
 ## SSR の前ぶれ: めくる前のカードの場所で光が脈打つ。
@@ -258,7 +342,7 @@ func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
 	tile.focus_entered.connect(show_info.bind(draw))
 	tile.mouse_entered.connect(show_info.bind(draw))
-	if draw.new and draw.refund <= 0:
+	if _is_new(draw):
 		tile.add_child(_new_badge())
 		return tile
 	var tag := Label.new()

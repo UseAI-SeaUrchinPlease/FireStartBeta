@@ -402,11 +402,11 @@ func _run_card_art() -> void:
 	pray._unhandled_input(esc)
 	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
 
-	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。
+	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。初めてのカードはない（大写しは下で確かめる）。
 	var fake: Array[Dictionary] = [
-		{"id": "mspd", "rarity": "N", "level": 1, "new": true, "refund": 0},
-		{"id": "drill", "rarity": "SSR", "level": 1, "new": true, "refund": 0},
-		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
+		{"id": "mspd", "rarity": "N", "level": 2, "new": false, "refund": 0},
+		{"id": "drill", "rarity": "SSR", "level": 2, "new": false, "refund": 0},
+		{"id": "blast", "rarity": "SR", "level": 2, "new": false, "refund": 0},
 	]
 	layer.show()
 	pray._show_tiles(fake)
@@ -423,6 +423,79 @@ func _run_card_art() -> void:
 	pray._input(click)
 	_check(not pray.is_presenting() and popped.all(func(card: CardView) -> bool: return card.modulate.a == 1.0 and card.scale == Vector2.ONE),
 		"a click shows every card at once")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+	await _run_closeup()
+
+
+## 初めてのカードは並べる途中で真ん中に2倍で出し、閉じてから続ける。飛ばしても大写しは飛ばさない（0084）。
+func _run_closeup() -> void:
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	var layer: Control = pray.get_node("%ResultLayer")
+	layer.show()
+	var fake: Array[Dictionary] = [
+		{"id": "mspd", "rarity": "N", "level": 2, "new": false, "refund": 0},
+		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
+		{"id": "chain", "rarity": "R", "level": 1, "new": true, "refund": 0},
+	]
+	pray._show_tiles(fake)
+	var tiles := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	await get_tree().create_timer(Pray.TILE_DELAY + Pray.POP_SECONDS + 0.1).timeout
+	var closeup := pray.closeup
+	_check(closeup != null and closeup.drawn.id == "blast" and closeup.state == CardCloseup.State.INTRO, "a first-time card opens a close-up after it lands")
+	_check(tiles[2].modulate.a == 0.0 and tiles[1].modulate.a == 0.0, "the next card waits and the lifted card hides in its slot")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	pray._unhandled_input(esc)
+	_check(pray.closeup == closeup and layer.visible, "Esc does not close a close-up")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	pray._input(click)
+	_check(closeup.state == CardCloseup.State.READING and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
+		and closeup._holder.position.x + closeup._holder.pivot_offset.x == CardCloseup.CARD_LEFT + CardView.SIZE.x
+		and closeup._text.modulate.a == 1.0 and closeup.stamp.modulate.a == 1.0,
+		"a click skips to the big card on the left and its text on the right")
+	pray._input(click)
+	_check(pray.closeup == closeup and closeup.state == CardCloseup.State.READING, "a click right after the text shows does not close it")
+	await get_tree().create_timer(CardCloseup.CLOSE_LOCK_SECONDS + 0.05).timeout
+	_check(closeup.state == CardCloseup.State.READY, "the close-up can be closed after a moment")
+	var enter := InputEventAction.new()
+	enter.action = "ui_accept"
+	enter.pressed = true
+	pray._input(enter)
+	_check(closeup.state == CardCloseup.State.CLOSING, "Enter closes the close-up")
+	await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
+	_check(not is_instance_valid(closeup) and tiles[1].modulate.a == 1.0, "the card goes back to its slot")
+	# 飛ばすと残りのカードはすぐ出て、次の初めてのカードの大写しは出る。
+	await get_tree().process_frame
+	pray.skip_presentation()
+	await get_tree().process_frame
+	_check(tiles.all(func(tile: CardView) -> bool: return tile.scale == Vector2.ONE)
+		and pray.closeup != null and pray.closeup.drawn.id == "chain", "skipping shows every card but keeps the next close-up")
+	pray.closeup._show_text()
+	pray.closeup.close()
+	await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
+	_check(pray.closeup == null and not pray.is_presenting(), "the result is done after the last close-up")
+	pray.queue_free()
+
+	# 11枚以上は、まとめの前に初めてのカードを真ん中に出し、閉じると縮んで消える。
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(20)
+	pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(20)
+	_check(pray.closeup != null and pray.get_node("%Results").get_child_count() == 0, "a summary shows its first-time cards before the rows")
+	var shown := 0
+	while pray.closeup and shown < 30:
+		var current := pray.closeup
+		current._show_text()
+		current.close()
+		await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
+		shown += 1
+	_check(shown == MetaProgress.cards.size() and pray.get_node("%Results").get_child_count() > 0, "the summary comes after every first-time card")
 	pray.queue_free()
 	MetaProgress.reset_progress()
 
