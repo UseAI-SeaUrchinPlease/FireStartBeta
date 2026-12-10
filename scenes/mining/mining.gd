@@ -3,6 +3,8 @@ extends Node2D
 ## ランの状態（フェーズ・温度・残り時間・スクロール）を持ち、ゲームオーバーで finished を出す。
 
 signal finished(result: Dictionary)
+## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
+signal intro_closed
 
 enum Cause { COLD, CAUGHT, GAVE_UP }
 
@@ -68,6 +70,9 @@ var elapsed := 0.0
 var scroll_x := 0.0
 ## 持っているカード {id: レベル}。add_child の前に入れる（main.gd・テスト）。
 var cards: Dictionary = {}
+## 初めてのランなら、始めに「遊び方」の1枚を出す（0081）。main.gd が決めて渡す。出している間はランを止める。
+var show_intro := false
+var intro: IntroSheet
 ## 確率の判定。テストは常に当たり・常に外れに差し替える。
 var roll: Callable = func(chance: float) -> bool: return randf() < chance
 ## 位置や個数のばらつき（ダイヤの雨など）。テストは seed を決める。
@@ -149,6 +154,10 @@ func _ready() -> void:
 	_revives = Cards.revives(cards)
 	rain_diamonds()
 	_refresh()
+	if show_intro:
+		intro = IntroSheet.new()
+		intro.closed.connect(intro_closed.emit)
+		$Ui.add_child(intro)
 
 
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
@@ -158,13 +167,16 @@ func apply_tuning() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(intro):
+		return
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
 	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
 
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible:
+	# 遊び方を出している間はもう止まっているので、一時停止は重ねない。
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible and not is_instance_valid(intro):
 		_pause_menu.open()
 
 
@@ -444,7 +456,7 @@ func _revived() -> void:
 		_effects.ring(_player.position + _board.position, 80.0 + i * 60.0, REVIVE_COLOR, 0.5 + i * 0.15)
 	shake(10.0)
 	Audio.play(&"revive")
-	_hud.show_banner("不死鳥の炎", "復活！", 1.2)
+	_hud.show_banner("不死鳥の炎", "復活！")
 	_announce("phoenix")
 
 

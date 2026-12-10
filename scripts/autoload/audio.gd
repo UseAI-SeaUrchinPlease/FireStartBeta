@@ -23,9 +23,12 @@ const MUSIC: Dictionary[StringName, float] = {
 	&"miningdopa": -17.3,
 	&"pray": -21.5,
 	&"pray2": -26.4,
+	&"theme": -20.3,
 }
 ## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
 const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
+## タイトルの曲（0079）。タイトルとタイトルから開いた図鑑で鳴らす。
+const TITLE_MUSIC := &"theme"
 ## ガチャの曲。開くたびにどちらかを選ぶ。
 const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
 ## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
@@ -101,6 +104,14 @@ func start_run_music() -> void:
 func play_pray_music() -> void:
 	if music not in PRAY_MUSIC:
 		_fade_to(PRAY_MUSIC[rng.randi() % PRAY_MUSIC.size()])
+
+
+## タイトルを開いた。図鑑から戻ったとき（theme が鳴っている）は続け、ほかの画面から来たら頭から鳴らす。
+func play_title_music() -> void:
+	if music == TITLE_MUSIC:
+		return
+	_music_players[TITLE_MUSIC].stop()
+	_fade_to(TITLE_MUSIC)
 
 
 func stop_music() -> void:
