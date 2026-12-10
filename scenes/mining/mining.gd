@@ -120,6 +120,7 @@ func _ready() -> void:
 	time_left = _phase_seconds()
 	_pause_menu.show_abilities(Cards.abilities(cards))
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
+	_hud.pause_pressed.connect(_on_pause_pressed)
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
 	var band := TuningBand.new()
 	band.toggled.connect(_hud.shift_for_band)
@@ -157,7 +158,15 @@ func _notification(what: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not _over:
 		get_viewport().set_input_as_handled()
-		_pause_menu.open()
+		_on_pause_pressed()
+
+
+## Esc・P と右上の「II」（0085）で、音を鳴らして一時停止を開く。ゲームオーバーのあとと一時停止中は開かない。
+func _on_pause_pressed() -> void:
+	if _over or _pause_menu.visible:
+		return
+	Audio.play(&"menu_select")
+	_pause_menu.open()
 
 
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
