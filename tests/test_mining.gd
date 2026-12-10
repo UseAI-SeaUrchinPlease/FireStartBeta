@@ -144,6 +144,7 @@ func _run() -> void:
 	_run_skill_popups()
 	await _run_zukan_sections()
 	_run_banners()
+	await _run_pray_again()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -403,6 +404,38 @@ func _run_banners() -> void:
 	mining.queue_free()
 
 
+## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
+func _run_pray_again() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(10) * 2 + 3
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(10)
+	pray.skip_presentation()
+	var again: Button = pray._again
+	var label: Label = again.get_child(0).get_child(0)
+	_check(label.text.begins_with("もう10連") and not again.disabled and pray._window_ash.value == Gacha.cost(10) + 3,
+		"the window offers ten more and shows the ash left")
+	_check(again.get_index() < pray.get_node("%OkButton").get_index() and pray._window_ash.get_index() < again.get_index(),
+		"the ash and the button sit left of OK")
+	again.pressed.emit()
+	await get_tree().process_frame
+	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	_check(pray.get_node("%ResultLayer").visible and cards.size() == 10 and MetaProgress.ash == 3, "pulling again replaces the results in the same window")
+	_check(pray._window_ash.value == 3 and again.disabled and again.get_child(0).modulate.a < 1.0, "the button greys out when the ash runs short")
+	again.grab_focus()
+	pray._refresh()
+	_check(get_viewport().gui_get_focus_owner() == pray.get_node("%OkButton"), "the choice moves to OK when the button greys out")
+	pray.close_results()
+	MetaProgress.ash = Gacha.cost(1)
+	pray._on_pull(1)
+	pray.skip_presentation()
+	label = pray._again.get_child(0).get_child(0)
+	_check(label.text.begins_with("もう1回") and pray._again.disabled, "after one pull the window offers one more")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+
+
 ## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
 func _run_card_art() -> void:
 	for rarity in Gacha.RARITY_ORDER:
@@ -538,15 +571,28 @@ func _run_music() -> void:
 		_check(stream != null and stream.get_length() > 0.0 and stream.format == AudioStreamWAV.FORMAT_QOA
 			and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the music %s is compressed and loops" % track)
 	Audio.set_process(false)
+	# タイトルは theme を頭から鳴らし、図鑑から戻ったときは続ける（0079）。
 	var title: Title = TITLE.instantiate()
 	add_child(title)
-	_check(Audio.music == &"", "the title is silent")
+	_check(Audio.music == &"theme" and Audio.music_playing(&"theme"), "the title plays its own song")
+	Audio.step(Rules.music_fade_seconds)
+	_check(Audio.music_level(&"theme") == 1.0, "the title song fades in")
 	title.queue_free()
+	var zukan: Zukan = ZUKAN.instantiate()
+	add_child(zukan)
+	_check(Audio.music == &"theme", "the book opened from the title keeps the title song")
+	zukan.queue_free()
+	var player_theme: AudioStreamPlayer = Audio._music_players[&"theme"]
+	var title_again: Title = TITLE.instantiate()
+	add_child(title_again)
+	_check(Audio.music == &"theme" and player_theme.playing, "coming back from the book keeps the title song going")
+	title_again.queue_free()
 
 	var mining := _start()
 	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "a run plays the mining music")
 	Audio.step(Rules.music_fade_seconds)
-	_check(Audio.music_level(&"mining") == 1.0, "the mining music fades in")
+	_check(Audio.music_level(&"mining") == 1.0 and Audio.music_level(&"theme") == 0.0 and not Audio.music_playing(&"theme"),
+		"the mining music takes over from the title song")
 	var pace := Rules.target_heat(1) / Rules.phase_seconds
 	mining.add_heat(pace * Mining.MOMENTUM_SECONDS * Campfire.RAINBOW_MOMENTUM)
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
@@ -603,6 +649,10 @@ func _run_music() -> void:
 	var playing := Audio.music
 	Audio.play_pray_music()
 	_check(Audio.music == playing, "coming back to the gacha keeps the same song")
+	# 前に鳴らしたところの途中で止まっていても、タイトルに戻ったら theme は頭から。
+	player_theme.play(20.0)
+	Audio.play_title_music()
+	_check(Audio.music == &"theme" and player_theme.playing and player_theme.get_playback_position() < 0.5, "going back to the title starts its song over")
 	Audio.stop_music()
 	Audio.step(Rules.music_fade_seconds)
 	Audio.set_process(true)
