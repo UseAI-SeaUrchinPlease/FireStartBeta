@@ -144,7 +144,8 @@ func restore(delta: float) -> void:
 		_idle[cell] += delta
 		if _idle[cell] <= Rules.restore_delay:
 			continue
-		_progress[cell] -= delta
+		# 猶予を越えたフレームは、越えた分だけ戻す。
+		_progress[cell] -= minf(delta, _idle[cell] - Rules.restore_delay)
 		if _progress[cell] <= 0.0:
 			_progress.erase(cell)
 			_idle.erase(cell)

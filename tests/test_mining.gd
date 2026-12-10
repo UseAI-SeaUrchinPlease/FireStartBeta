@@ -77,12 +77,12 @@ func _run() -> void:
 	mining.step(0.45, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(board.progress_at(left), 0.15), "progress waits before it starts to go back")
 	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
-	_check(is_equal_approx(board.progress_at(left), 0.05), "abandoned progress goes back at the base digging speed")
+	_check(is_equal_approx(board.progress_at(left), 0.1), "abandoned progress goes back at the base digging speed from the end of the wait")
 	# 戻ってきたフレームはまだ戻る（戻してから掘る）ので、短いフレームで戻ってから続きを掘る。
 	mining.step(0.01, Vector2.ZERO, left)
 	mining.step(0.05, Vector2.ZERO, left)
-	_check(is_equal_approx(board.progress_at(left), 0.1), "digging again continues from what is left")
-	mining.step(0.6, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(board.progress_at(left), 0.15), "digging again continues from what is left")
+	mining.step(0.8, Vector2.ZERO, Mining.NO_CELL)
 	_check(board.progress_at(left) == 0.0 and board.block_at(left) != Rules.Block.EMPTY, "an abandoned block goes back to whole")
 
 	var player: Player = mining.get_node("%Player")
