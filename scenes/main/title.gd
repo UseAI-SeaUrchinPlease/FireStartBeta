@@ -55,6 +55,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# 小窓を開いている間は、鉱夫が壊す音を鳴らさない（0089）。
+	%Scene.muted = %ResetDialog.visible or %SettingsDialog.visible or tuning.visible
 	if _presses > 0 and Time.get_ticks_msec() - _last_press_ms > RESET_GAP_MS:
 		# 警告を出していたときだけ消す（「データを初期化しました。」は残す）。
 		if _presses >= WARN_FROM:
