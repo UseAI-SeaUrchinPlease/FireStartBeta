@@ -22,6 +22,8 @@ const STACKS: Array[Dictionary] = [
 	{"cell": Vector2i(3, 1), "block": Rules.Block.DIAMOND},
 ]
 const CAMPFIRE_SCALE := 2.0
+## タイトルの炎の大きさ（0087）。ふつうの色（金・虹の帯なし）。焚き火ごと2倍で置くので、炎は中で 1ドット = 1px にして画面の 2px にそろえる。
+const FIRE_SIZE := 0.6
 ## 鉱夫の大きさ（キャラの 16×30 の2倍）と、焚き火の中心からの横の位置。
 const MINER_SIZE := Vector2(32, 60)
 const MINER_X := -128.0
@@ -51,9 +53,9 @@ func _ready() -> void:
 	rng.randomize()
 	_campfire.scale = Vector2.ONE * CAMPFIRE_SCALE
 	_campfire.ratio = 1.0
-	_campfire.momentum = Campfire.RAINBOW_MOMENTUM
-	# タイトルの焚き火は2倍で置いているので、勢いでは大きくしない（ロゴにかからないように。0076）。
-	_campfire.grows = false
+	_campfire.fixed_size = FIRE_SIZE
+	_campfire.dot = 1.0
+	_campfire.settle()
 	add_child(_front)
 	_front.draw.connect(_draw_front)
 	resized.connect(_layout)

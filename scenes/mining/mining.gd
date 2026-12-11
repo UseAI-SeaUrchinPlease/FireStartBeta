@@ -295,7 +295,7 @@ func is_drilling() -> bool:
 	return _drill_left > 0.0
 
 
-## 炎が金・虹に入った瞬間に一度だけ、揺れ・光・音を出す。段をはっきり下りたらまた出せる。
+## 炎が金・虹に入った瞬間に一度だけ、揺れ・火が一瞬大きくなる・音（虹は白い輪も）を出す。段をはっきり下りたらまた出せる。
 func _check_blaze(pace: float) -> void:
 	if pace < GOLD_REARM:
 		_gold_armed = true
@@ -305,13 +305,13 @@ func _check_blaze(pace: float) -> void:
 		_rainbow_armed = false
 		_gold_armed = false
 		shake(RAINBOW_SHAKE)
-		_campfire.flash(Color.WHITE, 0.4)
+		_campfire.blaze()
 		_effects.ring(_campfire.position + Vector2(0, -18), 60.0, Color.WHITE, 0.5)
 		Audio.play(&"blaze", 1.3)
 	elif _gold_armed and pace >= Campfire.GOLD_MOMENTUM:
 		_gold_armed = false
 		shake(GOLD_SHAKE)
-		_campfire.flash(Campfire.GOLD_COLOR, 0.25)
+		_campfire.blaze()
 		Audio.play(&"blaze")
 
 
