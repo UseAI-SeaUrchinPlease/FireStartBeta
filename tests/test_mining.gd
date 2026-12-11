@@ -64,9 +64,17 @@ func _run() -> void:
 	mining.step(0.1, Vector2.ZERO, cell)
 	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
+	# 粒は 24 個の 3px の片に砕け、最初の片が着くと温度が上がり、最後の片が着くと消える（0088）。
+	var shards: Shards = mining.get_node("%Flying").get_child(0)
+	var at := shards.positions()
+	_check(at.size() == Shards.COUNT and at.all(func(p: Vector2) -> bool: return fmod(p.x, Shards.DOT) == 0.0 and fmod(p.y, Shards.DOT) == 0.0),
+		"the broken block becomes 24 shards on the shard grid")
 	_check(mining.heat == 0.0, "heat waits until the piece reaches the fire")
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
+	_check(is_instance_valid(shards) and shards.positions().size() < Shards.COUNT, "the later shards are still flying in")
+	await get_tree().create_timer(Shards.LAST_SECONDS - Mining.FLY_SECONDS).timeout
+	_check(not is_instance_valid(shards) and mining.heat == 1.0, "the shards vanish once the last one lands, without more heat")
 
 	var player: Player = mining.get_node("%Player")
 	var overlapped := false
@@ -387,16 +395,40 @@ func _run_fire_feel() -> void:
 	mining._on_fed(3.0, 1.0)
 	_check(fire.pop_total == 3.0, "after a pause the number starts again")
 
+	# 火の大きさ（0087）は割合と勢いへ寄せ、金・虹の帯は 0.5秒で切り替える。
+	fire.ratio = 1.0
 	fire.momentum = Campfire.RAINBOW_MOMENTUM
 	fire._process(1.0)
-	_check(is_equal_approx(fire.growth, Campfire.MAX_GROWTH), "a blazing pace grows the fire to one and a half times")
+	_check(is_equal_approx(fire.fire_size, Campfire.size_for(1.0, Campfire.RAINBOW_MOMENTUM)) and is_equal_approx(fire.rainbow, 1.0) and fire.gold == 0.0,
+		"a blazing pace at the target grows the biggest rainbow fire")
+	fire.momentum = Campfire.GOLD_MOMENTUM + 0.5
+	fire._process(Campfire.TINT_SECONDS / 2.0)
+	_check(is_equal_approx(fire.gold, 0.5) and is_equal_approx(fire.rainbow, 0.5), "gold and rainbow change over half a second")
 	fire.momentum = 1.0
 	fire._process(1.0)
-	_check(is_equal_approx(fire.growth, 1.0), "a calm pace keeps the fire its size")
+	_check(is_equal_approx(fire.fire_size, Campfire.size_for(1.0, 1.0)) and fire.gold == 0.0 and fire.rainbow == 0.0,
+		"a calm pace settles back to a plain campfire")
+	# 着くと一瞬大きくなって 0.25秒で戻り、火花が3つはじける。
+	var sparks := fire._sparks.size()
+	fire.feed(1.0)
+	_check(is_equal_approx(fire.shown_size(), fire.fire_size + Campfire.BUMP) and fire._sparks.size() == sparks + Campfire.FEED_SPARKS,
+		"a piece that lands bumps the fire and bursts sparks")
+	fire._process(Campfire.BUMP_SECONDS)
+	_check(is_equal_approx(fire.shown_size(), fire.fire_size), "the bump goes back")
+	# いちばん大きな炎で炎の先が画面の上に近づいても、数字は画面の中に止める。
+	fire.momentum = Campfire.RAINBOW_MOMENTUM
+	fire._process(1.0)
+	fire.feed(1.0)
+	# 弾む途中の拡大は見ず、置いた位置（拡大前の左上）で比べる。
+	_check(is_equal_approx(fire.get_global_transform_with_canvas().origin.y + fire.pop.position.y, Campfire.POP_TOP), "the heat number stays on screen above the biggest fire")
+	fire.momentum = 1.0
+	fire._process(1.0)
+	_check(fire._front.get_index() > fire._fire.get_index() and fire._material.shader == Campfire.SHADER,
+		"the logs and sparks are drawn in front of the shader fire")
 
 	mining._shake = 0.0
 	mining._check_blaze(Campfire.GOLD_MOMENTUM + 0.1)
-	_check(mining._shake == Mining.GOLD_SHAKE and fire._light_left > 0.0, "turning gold shakes a little and lights the fire")
+	_check(mining._shake == Mining.GOLD_SHAKE and fire.shown_size() > fire.fire_size, "turning gold shakes a little and flares the fire")
 	mining._shake = 0.0
 	mining._check_blaze(Campfire.GOLD_MOMENTUM + 0.2)
 	mining._check_blaze(Mining.GOLD_REARM + 0.1)
@@ -413,8 +445,24 @@ func _run_fire_feel() -> void:
 	var title: Title = TITLE.instantiate()
 	add_child(title)
 	var title_fire: Campfire = title.get_node("Scene/Campfire")
+	_check(is_equal_approx(title_fire.fire_size, TitleScene.FIRE_SIZE) and title_fire.dot == 1.0 and title_fire.rainbow == 0.0 and title_fire.gold == 0.0,
+		"the title fire opens as a fixed plain campfire in 2px dots")
 	title_fire._process(1.0)
-	_check(title_fire.growth == 1.0, "the title fire does not grow with its pace")
+	_check(is_equal_approx(title_fire.fire_size, TitleScene.FIRE_SIZE), "the title fire does not grow with its pace")
+	# 火花は大きさ 0.35 から上がる。
+	var small := Campfire.new()
+	add_child(small)
+	small.fixed_size = 0.3
+	small.settle()
+	for i in 60:
+		small._step()
+	var none := small._sparks.is_empty()
+	small.fixed_size = 0.6
+	small.settle()
+	for i in 12:
+		small._step()
+	_check(none and not small._sparks.is_empty(), "sparks rise only from a fire of 0.35 and up")
+	small.queue_free()
 	title.queue_free()
 
 
@@ -929,11 +977,13 @@ func _run_title_scene(title: Title) -> void:
 	var spawned: int = scene._spawned
 	scene.step(TitleScene.SPAWN_SECONDS)
 	_check(scene._spawned > spawned and not scene.pieces.is_empty(), "pieces fly toward the fire")
-	var first: Dictionary = scene.pieces[0]
+	var first: Shards = scene.pieces[0]
+	_check(first.positions().size() == Shards.COUNT, "a title piece is 24 shards too")
+	_check(not first.is_processing(), "only the title moves its pieces, so they fly at the game's speed")
 	for i in 12:
-		scene.step(TitleScene.FLY_SECONDS / 10.0)
+		scene.step(Shards.LAST_SECONDS / 10.0)
 	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
-	_check(scene.pieces.size() <= ceili(TitleScene.FLY_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
+	_check(scene.pieces.size() <= ceili(Shards.LAST_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
 	var play: Button = title.get_node("%PlayButton")
 	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
 
@@ -1016,6 +1066,8 @@ func _run_cards() -> void:
 	board.setup(1)
 	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
 	_check(mining.get_node("%Flying").get_child_count() == 2, "a spark flies with the piece")
+	var spark: Shards = mining.get_node("%Flying").get_child(1)
+	_check(spark.positions().size() == 9, "the spark breaks into 9 orange shards")
 	await get_tree().create_timer(Mining.FLY_SECONDS + Mining.SPARK_DELAY + 0.2).timeout
 	_check(mining.heat == 1.0 + Cards.SPARK_HEAT, "a spark adds its heat")
 	mining.queue_free()

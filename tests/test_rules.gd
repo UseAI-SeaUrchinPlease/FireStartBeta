@@ -190,30 +190,13 @@ func _init() -> void:
 			order_ok = order_ok and Gacha.RARITY_ORDER.find(rows[i - 1].rarity) <= Gacha.RARITY_ORDER.find(rows[i].rarity)
 	_check(total == 1000 and order_ok, "the summary counts every card, rarest first")
 
-	_check(Campfire.flame_color(0.0) == Campfire.FLAME_COLORS[0], "an empty fire is red")
-	_check(Campfire.flame_color(1.0) == Campfire.FLAME_COLORS[-1], "a fire at the target is white")
-	_check(Campfire.flame_color(3.0) == Campfire.FLAME_COLORS[-1], "the colour stops at white past the target")
-	_check(Campfire.blaze_color(0.5, 1.5, 0.0) == Campfire.flame_color(0.5), "a steady pace keeps the plain colour")
-	_check(Campfire.blaze_color(0.5, 2.0 + 0.999, 0.0).is_equal_approx(Campfire.flame_color(0.5).lerp(Campfire.GOLD_COLOR, 0.999)),
-		"a fast pace turns the fire gold")
-	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
-	var mid := Campfire.flame_color(0.15)
-	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
-	# 炎の形（0076）は、どの大きさ・どの時刻でも縁が交わらず描ける（描けないと炎が消える）。
-	var fire := Campfire.new()
-	var drawable := true
-	for growth in [1.0, 1.25, Campfire.MAX_GROWTH]:
-		for step in 120:
-			fire.growth = growth
-			fire.ratio = step / 119.0
-			fire.set("_time", step * 0.053)
-			for layer in Campfire.LAYERS:
-				# まん中の炎と、左右の小さな炎（幅 0.4倍・高さ 0.45倍まで）。
-				for size: Vector2 in [Vector2(1.0, 1.0), Vector2(0.4, 0.45), Vector2(0.4, 0.05)]:
-					var flame := fire._flame(Vector2.ZERO, layer[0] * growth * size.x, fire._flame_height() * layer[1] * size.y, float(step))
-					drawable = drawable and not Geometry2D.triangulate_polygon(flame).is_empty()
-	_check(drawable, "the flame can always be drawn")
-	fire.free()
+	# 火の大きさ（0087）: フェーズの始めはロウソク、目標で焚き火、勢いで山火事へ。上限 1。
+	_check(is_equal_approx(Campfire.size_for(0.0, 1.0), 0.1), "a new phase starts as a candle")
+	_check(is_equal_approx(Campfire.size_for(1.0, 1.0), 0.45), "reaching the target makes a campfire")
+	_check(is_equal_approx(Campfire.size_for(0.0, 2.0), 0.1 + 0.15), "turning gold adds half of the pace part")
+	_check(is_equal_approx(Campfire.size_for(1.0, 3.0), 0.75) and is_equal_approx(Campfire.size_for(1.0, 9.0), 0.75),
+		"a blazing pace at the target starts to smoke and stops there")
+	_check(is_equal_approx(Campfire.size_for(-1.0, 0.0), 0.1), "an empty, slow fire never goes below the candle")
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
 	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
