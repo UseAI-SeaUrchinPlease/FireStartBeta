@@ -529,10 +529,14 @@ func _run_banners() -> void:
 	card_tween.custom_step(Hud.CARD_SECONDS / 2.0 + 0.01)
 	_check(first.is_queued_for_deletion(), "a card banner flows all the way out in the same time")
 	# 1つ目が抜けて元の高さが空いたら、2段目がまだ流れていても、新しい文字は空いた元の高さに入る。
+	# 抜けた文字がもう解放されていても、一覧から外れる（#126）。
+	first.free()
 	(hud.card_banners[2].get_meta("tween") as Tween).custom_step(Hud.CARD_SECONDS)
 	hud.show_banner("FREEZE", "スクロール停止")
 	_check(hud.card_banners[-1].position.y == Hud.BANNER_Y and second.position.y == Hud.BANNER_Y + Hud.STACK_STEP,
 		"a new card banner takes a free height, not the one still in use")
+	_check(hud.card_banners.size() == 2 and hud.card_banners.all(func(banner: Variant) -> bool: return is_instance_valid(banner)),
+		"freed card banners drop out of the list")
 	mining.queue_free()
 
 
