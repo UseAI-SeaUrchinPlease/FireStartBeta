@@ -1138,6 +1138,7 @@ func _run_cards() -> void:
 	_run_freeze()
 	_run_warning()
 	_run_autopause()
+	await _run_pause_button()
 	await _run_sr()
 	await _run_ssr()
 
@@ -1347,6 +1348,46 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+## 右上の「II」を押すと一時停止を開く。ふだんは薄く、重ねると濃くなる。ゲームオーバーのあとは開かない（0085）。
+func _run_pause_button() -> void:
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	var hud: Hud = mining.get_node("%Hud")
+	var button := hud.pause_button
+	var time_label: Label = mining.get_node("%TimeLabel")
+	await get_tree().process_frame
+	var font := time_label.get_theme_font(&"font")
+	var widest := font.get_string_size("残り 99秒", HORIZONTAL_ALIGNMENT_LEFT, -1, time_label.get_theme_font_size(&"font_size")).x
+	_check(button.get_global_rect().end.x <= time_label.get_global_rect().end.x - widest
+		and button.get_global_rect().position.y < time_label.get_global_rect().get_center().y
+		and button.get_global_rect().end.y > time_label.get_global_rect().get_center().y,
+		"the pause button sits left of the longest time text, on the time row")
+	_check(button.focus_mode == Control.FOCUS_NONE and is_equal_approx(button.modulate.a, Hud.PAUSE_ALPHA), "the pause button is faint and takes no focus")
+	button.mouse_entered.emit()
+	_check(button.modulate.a == 1.0, "hovering the pause button makes it solid")
+	button.mouse_exited.emit()
+	var top := button.offset_top
+	hud.shift_for_band(true)
+	_check(button.offset_top == top + TuningBand.HEIGHT, "the pause button moves down with the tuning band")
+	hud.shift_for_band(false)
+	var at := button.get_global_transform_with_canvas() * (button.size / 2.0)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at
+		click.global_position = at
+		get_viewport().push_input(click, true)
+		await get_tree().process_frame
+	_check(menu.visible and get_tree().paused, "clicking the pause button opens the pause menu")
+	menu.hide()
+	get_tree().paused = false
+	mining._over = true
+	button.pressed.emit()
+	_check(not menu.visible and not get_tree().paused, "the pause button does nothing after the run is over")
+	mining.queue_free()
 
 
 ## ゲームから離れたら一時停止し、フレームが跳んでも進めすぎない（0057）。
