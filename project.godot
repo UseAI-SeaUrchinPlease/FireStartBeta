@@ -29,7 +29,7 @@ window/stretch/scale_mode="integer"
 
 MetaProgress="*res://scripts/autoload/meta_progress.gd"
 Audio="*res://scripts/autoload/audio.gd"
-FocusBlink="*res://scripts/autoload/focus_blink.gd"
+MouseOnly="*res://scripts/autoload/mouse_only.gd"
 
 [gui]
 

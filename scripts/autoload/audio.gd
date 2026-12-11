@@ -5,7 +5,7 @@ extends Node
 const SOUNDS: Array[StringName] = [
 	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
-	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"feed", &"blaze",
+	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {

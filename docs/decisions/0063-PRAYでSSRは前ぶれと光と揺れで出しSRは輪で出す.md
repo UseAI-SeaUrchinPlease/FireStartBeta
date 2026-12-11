@@ -1,7 +1,7 @@
 # 0063 PRAY で SSR は前ぶれと光と揺れで出し、SR は輪で出す
 
 - 日付: 2026-12-07
-- 状態: 確定
+- 状態: 置き換え: 0084（新しい効果音を足さないこと。初めてのカードの大写しの音を足した）。ほかは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#62](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/62)
 

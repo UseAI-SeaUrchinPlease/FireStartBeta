@@ -1,7 +1,7 @@
 class_name IntroSheet
 extends Control
 ## 初めてのランの始めに出す「遊び方」の1枚（0081）。出している間、ランは止まる（Mining が見る）。
-## 「はじめる」（Enter・Space・クリック）か Esc で閉じてランが動き出す。
+## 「はじめる」のクリックか Esc で閉じてランが動き出す（ボタンはキーボードで選ばない。0083）。
 
 signal closed
 
@@ -45,10 +45,6 @@ func _init() -> void:
 	start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	start_button.pressed.connect(close)
 	column.add_child(start_button)
-
-
-func _ready() -> void:
-	start_button.grab_focus()
 
 
 func close() -> void:

@@ -38,8 +38,7 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	set_meta("id", card.id)
 	custom_minimum_size = SIZE
 	size = SIZE
-	focus_mode = Control.FOCUS_ALL
-	# 枠の絵が見た目なので、テーマの灰の枠と塗りは出さない。ホバーと選択は白い枠（選択はテーマの focus で点滅。0058）。
+	# 枠の絵が見た目なので、テーマの灰の枠と塗りは出さない。ホバーは白い枠（0058）。
 	var none := StyleBoxEmpty.new()
 	var white := StyleBoxFlat.new()
 	white.draw_center = false

@@ -25,6 +25,7 @@ func _ready() -> void:
 	Rules.freeze_thaw_ratio = 0.0
 	# 時間切れの警告は出さない（フェーズが 10秒なので、出すとどのテストでも始めから鳴る）。
 	Rules.warning_seconds = 0.0
+	Rules.restore_delay = 0.5
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
@@ -62,7 +63,7 @@ func _run() -> void:
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(miner.pickaxe_degrees() == Player.REST_DEGREES, "the pickaxe rests when digging stops")
 	mining.step(0.1, Vector2.ZERO, cell)
-	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is away")
+	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is briefly away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
 	# 粒は 24 個の 3px の片に砕け、最初の片が着くと温度が上がり、最後の片が着くと消える（0088）。
 	var shards: Shards = mining.get_node("%Flying").get_child(0)
@@ -75,6 +76,22 @@ func _run() -> void:
 	_check(is_instance_valid(shards) and shards.positions().size() < Shards.COUNT, "the later shards are still flying in")
 	await get_tree().create_timer(Shards.LAST_SECONDS - Mining.FLY_SECONDS).timeout
 	_check(not is_instance_valid(shards) and mining.heat == 1.0, "the shards vanish once the last one lands, without more heat")
+
+	# 掘るのをやめたマスは restore_delay 秒おいて、1秒で掘る1秒分ずつ戻る。戻る途中に掘れば続きから（0082）。
+	var left := cell + Vector2i(1, 0)
+	while board.block_at(left) == Rules.Block.EMPTY:
+		left.x += 1
+	mining.step(0.15, Vector2.ZERO, left)
+	mining.step(0.45, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(board.progress_at(left), 0.15), "progress waits before it starts to go back")
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(board.progress_at(left), 0.1), "abandoned progress goes back at the base digging speed from the end of the wait")
+	# 戻ってきたフレームはまだ戻る（戻してから掘る）ので、短いフレームで戻ってから続きを掘る。
+	mining.step(0.01, Vector2.ZERO, left)
+	mining.step(0.05, Vector2.ZERO, left)
+	_check(is_equal_approx(board.progress_at(left), 0.15), "digging again continues from what is left")
+	mining.step(0.8, Vector2.ZERO, Mining.NO_CELL)
+	_check(board.progress_at(left) == 0.0 and board.block_at(left) != Rules.Block.EMPTY, "an abandoned block goes back to whole")
 
 	var player: Player = mining.get_node("%Player")
 	var overlapped := false
@@ -242,28 +259,19 @@ func _run_volume() -> void:
 	menu.open()
 	menu.get_node("%SettingsButton").pressed.emit()
 	var panel := menu.settings
-	_check(panel.visible and not menu.get_node("%Menu").visible and get_viewport().gui_get_focus_owner() == panel.sliders["master"],
-		"settings replace the pause menu")
-	var right := InputEventAction.new()
-	right.action = "ui_right"
-	right.pressed = true
-	Input.parse_input_event(right)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_check(Audio.volumes["master"] == 100 and panel.sliders["master"].value == 100, "the keyboard cannot go past 100%")
+	_check(panel.visible and not menu.get_node("%Menu").visible and get_viewport().gui_get_focus_owner() == null,
+		"settings replace the pause menu without choosing a slider")
 	var left := InputEventAction.new()
 	left.action = "ui_left"
 	left.pressed = true
 	Input.parse_input_event(left)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
-	_check(Audio.volumes["master"] == 95 and saved is Dictionary and saved.master == 95.0, "the keyboard moves 5% and saves at once")
+	_check(Audio.volumes["master"] == 100, "the keyboard does not move the sliders (0083)")
 	await _press_key(KEY_P)
 	_check(panel.visible, "P does nothing in the settings")
 	await _press_key(KEY_ESCAPE)
-	_check(not panel.visible and menu.get_node("%Menu").visible and menu.visible and get_tree().paused
-		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "Esc goes back to the pause menu")
+	_check(not panel.visible and menu.get_node("%Menu").visible and menu.visible and get_tree().paused, "Esc goes back to the pause menu")
 	menu.close()
 	# ラン中は Esc だけで一時停止を開閉する。
 	await _press_key(KEY_P)
@@ -294,8 +302,15 @@ func _run_volume() -> void:
 		click.global_position = at
 		get_viewport().push_input(click, true)
 		await get_tree().process_frame
-	saved = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
 	_check(Audio.volumes["bgm"] < 50 and saved.bgm == float(Audio.volumes["bgm"]), "clicking the groove sets and saves the volume")
+	# クリックしたあとも選択は取らないので、左右のキーで動かない（0083）。
+	var clicked := Audio.volumes["bgm"]
+	_check(slider.focus_mode == Control.FOCUS_NONE and get_viewport().gui_get_focus_owner() == null, "clicking a slider does not choose it")
+	Input.parse_input_event(left)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(Audio.volumes["bgm"] == clicked, "the keyboard does not move a clicked slider")
 	var before := Audio.volumes["bgm"]
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
@@ -312,8 +327,7 @@ func _run_volume() -> void:
 	Input.parse_input_event(cancel)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_check(not title.get_node("%SettingsDialog").visible and get_viewport().gui_get_focus_owner() == title.get_node("%SettingsButton"),
-		"Esc closes the settings window")
+	_check(not title.get_node("%SettingsDialog").visible, "Esc closes the settings window")
 	title.queue_free()
 	for key in Audio.DEFAULT_VOLUMES:
 		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
@@ -474,8 +488,8 @@ func _run_how_to_play() -> void:
 	mining.intro_closed.connect(func() -> void: closed[0] = true)
 	add_child(mining)
 	var sheet := mining.intro
-	_check(is_instance_valid(sheet) and sheet.visible and get_viewport().gui_get_focus_owner() == sheet.start_button,
-		"the first run opens with the how-to-play sheet, the start button chosen")
+	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
+		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
 	var before := mining.time_left
 	mining._process(0.5)
 	_check(mining.time_left == before, "the run waits while the sheet is up")
@@ -607,9 +621,7 @@ func _run_pray_again() -> void:
 	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	_check(pray.get_node("%ResultLayer").visible and cards.size() == 10 and MetaProgress.ash == 3, "pulling again replaces the results in the same window")
 	_check(pray._window_ash.value == 3 and again.disabled and again.get_child(0).modulate.a < 1.0, "the button greys out when the ash runs short")
-	again.grab_focus()
-	pray._refresh()
-	_check(get_viewport().gui_get_focus_owner() == pray.get_node("%OkButton"), "the choice moves to OK when the button greys out")
+	_check(again.focus_mode == Control.FOCUS_NONE, "the button made after opening is not chosen by the keyboard either")
 	pray.close_results()
 	MetaProgress.ash = Gacha.cost(1)
 	pray._on_pull(1)
@@ -648,10 +660,11 @@ func _run_card_art() -> void:
 	var layer: Control = pray.get_node("%ResultLayer")
 	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	_check(layer.visible and not pray.get_node("Margin").visible and cards.size() == 10, "ten pulls show ten cards in the result window")
-	_check(get_viewport().gui_get_focus_owner() == cards[0], "the first card is chosen")
-	# 選んだカードの効果を帯に出し、初めてのカードには NEW の札（0062）。
+	_check(get_viewport().gui_get_focus_owner() == null and cards.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE),
+		"no card takes the keyboard focus (0083)")
+	# 開いたときは1枚目の効果を帯に出し、初めてのカードには NEW の札（0062・0083）。
 	_check(pray.get_node("%InfoName").text.begins_with(cards[0].name_label.text)
-		and pray.get_node("%InfoEffect").text != "", "the band shows the chosen card and its effect")
+		and pray.get_node("%InfoEffect").text != "", "the band starts with the first card and its effect")
 	cards[1].mouse_entered.emit()
 	_check(pray.get_node("%InfoName").text.begins_with(cards[1].name_label.text), "hovering another card shows its effect")
 	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
@@ -662,11 +675,11 @@ func _run_card_art() -> void:
 	pray._unhandled_input(esc)
 	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
 
-	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。
+	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。初めてのカードはない（大写しは下で確かめる）。
 	var fake: Array[Dictionary] = [
-		{"id": "mspd", "rarity": "N", "level": 1, "new": true, "refund": 0},
-		{"id": "drill", "rarity": "SSR", "level": 1, "new": true, "refund": 0},
-		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
+		{"id": "mspd", "rarity": "N", "level": 2, "new": false, "refund": 0},
+		{"id": "drill", "rarity": "SSR", "level": 2, "new": false, "refund": 0},
+		{"id": "blast", "rarity": "SR", "level": 2, "new": false, "refund": 0},
 	]
 	layer.show()
 	pray._show_tiles(fake)
@@ -683,6 +696,79 @@ func _run_card_art() -> void:
 	pray._input(click)
 	_check(not pray.is_presenting() and popped.all(func(card: CardView) -> bool: return card.modulate.a == 1.0 and card.scale == Vector2.ONE),
 		"a click shows every card at once")
+	pray.queue_free()
+	MetaProgress.reset_progress()
+	await _run_closeup()
+
+
+## 初めてのカードは並べる途中で真ん中に2倍で出し、閉じてから続ける。飛ばしても大写しは飛ばさない（0084）。
+func _run_closeup() -> void:
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	var layer: Control = pray.get_node("%ResultLayer")
+	layer.show()
+	var fake: Array[Dictionary] = [
+		{"id": "mspd", "rarity": "N", "level": 2, "new": false, "refund": 0},
+		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
+		{"id": "chain", "rarity": "R", "level": 1, "new": true, "refund": 0},
+	]
+	pray._show_tiles(fake)
+	var tiles := pray.get_node("%Results").find_children("*", "CardView", true, false)
+	await get_tree().create_timer(Pray.TILE_DELAY + Pray.POP_SECONDS + 0.1).timeout
+	var closeup := pray.closeup
+	_check(closeup != null and closeup.drawn.id == "blast" and closeup.state == CardCloseup.State.INTRO, "a first-time card opens a close-up after it lands")
+	_check(tiles[2].modulate.a == 0.0 and tiles[1].modulate.a == 0.0, "the next card waits and the lifted card hides in its slot")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	pray._unhandled_input(esc)
+	_check(pray.closeup == closeup and layer.visible, "Esc does not close a close-up")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	pray._input(click)
+	_check(closeup.state == CardCloseup.State.READING and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
+		and closeup._holder.position.x + closeup._holder.pivot_offset.x == CardCloseup.CARD_LEFT + CardView.SIZE.x
+		and closeup._text.modulate.a == 1.0 and closeup.stamp.modulate.a == 1.0,
+		"a click skips to the big card on the left and its text on the right")
+	pray._input(click)
+	_check(pray.closeup == closeup and closeup.state == CardCloseup.State.READING, "a click right after the text shows does not close it")
+	await get_tree().create_timer(CardCloseup.CLOSE_LOCK_SECONDS + 0.05).timeout
+	_check(closeup.state == CardCloseup.State.READY, "the close-up can be closed after a moment")
+	var enter := InputEventAction.new()
+	enter.action = "ui_accept"
+	enter.pressed = true
+	pray._input(enter)
+	_check(closeup.state == CardCloseup.State.CLOSING, "Enter closes the close-up")
+	await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
+	_check(not is_instance_valid(closeup) and tiles[1].modulate.a == 1.0, "the card goes back to its slot")
+	# 飛ばすと残りのカードはすぐ出て、次の初めてのカードの大写しは出る。
+	await get_tree().process_frame
+	pray.skip_presentation()
+	await get_tree().process_frame
+	_check(tiles.all(func(tile: CardView) -> bool: return tile.scale == Vector2.ONE)
+		and pray.closeup != null and pray.closeup.drawn.id == "chain", "skipping shows every card but keeps the next close-up")
+	pray.closeup._show_text()
+	pray.closeup.close()
+	await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
+	_check(pray.closeup == null and not pray.is_presenting(), "the result is done after the last close-up")
+	pray.queue_free()
+
+	# 11枚以上は、まとめの前に初めてのカードを真ん中に出し、閉じると縮んで消える。
+	MetaProgress.reset_progress()
+	MetaProgress.ash = Gacha.cost(20)
+	pray = PRAY.instantiate()
+	add_child(pray)
+	pray._on_pull(20)
+	_check(pray.closeup != null and pray.get_node("%Results").get_child_count() == 0, "a summary shows its first-time cards before the rows")
+	var shown := 0
+	while pray.closeup and shown < 30:
+		var current := pray.closeup
+		current._show_text()
+		current.close()
+		await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
+		shown += 1
+	_check(shown == MetaProgress.cards.size() and pray.get_node("%Results").get_child_count() > 0, "the summary comes after every first-time card")
 	pray.queue_free()
 	MetaProgress.reset_progress()
 
@@ -728,22 +814,8 @@ func _run_zukan_sections() -> void:
 	var ssr: Array = sections[1].get_children()
 	_check(ssr.size() == 6 and ssr.all(func(card: CardView) -> bool: return Cards.find(card.get_meta("id")).rarity == "SSR"),
 		"a section holds only its rarity")
-	# 下を押し続けると、スクロールが付いてきて N の段まで届く。
-	ssr[0].grab_focus()
-	var down := InputEventAction.new()
-	down.action = "ui_down"
-	down.pressed = true
-	var reached := {}
-	for i in 12:
-		Input.parse_input_event(down)
-		await get_tree().process_frame
-		await get_tree().process_frame
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused:
-			reached[focused.get_parent()] = true
-	_check(reached.has(sections[3]) and reached.has(sections[7]), "the keyboard moves down through every rarity")
-	var scroll: ScrollContainer = zukan.get_node("Margin/Column/Scroll")
-	_check(scroll.scroll_vertical > 0, "the list scrolls to follow the keyboard")
+	_check(ssr.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE) and get_viewport().gui_get_focus_owner() == null,
+		"the book chooses no card with the keyboard (0083)")
 	zukan.queue_free()
 	MetaProgress.reset_progress()
 
@@ -882,7 +954,7 @@ func _run_title_reset() -> void:
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
 	_run_title_scene(title)
-	_run_focus_blink(title)
+	_run_mouse_only(title)
 	_run_tuning(title)
 	title.queue_free()
 
@@ -1024,8 +1096,6 @@ func _run_title_scene(title: Title) -> void:
 	title._close_settings()
 	title._process(0.0)
 	_check(not scene.muted, "the title sounds again once the window closes")
-	var play: Button = title.get_node("%PlayButton")
-	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
 
 
 ## タイトルの場面を 1/60 秒ずつ進める。
@@ -1043,11 +1113,9 @@ func _title_until(scene: TitleScene, done: Callable) -> void:
 	_check(false, "the title scene got stuck")
 
 
-## ボタンはテーマの枠になり、キーボードで選んでいるボタンの白い枠は点滅する（0058）。
-func _run_focus_blink(title: Title) -> void:
-	FocusBlink.set_process(false)
+## ボタンはテーマの枠になる（0058）。ボタン・カード・スライダーはキーボードの選択を取らず、点滅もない（0083）。
+func _run_mouse_only(title: Title) -> void:
 	var play: Button = title.get_node("%PlayButton")
-	var pray: Button = title.get_node("%PrayButton")
 	var theme: Theme = load("res://assets/theme.tres")
 	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
 	var normal: StyleBoxFlat = theme.get_stylebox("normal", "Button")
@@ -1055,28 +1123,22 @@ func _run_focus_blink(title: Title) -> void:
 	# 暗い背景の上でも、触る前からボタンだと分かる明るさの枠（0068）。ホバーは塗りでも見分ける。
 	_check(normal.border_color.get_luminance() > 0.6 and normal.border_color != Color.WHITE, "the normal frame is a light grey, not white")
 	_check(hover.bg_color.get_luminance() > normal.bg_color.get_luminance() + 0.1, "hovering lightens the fill")
+	_check(not theme.has_stylebox("focus", "Button") and not has_node("/root/FocusBlink"), "there is no focus frame and no blink")
+	var buttons := title.find_children("*", "BaseButton", true, false)
+	_check(buttons.size() >= 6 and buttons.all(func(button: BaseButton) -> bool: return button.focus_mode == Control.FOCUS_NONE),
+		"no title button takes the keyboard focus")
 	play.grab_focus()
-	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
-	FocusBlink.step(FocusBlink.INTERVAL)
-	_check(play.has_theme_stylebox_override("focus"), "the white frame goes off after the interval")
-	FocusBlink.step(FocusBlink.INTERVAL)
-	_check(not play.has_theme_stylebox_override("focus"), "the white frame comes back")
-	FocusBlink.step(FocusBlink.INTERVAL * 1.5)
-	pray.grab_focus()
-	_check(not play.has_theme_stylebox_override("focus") and not pray.has_theme_stylebox_override("focus"),
-		"moving the choice clears the old button and starts white again")
-	FocusBlink.step(FocusBlink.INTERVAL * 0.6)
-	_check(not pray.has_theme_stylebox_override("focus"), "the newly chosen button stays white for a whole interval")
-	FocusBlink.step(FocusBlink.INTERVAL * 0.4)
-	_check(pray.has_theme_stylebox_override("focus"), "the newly chosen button then blinks")
-	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
+	_check(get_viewport().gui_get_focus_owner() == null, "a button cannot be chosen even when asked")
+	var made := Button.new()
+	add_child(made)
+	_check(made.focus_mode == Control.FOCUS_NONE, "buttons made in code take no focus either")
+	made.free()
 	var zukan: Control = ZUKAN.instantiate()
 	add_child(zukan)
 	var tile: Button = zukan.get_node("%Sections").find_children("*", "CardView", true, false)[0]
-	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
-		"zukan tiles keep their rarity frame and blink like other buttons")
+	_check(tile.has_theme_stylebox_override("normal") and tile.focus_mode == Control.FOCUS_NONE,
+		"zukan tiles keep their rarity frame and take no focus")
 	zukan.queue_free()
-	FocusBlink.set_process(true)
 
 
 func _run_cards() -> void:
@@ -1175,6 +1237,7 @@ func _run_cards() -> void:
 	_run_freeze()
 	_run_warning()
 	_run_autopause()
+	await _run_pause_button()
 	await _run_sr()
 	await _run_ssr()
 
@@ -1384,6 +1447,46 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+## 右上の「II」を押すと一時停止を開く。ふだんは薄く、重ねると濃くなる。ゲームオーバーのあとは開かない（0085）。
+func _run_pause_button() -> void:
+	var mining := _start()
+	var menu: PauseMenu = mining.get_node("%PauseMenu")
+	var hud: Hud = mining.get_node("%Hud")
+	var button := hud.pause_button
+	var time_label: Label = mining.get_node("%TimeLabel")
+	await get_tree().process_frame
+	var font := time_label.get_theme_font(&"font")
+	var widest := font.get_string_size("残り 99秒", HORIZONTAL_ALIGNMENT_LEFT, -1, time_label.get_theme_font_size(&"font_size")).x
+	_check(button.get_global_rect().end.x <= time_label.get_global_rect().end.x - widest
+		and button.get_global_rect().position.y < time_label.get_global_rect().get_center().y
+		and button.get_global_rect().end.y > time_label.get_global_rect().get_center().y,
+		"the pause button sits left of the longest time text, on the time row")
+	_check(button.focus_mode == Control.FOCUS_NONE and is_equal_approx(button.modulate.a, Hud.PAUSE_ALPHA), "the pause button is faint and takes no focus")
+	button.mouse_entered.emit()
+	_check(button.modulate.a == 1.0, "hovering the pause button makes it solid")
+	button.mouse_exited.emit()
+	var top := button.offset_top
+	hud.shift_for_band(true)
+	_check(button.offset_top == top + TuningBand.HEIGHT, "the pause button moves down with the tuning band")
+	hud.shift_for_band(false)
+	var at := button.get_global_transform_with_canvas() * (button.size / 2.0)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at
+		click.global_position = at
+		get_viewport().push_input(click, true)
+		await get_tree().process_frame
+	_check(menu.visible and get_tree().paused, "clicking the pause button opens the pause menu")
+	menu.hide()
+	get_tree().paused = false
+	mining._over = true
+	button.pressed.emit()
+	_check(not menu.visible and not get_tree().paused, "the pause button does nothing after the run is over")
+	mining.queue_free()
 
 
 ## ゲームから離れたら一時停止し、フレームが跳んでも進めすぎない（0057）。
