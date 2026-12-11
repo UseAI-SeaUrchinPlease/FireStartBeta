@@ -1,7 +1,7 @@
 class_name TitleScene
 extends Control
 ## タイトルの背景の場面（0055）。キービジュアルどおり、虹の焚き火を中央に、下にブロックの地面、左に鉱夫。
-## 焚き火の両脇に積んだブロックから粒が弧を描いて炎の奥へ飛び込む。位置は画面の大きさから出す。
+## 焚き火の両脇に積んだブロックから粒（3px の片。0088）が弧を描いて炎の奥へ流れ込む。位置は画面の大きさから出す。
 
 const BACKGROUND := Color("1b1620")
 ## 背景のざらつきの点の色と、何 px² に1点打つか。
@@ -27,23 +27,22 @@ const FIRE_SIZE := 0.6
 ## 鉱夫の大きさ（キャラの 16×30 の2倍）と、焚き火の中心からの横の位置。
 const MINER_SIZE := Vector2(32, 60)
 const MINER_X := -128.0
-## 粒の大きさ（ゲーム中と同じ）、飛ぶ秒数、出す間隔、弧の高さ。
-const PIECE_SIZE := 12.0
-const FLY_SECONDS := 1.0
-const SPAWN_SECONDS := 0.1
-const ARC_HEIGHT := 90.0
+## 粒を出す間隔（1粒が 24 片）。
+const SPAWN_SECONDS := 0.3
 ## 粒が飛び込む先（焚き火の中心から）。
 const FIRE_TARGET := Vector2(0, -40)
 
 ## 素材のばらつき。テストは seed を決める。
 var rng := RandomNumberGenerator.new()
-## 飛んでいる粒 {from, block, t}。
-var pieces: Array[Dictionary] = []
+## 飛んでいる粒。
+var pieces: Array[Shards] = []
 var _spawned := 0
 var _spawn_wait := 0.0
 var _grain: Array[Vector2] = []
 ## 地面と積んだブロックは焚き火より手前に描く（炎の輪や光の筋が地面の奥へ回る）。
 var _front := Node2D.new()
+## 粒は焚き火より先に描くので、炎の奥へ入って見える。
+var _behind := Node2D.new()
 
 @onready var _campfire: Campfire = $Campfire
 
@@ -56,6 +55,9 @@ func _ready() -> void:
 	_campfire.fixed_size = FIRE_SIZE
 	_campfire.dot = 1.0
 	_campfire.settle()
+	Shards.prepare()
+	add_child(_behind)
+	move_child(_behind, _campfire.get_index())
 	add_child(_front)
 	_front.draw.connect(_draw_front)
 	resized.connect(_layout)
@@ -72,12 +74,16 @@ func step(delta: float) -> void:
 	while _spawn_wait <= 0.0:
 		_spawn_wait += SPAWN_SECONDS
 		var stack: Dictionary = STACKS[rng.randi() % STACKS.size()]
-		pieces.append({"from": _cell_center(stack.cell), "block": GROUND_PATTERN[rng.randi() % GROUND_PATTERN.size()], "t": 0.0})
+		var piece := Shards.of_block(stack.block, _cell_center(stack.cell))
+		piece.target = _campfire.position + FIRE_TARGET * CAMPFIRE_SCALE
+		_behind.add_child(piece)
+		# step が進める。READY で _process が入り直すので、加えたあとに止める。
+		piece.set_process(false)
+		pieces.append(piece)
 		_spawned += 1
 	for piece in pieces:
-		piece.t += delta / FLY_SECONDS
-	pieces.assign(pieces.filter(func(piece: Dictionary) -> bool: return piece.t < 1.0))
-	queue_redraw()
+		piece.advance(delta)
+	pieces.assign(pieces.filter(func(piece: Shards) -> bool: return not piece.done()))
 
 
 func _layout() -> void:
@@ -107,15 +113,6 @@ func _draw() -> void:
 		draw_rect(Rect2(_grain[i], Vector2.ONE), GRAIN_COLORS[i % GRAIN_COLORS.size()])
 	draw_texture_rect_region(Player.TEXTURE,
 		Rect2(Vector2(size.x / 2.0 + MINER_X, _ground_top() - MINER_SIZE.y), MINER_SIZE), Player.TEXTURE_REGION)
-	# 粒は焚き火（子のノード）より先に描くので、炎の奥へ入って見える。
-	var target := _campfire.position + FIRE_TARGET * CAMPFIRE_SCALE
-	for piece in pieces:
-		var t: float = piece.t
-		var from: Vector2 = piece.from
-		var top := (from + target) / 2.0 - Vector2(0, ARC_HEIGHT)
-		var at := from.lerp(top, t).lerp(top.lerp(target, t), t)
-		var piece_size := PIECE_SIZE * lerpf(1.0, 0.5, t)
-		_draw_block(self, piece.block, at - Vector2.ONE * piece_size / 2.0, piece_size)
 
 
 func _draw_front() -> void:

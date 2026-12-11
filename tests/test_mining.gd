@@ -64,9 +64,17 @@ func _run() -> void:
 	mining.step(0.1, Vector2.ZERO, cell)
 	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
+	# 粒は 24 個の 3px の片に砕け、最初の片が着くと温度が上がり、最後の片が着くと消える（0088）。
+	var shards: Shards = mining.get_node("%Flying").get_child(0)
+	var at := shards.positions()
+	_check(at.size() == Shards.COUNT and at.all(func(p: Vector2) -> bool: return fmod(p.x, Shards.DOT) == 0.0 and fmod(p.y, Shards.DOT) == 0.0),
+		"the broken block becomes 24 shards on the shard grid")
 	_check(mining.heat == 0.0, "heat waits until the piece reaches the fire")
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
+	_check(is_instance_valid(shards) and shards.positions().size() < Shards.COUNT, "the later shards are still flying in")
+	await get_tree().create_timer(Shards.LAST_SECONDS - Mining.FLY_SECONDS).timeout
+	_check(not is_instance_valid(shards) and mining.heat == 1.0, "the shards vanish once the last one lands, without more heat")
 
 	var player: Player = mining.get_node("%Player")
 	var overlapped := false
@@ -965,11 +973,13 @@ func _run_title_scene(title: Title) -> void:
 	var spawned: int = scene._spawned
 	scene.step(TitleScene.SPAWN_SECONDS)
 	_check(scene._spawned > spawned and not scene.pieces.is_empty(), "pieces fly toward the fire")
-	var first: Dictionary = scene.pieces[0]
+	var first: Shards = scene.pieces[0]
+	_check(first.positions().size() == Shards.COUNT, "a title piece is 24 shards too")
+	_check(not first.is_processing(), "only the title moves its pieces, so they fly at the game's speed")
 	for i in 12:
-		scene.step(TitleScene.FLY_SECONDS / 10.0)
+		scene.step(Shards.LAST_SECONDS / 10.0)
 	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
-	_check(scene.pieces.size() <= ceili(TitleScene.FLY_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
+	_check(scene.pieces.size() <= ceili(Shards.LAST_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
 	var play: Button = title.get_node("%PlayButton")
 	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
 
@@ -1052,6 +1062,8 @@ func _run_cards() -> void:
 	board.setup(1)
 	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
 	_check(mining.get_node("%Flying").get_child_count() == 2, "a spark flies with the piece")
+	var spark: Shards = mining.get_node("%Flying").get_child(1)
+	_check(spark.positions().size() == 9, "the spark breaks into 9 orange shards")
 	await get_tree().create_timer(Mining.FLY_SECONDS + Mining.SPARK_DELAY + 0.2).timeout
 	_check(mining.heat == 1.0 + Cards.SPARK_HEAT, "a spark adds its heat")
 	mining.queue_free()

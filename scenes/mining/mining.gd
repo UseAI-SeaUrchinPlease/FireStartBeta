@@ -20,7 +20,8 @@ const RAINBOW_REARM := 2.5
 const GOLD_SHAKE := 2.0
 const RAINBOW_SHAKE := 4.0
 const BOARD_TOP := 168.0
-const FLY_SECONDS := 0.5
+## 素材が壊れてから焚き火に着くまで（最初の片が着くとき）。
+const FLY_SECONDS := Shards.FLY_SECONDS
 ## 祝福で2個目からずらして飛ばす秒数と、火の粉を遅らせる秒数（試作）。
 const PIECE_DELAY := 0.07
 const SPARK_DELAY := 0.1
@@ -34,8 +35,8 @@ const SAND_LIMIT := 99.0
 ## ダイヤの雨を置く列（画面の左端の列からの数。試作の +1〜14 列を 20 列に写した）と、置き場を探す回数。
 const RAIN_COLUMNS := Vector2i(1, 19)
 const RAIN_TRIES := 200
-## 焚き火へ飛ぶ素材の絵の大きさ（px）。
-const PIECE_SIZE := 12.0
+## カード「火の粉」の粒の一辺（px）。3px の片が 3×3 並ぶ。
+const SPARK_SIDE := 9.0
 const BLAST_COLOR := Color("ffb347")
 const FREEZE_COLOR := Color("9fe8ff")
 const RAIN_COLOR := Color("6ff3ff")
@@ -125,6 +126,7 @@ var popups := SkillPopups.new()
 
 func _ready() -> void:
 	Audio.start_run_music()
+	Shards.prepare()
 	_board.position.y = BOARD_TOP
 	rng.randomize()
 	_board.setup(randi(), Cards.diamond_bonus(cards), Cards.gold_chance(cards))
@@ -479,9 +481,9 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	_combo_left = COMBO_SECONDS
 	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
 	for i in Cards.pieces(cards):
-		_fly(_block_piece(block), amount, from, i * PIECE_DELAY, FEED_PITCH[block])
+		_fly(Shards.of_block(block, from), amount, i * PIECE_DELAY, FEED_PITCH[block])
 	if _rolls(Cards.spark_chance(cards)):
-		_fly(_spark_piece(), Cards.SPARK_HEAT, from, SPARK_DELAY)
+		_fly(Shards.of_square(Cards.SPARK_COLOR, from, SPARK_SIDE), Cards.SPARK_HEAT, SPARK_DELAY)
 		_announce("spark")
 	if Cards.sand_seconds(cards) > 0.0:
 		time_left = minf(SAND_LIMIT, time_left + Cards.sand_seconds(cards))
@@ -544,36 +546,14 @@ func _chain_from(block: Rules.Block, cell: Vector2i) -> void:
 	_chain_depth -= 1
 
 
-## 壊したブロックの小さな絵。
-func _block_piece(block: Rules.Block) -> Node2D:
-	var piece := Sprite2D.new()
-	piece.texture = Board.TEXTURES[block]
-	piece.region_enabled = true
-	piece.region_rect = Board.TEXTURE_REGIONS[block]
-	piece.scale = Vector2(PIECE_SIZE, PIECE_SIZE) / piece.region_rect.size
-	return piece
-
-
-## カード「火の粉」の粒（オレンジの四角）。
-func _spark_piece() -> Node2D:
-	var piece := Polygon2D.new()
-	piece.polygon = PackedVector2Array([Vector2(-4, -4), Vector2(4, -4), Vector2(4, 4), Vector2(-4, 4)])
-	piece.color = Cards.SPARK_COLOR
-	return piece
-
-
-func _fly(piece: Node2D, amount: float, from: Vector2, delay: float, pitch := 1.0) -> void:
-	piece.position = from
-	_flying.add_child(piece)
-	var tween := piece.create_tween()
-	tween.tween_interval(delay)
-	tween.tween_property(piece, "position", _campfire.position, FLY_SECONDS) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.parallel().tween_property(piece, "scale", piece.scale * 0.4, FLY_SECONDS)
-	tween.tween_callback(func() -> void:
-		piece.queue_free()
+## 粒を焚き火へ流し込む。最初の片が着いたときに温度が上がる（0014・0088）。
+func _fly(piece: Shards, amount: float, delay: float, pitch := 1.0) -> void:
+	piece.target = _campfire.position
+	piece.elapsed = -delay
+	piece.landed.connect(func() -> void:
 		add_heat(amount)
 		_on_fed(amount, pitch))
+	_flying.add_child(piece)
 
 
 ## 素材が着いた手応え（0076）: 炎のはね・火花・数字と、小さな音（続けて鳴りすぎないよう間を空ける）。
