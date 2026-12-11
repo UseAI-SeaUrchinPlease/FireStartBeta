@@ -3,6 +3,7 @@ extends Control
 ## 左上に 温度 / 目標温度、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
+## 残り秒数の左に一時停止のボタン「II」（0085）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -14,6 +15,11 @@ const SHAKE := 1.5
 ## 画面の縁の不透明度。脈のないとき と 鳴った瞬間。
 const EDGE_MIN := 0.15
 const EDGE_MAX := 0.45
+## 一時停止のボタンの大きさ（px）と、ふだんの不透明度。マウスを重ねると 1 に戻す。
+const PAUSE_SIZE := 28.0
+const PAUSE_ALPHA := 0.6
+## ボタンと残り秒数の一番長い文字とのすき間（px）。
+const PAUSE_GAP := 6.0
 ## 大きな文字の上端（px）と、PHASE の入る・止まる・出る秒数、カードの発動の流れる秒数。
 const BANNER_Y := 56.0
 const PHASE_IN := 0.25
@@ -23,6 +29,10 @@ const CARD_SECONDS := 1.6
 ## カードの発動が重なったときにずらす高さ（px）と段の数。2段とも流れていたら、いちばん前を行く文字の段に入る。
 const STACK_STEP := 28.0
 const STACK_ROWS := 2
+
+signal pause_pressed
+
+var pause_button := Button.new()
 
 @onready var _heat_label: Label = %HeatLabel
 @onready var _time_label: Label = %TimeLabel
@@ -38,6 +48,24 @@ var phase_banner: Control
 var card_banners: Array[Control] = []
 var _warning := 0
 var _pulse := 0.0
+
+
+func _ready() -> void:
+	pause_button.text = "II"
+	pause_button.focus_mode = Control.FOCUS_NONE
+	pause_button.modulate.a = PAUSE_ALPHA
+	pause_button.add_theme_constant_override("h_separation", 0)
+	pause_button.pressed.connect(pause_pressed.emit)
+	pause_button.mouse_entered.connect(func() -> void: pause_button.modulate.a = 1.0)
+	pause_button.mouse_exited.connect(func() -> void: pause_button.modulate.a = PAUSE_ALPHA)
+	# 桁で動かないよう、残り秒数の一番長い文字（砂時計の上限）の左に置く。
+	var font := _time_label.get_theme_font(&"font")
+	var widest := font.get_string_size("残り %d秒" % ceili(Mining.SAND_LIMIT), HORIZONTAL_ALIGNMENT_LEFT, -1, _time_label.get_theme_font_size(&"font_size")).x
+	pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.offset_right = _top_right.offset_right - widest - PAUSE_GAP
+	pause_button.offset_left = pause_button.offset_right - PAUSE_SIZE
+	add_child(pause_button)
+	_place_pause_button()
 
 
 func show_state(heat: float, target: float, time_left: float, phase: int, scroll_rate: float, warning := 0) -> void:
@@ -62,6 +90,13 @@ func shift_for_band(shown: bool) -> void:
 	var shift := TuningBand.HEIGHT if shown else 0.0
 	_top_right.offset_top = _top_right_offsets.x + shift
 	_top_right.offset_bottom = _top_right_offsets.y + shift
+	_place_pause_button()
+
+
+## 残り秒数の行と上下の真ん中をそろえる。
+func _place_pause_button() -> void:
+	pause_button.offset_top = _top_right.offset_top + (_time_label.get_combined_minimum_size().y - PAUSE_SIZE) / 2.0
+	pause_button.offset_bottom = pause_button.offset_top + PAUSE_SIZE
 
 
 ## PHASE は前の PHASE を消して出し直し、いちばん手前に置く。
@@ -83,7 +118,8 @@ func show_phase(phase: int) -> void:
 ## カードの発動。前を消さず、空いている段に入れる（1つ目は元の高さ、2つ目は1段下、3つ目は元の高さ）。
 ## 通る道を3つに分け、真ん中の 1/3 を半分の速さにする（端 0.4秒・真ん中 0.8秒・端 0.4秒）。
 func show_banner(title: String, subtitle := "") -> void:
-	card_banners = card_banners.filter(func(banner: Control) -> bool: return is_instance_valid(banner) and not banner.is_queued_for_deletion())
+	# 解放済みの文字は Control の引数に渡せないので、型を付けずに受ける（#126）。
+	card_banners.assign(card_banners.filter(func(banner: Variant) -> bool: return is_instance_valid(banner) and not banner.is_queued_for_deletion()))
 	var banner := _make_banner(title, subtitle, &"Heading")
 	var used := card_banners.map(func(other: Control) -> int: return other.get_meta("row"))
 	var row := range(STACK_ROWS).filter(func(free: int) -> bool: return free not in used)
