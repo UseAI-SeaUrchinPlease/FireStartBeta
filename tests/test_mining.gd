@@ -990,9 +990,8 @@ func _run_title_scene(title: Title) -> void:
 	_check(fire._bump > 0.0 and not fire.pop.visible, "a landing piece makes the fire jump without a number")
 	_title_steps(scene, Shards.LAST_SECONDS)
 	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
-	# 木の右隣の銅を壊して進み、木の列を通り過ぎてから待って落ちてくる。
+	# 木の列を通り過ぎてから待って落ちてくる。
 	_title_until(scene, func() -> bool: return scene.miner_x >= wood.cell.x * Board.CELL + Board.CELL)
-	_check(wood.gone and scene.stacks[4].gone, "the miner breaks the copper next to the wood too")
 	_title_steps(scene, TitleScene.RETURN_WAIT + TitleScene.FALL_SECONDS)
 	_check(not wood.gone, "the wood falls back after the miner has passed")
 	# 右の積み: 金を壊し、同じ列はダイヤ・石の順。
@@ -1013,6 +1012,10 @@ func _run_title_scene(title: Title) -> void:
 	_title_until(scene, func() -> bool: return scene.miner_x < 0.0)
 	_check(scene.miner_x <= -scene.size.x / 2.0 - TitleScene.MINER_SIZE.x + TitleScene.WALK_SPEED / 60.0, "the miner leaves on the right and comes back from the left")
 	_check(scene.stacks.all(func(stack: Dictionary) -> bool: return not stack.gone), "every block is back before the miner returns")
+	# 2周目は、左端の銅から掘る（開いたときの鉱夫は銅と木の間にいる）。
+	var copper: Dictionary = scene.stacks[4]
+	_title_until(scene, func() -> bool: return not scene.digging.is_empty())
+	_check(scene.digging == copper, "coming back, the miner digs the copper at the left end first")
 	_title_until(scene, func() -> bool: return scene.digging == wood)
 	_check(scene.miner_x == TitleScene.MINER_X, "the miner stops at the wood again")
 	title.get_node("%SettingsButton").pressed.emit()

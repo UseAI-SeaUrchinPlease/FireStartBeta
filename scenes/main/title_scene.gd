@@ -21,13 +21,13 @@ const STACKS: Array[Dictionary] = [
 	{"cell": Vector2i(2, 0), "block": Rules.Block.GOLD},
 	{"cell": Vector2i(3, 0), "block": Rules.Block.STONE},
 	{"cell": Vector2i(3, 1), "block": Rules.Block.DIAMOND},
-	{"cell": Vector2i(-2, 0), "block": Rules.Block.COPPER},
-	{"cell": Vector2i(4, 0), "block": Rules.Block.WOOD},
+	{"cell": Vector2i(-5, 0), "block": Rules.Block.COPPER},
+	{"cell": Vector2i(5, 0), "block": Rules.Block.WOOD},
 ]
 const CAMPFIRE_SCALE := 2.0
 ## タイトルの炎の大きさ（0087）。ふつうの色（金・虹の帯なし）。焚き火ごと2倍で置くので、炎は中で 1ドット = 1px にして画面の 2px にそろえる。
 const FIRE_SIZE := 0.6
-## 鉱夫の大きさ（キャラの 16×30 の2倍）と、開いたときの左端の位置（焚き火の中心から。木のすぐ左）。
+## 鉱夫の大きさ（キャラの 16×30 の2倍）と、開いたときの左端の位置（焚き火の中心から。銅と木の間で、木のすぐ左）。
 const MINER_SIZE := Vector2(32, 60)
 const MINER_X := -128.0
 ## 歩く速さ（px/秒）と、弾む一歩の秒数・高さ。
