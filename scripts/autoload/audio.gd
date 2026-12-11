@@ -1,10 +1,11 @@
 extends Node
 ## 効果音と BGM を鳴らす。効果音の wav は tools/make_sounds.gd で作る（0048）。BGM は届いた曲（assets/bgm/、0060）。
+## 遊ぶ人が決めた全体・BGM・効果音の音量をバスの音量で掛け、user:// に残す（0073）。
 
 const SOUNDS: Array[StringName] = [
 	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
-	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR",
+	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"feed", &"blaze",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
@@ -14,22 +15,36 @@ const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.GOLD: &"break_gold",
 	Rules.Block.DIAMOND: &"break_diamond",
 }
-const POOL_SIZE := 8
+## 同時に鳴らせる効果音の数。素材が焚き火に着く音（0076）が増えたので 8 から増やした。
+const POOL_SIZE := 16
 ## BGM と、ffmpeg の ebur128 で測った曲ごとの大きさ（LUFS）。Rules.music_lufs にそろえる（0060）。
 const MUSIC: Dictionary[StringName, float] = {
 	&"mining": -18.6,
 	&"miningdopa": -17.3,
 	&"pray": -21.5,
 	&"pray2": -26.4,
+	&"theme": -20.3,
 }
 ## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
 const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
+## タイトルの曲（0079）。タイトルとタイトルから開いた図鑑で鳴らす。
+const TITLE_MUSIC := &"theme"
 ## ガチャの曲。開くたびにどちらかを選ぶ。
 const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
 ## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
 const PAUSE_FADE_SECONDS := 0.2
 const SILENT_DB := -80.0
+## 音量の名前とバス。% は振幅に比例する。
+const VOLUME_BUSES: Dictionary[String, StringName] = {"master": &"Master", "bgm": &"BGM", "se": &"SE"}
+## 初期値。初期値のときにバスは素通し（0dB）で、振幅は初期値との比で掛ける。
+## BGM・効果音は 50% が今までの大きさで、100% は約 +6dB（そろえたあとの一番大きい所が −7.5dB 前後なので、1つの音では割れない）。
+const DEFAULT_VOLUMES: Dictionary[String, int] = {"master": 100, "bgm": 50, "se": 50}
+const SETTINGS_PATH := "user://settings.json"
 
+## 音量（0〜100 の %）。変えるのは set_volume で。
+var volumes: Dictionary[String, int] = DEFAULT_VOLUMES.duplicate()
+## 音量の保存先。テストは別のパスにして load_settings で読み直す。
+var settings_path := SETTINGS_PATH
 ## 今聞こえるようにしている曲（なければ空）。
 var music: StringName = &""
 ## ガチャの曲を選ぶ乱数。テストは seed を決める。
@@ -53,21 +68,26 @@ func _ready() -> void:
 		_streams[sound] = load("res://assets/sounds/%s.wav" % sound)
 	for i in POOL_SIZE:
 		var player := AudioStreamPlayer.new()
+		player.bus = &"SE"
 		add_child(player)
 		_players.append(player)
 	rng.randomize()
 	for track in MUSIC:
 		var player := AudioStreamPlayer.new()
 		player.stream = load("res://assets/bgm/%s.wav" % track)
+		player.bus = &"BGM"
 		add_child(player)
 		_music_players[track] = player
 		_levels[track] = 0.0
+	load_settings()
 
 
-func play(sound: StringName) -> void:
+## pitch で高さを変える（素材が着く音は素材で変える。0076）。
+func play(sound: StringName, pitch := 1.0) -> void:
 	var player := _players[_next_player]
 	_next_player = (_next_player + 1) % POOL_SIZE
 	player.stream = _streams[sound]
+	player.pitch_scale = pitch
 	player.play()
 
 
@@ -84,6 +104,14 @@ func start_run_music() -> void:
 func play_pray_music() -> void:
 	if music not in PRAY_MUSIC:
 		_fade_to(PRAY_MUSIC[rng.randi() % PRAY_MUSIC.size()])
+
+
+## タイトルを開いた。図鑑から戻ったとき（theme が鳴っている）は続け、ほかの画面から来たら頭から鳴らす。
+func play_title_music() -> void:
+	if music == TITLE_MUSIC:
+		return
+	_music_players[TITLE_MUSIC].stop()
+	_fade_to(TITLE_MUSIC)
 
 
 func stop_music() -> void:
@@ -120,6 +148,39 @@ func _fade_to(track: StringName) -> void:
 	music = track
 	if not _music_players[track].playing:
 		_music_players[track].play()
+
+
+## 音量を変えてバスに掛ける（保存はしない）。0% はバスを止める。
+func set_volume(key: String, percent: int) -> void:
+	volumes[key] = clampi(percent, 0, 100)
+	var bus := AudioServer.get_bus_index(VOLUME_BUSES[key])
+	AudioServer.set_bus_mute(bus, volumes[key] == 0)
+	AudioServer.set_bus_volume_db(bus, volume_db(key))
+
+
+## その音量で掛けるバスの音量（dB）。
+func volume_db(key: String) -> float:
+	if volumes[key] == 0:
+		return SILENT_DB
+	return linear_to_db(float(volumes[key]) / DEFAULT_VOLUMES[key])
+
+
+func save_settings() -> void:
+	var file := FileAccess.open(settings_path, FileAccess.WRITE)
+	if file == null:
+		push_warning("音量を保存できませんでした: %s" % settings_path)
+		return
+	file.store_string(JSON.stringify(volumes))
+
+
+## 保存した音量を読んで掛ける。ないとき・壊れているときは初期値。知らない名前は捨て、範囲の外は 0〜100 に丸める。
+func load_settings() -> void:
+	var saved: Variant = null
+	if FileAccess.file_exists(settings_path):
+		saved = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
+	for key in VOLUME_BUSES:
+		var value: Variant = saved.get(key) if saved is Dictionary else null
+		set_volume(key, roundi(value) if value is float else DEFAULT_VOLUMES[key])
 
 
 ## 曲を Rules.music_lufs にそろえるために足す量（dB）。
