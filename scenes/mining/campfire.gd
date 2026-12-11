@@ -118,10 +118,8 @@ func shown_size() -> float:
 
 ## 素材が着いた。炎をはねさせ、火花をはじけさせ、入った温度を数字に足す。
 func feed(amount: float) -> void:
-	_bump = 1.0
+	bump()
 	var height := _height(shown_size())
-	for i in FEED_SPARKS:
-		_sparks.append({"x": randf_range(-6.0, 6.0), "y": -height * 0.5, "v": randf_range(2.5, 4.0), "dx": randf_range(-1.5, 1.5), "a": 0})
 	if _pop_tween:
 		_pop_tween.kill()
 	if _pop_left <= 0.0:
@@ -139,6 +137,14 @@ func feed(amount: float) -> void:
 	_pop_tween = pop.create_tween()
 	pop.scale = Vector2(1.2, 1.2)
 	_pop_tween.tween_property(pop, "scale", Vector2.ONE, 0.12)
+
+
+## 炎をはねさせ、火花をはじけさせる。タイトルは数字を出さずにこれだけ呼ぶ（0089）。
+func bump() -> void:
+	_bump = 1.0
+	var height := _height(shown_size())
+	for i in FEED_SPARKS:
+		_sparks.append({"x": randf_range(-6.0, 6.0), "y": -height * 0.5, "v": randf_range(2.5, 4.0), "dx": randf_range(-1.5, 1.5), "a": 0})
 
 
 ## 金・虹に入った瞬間。火を一瞬大きくする。

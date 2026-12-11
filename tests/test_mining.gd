@@ -966,27 +966,78 @@ func _run_tuning(title: Title) -> void:
 	Tuning.defaults.clear()
 
 
-## タイトルの場面: ロゴが出て、粒が積んだブロックから出て、焚き火に着いたら消える。
+## タイトルの場面: ロゴが出て、鉱夫が積んだブロックを掘って壊し、片が焚き火へ流れ込み、ブロックが落ちて戻る（0089）。
 func _run_title_scene(title: Title) -> void:
 	var logo := (title.get_node("%NameButton") as Button).icon
 	_check(logo != null and logo.get_width() > 0, "the title shows the logo")
 	var scene: TitleScene = title.get_node("%Scene")
 	scene.set_process(false)
-	scene.rng.seed = 1
-	scene.pieces.clear()
-	var spawned: int = scene._spawned
-	scene.step(TitleScene.SPAWN_SECONDS)
-	_check(scene._spawned > spawned and not scene.pieces.is_empty(), "pieces fly toward the fire")
+	var fire: Campfire = title.get_node("Scene/Campfire")
+	var wood: Dictionary = scene.stacks[0]
+	_check(scene.miner_x == TitleScene.MINER_X and scene.pieces.is_empty(), "the miner starts left of the wood and nothing flies yet")
+	_title_steps(scene, 0.05)
+	_check(scene.digging == wood and wood.strikes == 0 and scene.swing > 0.0 and scene.pieces.is_empty(), "the miner swings the pickaxe at the wood")
+	_title_steps(scene, Player.SWING_SECONDS * 0.6)
+	_check(wood.strikes == 1 and not wood.gone, "each strike adds a crack")
+	_title_steps(scene, Player.SWING_SECONDS * 2.0)
+	_check(wood.gone and scene.pieces.size() == 1 and scene.pieces[0].positions().size() == Shards.COUNT, "the third strike breaks the wood into 24 shards")
 	var first: Shards = scene.pieces[0]
-	_check(first.positions().size() == Shards.COUNT, "a title piece is 24 shards too")
 	_check(not first.is_processing(), "only the title moves its pieces, so they fly at the game's speed")
-	for i in 12:
-		scene.step(Shards.LAST_SECONDS / 10.0)
+	fire._bump = 0.0
+	_title_steps(scene, 0.1)
+	_check(scene.digging.is_empty() and scene.miner_x > TitleScene.MINER_X, "the miner walks on through the broken wood")
+	_title_steps(scene, Shards.FLY_SECONDS)
+	_check(fire._bump > 0.0 and not fire.pop.visible, "a landing piece makes the fire jump without a number")
+	_title_steps(scene, Shards.LAST_SECONDS)
 	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
-	_check(scene.pieces.size() <= ceili(Shards.LAST_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
+	# 木の右隣の銅を壊して進み、木の列を通り過ぎてから待って落ちてくる。
+	_title_until(scene, func() -> bool: return scene.miner_x >= wood.cell.x * Board.CELL + Board.CELL)
+	_check(wood.gone and scene.stacks[4].gone, "the miner breaks the copper next to the wood too")
+	_title_steps(scene, TitleScene.RETURN_WAIT + TitleScene.FALL_SECONDS)
+	_check(not wood.gone, "the wood falls back after the miner has passed")
+	# 右の積み: 金を壊し、同じ列はダイヤ・石の順。
+	var gold: Dictionary = scene.stacks[1]
+	var stone: Dictionary = scene.stacks[2]
+	var diamond: Dictionary = scene.stacks[3]
+	_title_until(scene, func() -> bool: return gold.gone)
+	_title_until(scene, func() -> bool: return not scene.digging.is_empty())
+	_check(scene.digging == diamond, "the upper block of a column is dug first")
+	_title_until(scene, func() -> bool: return stone.gone)
+	_check(gold.gone and gold.fall < 0.0, "the gold waits for the miner to pass its column")
+	_title_until(scene, func() -> bool: return stone.fall >= 0.0)
+	_check(diamond.fall < 0.0 and diamond.gone, "the diamond waits for the stone to land")
+	_title_until(scene, func() -> bool: return not stone.gone)
+	_title_steps(scene, 1.0 / 60.0)
+	_check(diamond.fall >= 0.0, "the diamond falls once the stone has landed")
+	# 右端から出て、左端から入り直す。
+	_title_until(scene, func() -> bool: return scene.miner_x < 0.0)
+	_check(scene.miner_x <= -scene.size.x / 2.0 - TitleScene.MINER_SIZE.x + TitleScene.WALK_SPEED / 60.0, "the miner leaves on the right and comes back from the left")
+	_check(scene.stacks.all(func(stack: Dictionary) -> bool: return not stack.gone), "every block is back before the miner returns")
+	_title_until(scene, func() -> bool: return scene.digging == wood)
+	_check(scene.miner_x == TitleScene.MINER_X, "the miner stops at the wood again")
+	title.get_node("%SettingsButton").pressed.emit()
+	title._process(0.0)
+	_check(scene.muted, "the title keeps quiet while a window is open")
+	title._close_settings()
+	title._process(0.0)
+	_check(not scene.muted, "the title sounds again once the window closes")
 	var play: Button = title.get_node("%PlayButton")
 	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
 
+
+## タイトルの場面を 1/60 秒ずつ進める。
+func _title_steps(scene: TitleScene, seconds: float) -> void:
+	for i in ceili(seconds * 60.0):
+		scene.step(1.0 / 60.0)
+
+
+## 条件がそろうまでタイトルの場面を進める（30 秒で打ち切る）。
+func _title_until(scene: TitleScene, done: Callable) -> void:
+	for i in 1800:
+		if done.call():
+			return
+		scene.step(1.0 / 60.0)
+	_check(false, "the title scene got stuck")
 
 
 ## ボタンはテーマの枠になり、キーボードで選んでいるボタンの白い枠は点滅する（0058）。

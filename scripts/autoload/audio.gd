@@ -82,12 +82,13 @@ func _ready() -> void:
 	load_settings()
 
 
-## pitch で高さを変える（素材が着く音は素材で変える。0076）。
-func play(sound: StringName, pitch := 1.0) -> void:
+## pitch で高さを変える（素材が着く音は素材で変える。0076）。db で小さくする（タイトルの鉱夫。0089）。
+func play(sound: StringName, pitch := 1.0, db := 0.0) -> void:
 	var player := _players[_next_player]
 	_next_player = (_next_player + 1) % POOL_SIZE
 	player.stream = _streams[sound]
 	player.pitch_scale = pitch
+	player.volume_db = db
 	player.play()
 
 

@@ -139,11 +139,16 @@ func swing(digging: bool, delta: float) -> void:
 
 ## 今のつるはしの角度（度）。テストが見る。
 func pickaxe_degrees() -> float:
-	if _swing < 0.0:
+	return swing_degrees(_swing)
+
+
+## 振りの進み（0〜1、振っていなければ負）のつるはしの角度（度）。タイトルの鉱夫も使う（0089）。
+static func swing_degrees(swing: float) -> float:
+	if swing < 0.0:
 		return REST_DEGREES
-	if _swing < STRIKE_SHARE:
-		return lerpf(RAISED_DEGREES, STRUCK_DEGREES, ease(_swing / STRIKE_SHARE, 2.0))
-	return lerpf(STRUCK_DEGREES, RAISED_DEGREES, (_swing - STRIKE_SHARE) / (1.0 - STRIKE_SHARE))
+	if swing < STRIKE_SHARE:
+		return lerpf(RAISED_DEGREES, STRUCK_DEGREES, ease(swing / STRIKE_SHARE, 2.0))
+	return lerpf(STRUCK_DEGREES, RAISED_DEGREES, (swing - STRIKE_SHARE) / (1.0 - STRIKE_SHARE))
 
 
 func _draw() -> void:

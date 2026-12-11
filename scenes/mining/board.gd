@@ -169,5 +169,10 @@ func _draw() -> void:
 				draw_rect(rect, DIGGING_TINT)
 			if golden:
 				draw_rect(rect, GOLDEN_TINT)
-			for i in ceili(progress * CRACK_DIRECTIONS.size()):
-				draw_line(rect.get_center(), rect.get_center() + CRACK_DIRECTIONS[i] * CELL * 0.4, CRACK_COLOR, 2.0)
+			draw_cracks(self, rect, progress)
+
+
+## 掘る進み（0〜1）に合わせたヒビ。タイトルの鉱夫が掘るブロックも同じに描く（0089）。
+static func draw_cracks(canvas: CanvasItem, rect: Rect2, progress: float) -> void:
+	for i in ceili(progress * CRACK_DIRECTIONS.size()):
+		canvas.draw_line(rect.get_center(), rect.get_center() + CRACK_DIRECTIONS[i] * CELL * 0.4, CRACK_COLOR, 2.0)
