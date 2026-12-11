@@ -4,7 +4,7 @@ extends Control
 ## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
-## 選んだカード（ホバーかキーボード）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
+## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
 ## 窓の下には残りの灰と「もう1回」「もう10連」も出し、窓を閉じずに同じ回数で引き直せる（0080）。
 ## 初めて手に入れたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 
@@ -72,7 +72,6 @@ func _ready() -> void:
 		_rates_text(), Gacha.GUARANTEE_EVERY, Cards.MAX_LEVEL,
 	]
 	_refresh()
-	_buttons[Gacha.PULL_COUNTS[0]].grab_focus()
 
 
 ## 「1回 [灰]5」のボタン。値段は灰の部品で出す（Button の文字には絵を混ぜられないので、子に並べる）。
@@ -145,9 +144,6 @@ func _refresh() -> void:
 		_enable(_buttons[count], MetaProgress.ash >= Gacha.cost(count))
 	if _again:
 		_enable(_again, MetaProgress.ash >= Gacha.cost(_pulled_with))
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused is Button and focused.disabled:
-		(%OkButton if %ResultLayer.visible else %BackButton).grab_focus()
 
 
 ## 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
@@ -181,9 +177,10 @@ func _on_pull(count: int) -> void:
 	%InfoName.text = ""
 	%InfoEffect.text = ""
 	var draws: Array[Dictionary] = result.draws
-	var first: Control = %OkButton
 	if draws.size() <= TILE_LIMIT:
-		first = _show_tiles(draws)
+		_show_tiles(draws)
+		# 開いたときから下の帯に1枚目を出しておき、マウスを重ねたカードに切り替える（0083）。
+		show_info(draws[0])
 	else:
 		_present_summary(before, draws, result.refund)
 	_pulled_with = count
@@ -191,10 +188,8 @@ func _on_pull(count: int) -> void:
 		_make_again(count)
 		_again.set_meta("count", count)
 	_refresh()
-	# 後ろの画面を隠して、キーボードの選択が窓の外へ抜けないようにする。
 	$Margin.hide()
 	%ResultLayer.show()
-	first.grab_focus()
 
 
 ## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
@@ -206,11 +201,9 @@ func close_results() -> void:
 	$Margin.show()
 	for child in %Results.get_children():
 		child.queue_free()
-	var button: Button = _buttons.get(_pulled_with)
-	(button if button and not button.disabled else %BackButton).grab_focus()
 
 
-func _show_tiles(draws: Array[Dictionary]) -> CardView:
+func _show_tiles(draws: Array[Dictionary]) -> void:
 	var grid := GridContainer.new()
 	grid.columns = mini(draws.size(), 5)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -232,7 +225,6 @@ func _show_tiles(draws: Array[Dictionary]) -> CardView:
 		slots.append(slot)
 		tiles.append(tile)
 	_present_tiles(slots, tiles, draws)
-	return tiles[0]
 
 
 ## カードを順に弾ませて出す。SSR は前ぶれを光らせてから出し、あとのカードは光が終わるまで待つ（0063）。
@@ -371,7 +363,6 @@ func _add_effect(effect: PrayBurst, slot: Control, seconds: float) -> void:
 
 func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
-	tile.focus_entered.connect(show_info.bind(draw))
 	tile.mouse_entered.connect(show_info.bind(draw))
 	if _is_new(draw):
 		tile.add_child(_new_badge())

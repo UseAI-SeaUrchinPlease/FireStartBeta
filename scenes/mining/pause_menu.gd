@@ -21,7 +21,6 @@ var settings := SettingsPanel.new()
 var tip := PanelContainer.new()
 var _tip_name := Label.new()
 var _tip_effect := Label.new()
-@onready var _resume_button: Button = %ResumeButton
 @onready var _window: Control = %Window
 
 
@@ -72,7 +71,6 @@ func open() -> void:
 	%Menu.show()
 	show()
 	get_tree().paused = true
-	_resume_button.grab_focus()
 	_window.pivot_offset = _window.size / 2.0
 	_window.scale = Vector2(OPEN_SCALE, OPEN_SCALE)
 	_window.create_tween().tween_property(_window, "scale", Vector2.ONE, OPEN_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -99,7 +97,6 @@ func _open_settings() -> void:
 
 func _close_settings() -> void:
 	%Menu.show()
-	%SettingsButton.grab_focus()
 
 
 ## 吹き出し: 名前 LvN（レア度の色）と効果（補足の文字）。窓の板と同じ形で、マウスの邪魔をしない。

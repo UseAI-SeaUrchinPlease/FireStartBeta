@@ -38,10 +38,8 @@ func _ready() -> void:
 	_show_record()
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
-	_trap_focus(%CancelButton, %ConfirmButton)
 	%Panel.add_child(settings)
 	settings.closed.connect(_close_settings)
-	_link_buttons()
 	_show_reset_body()
 	add_child(_band)
 	_band.toggled.connect(_on_band_toggled)
@@ -54,7 +52,6 @@ func _ready() -> void:
 	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))
 	%CancelButton.pressed.connect(_close_reset)
 	%ConfirmButton.pressed.connect(_on_confirm_reset)
-	%PlayButton.grab_focus()
 
 
 func _process(_delta: float) -> void:
@@ -90,38 +87,9 @@ func press_name(now_ms: int, shift := false) -> int:
 		_presses = 0
 		%WarningLabel.text = ""
 		%ResetDialog.show()
-		%CancelButton.grab_focus()
 	elif _presses >= WARN_FROM:
 		%WarningLabel.text = "あと%d回押すとデータ初期化の確認が出ます" % (RESET_PRESSES - _presses)
 	return _presses
-
-
-## 焚き火の左の PLAY と右の PRAY・図鑑の間を、キーボードで左右に移れるようにする（PRAY と図鑑は上下）。
-## 右上の設定へは PRAY の上から行く。
-func _link_buttons() -> void:
-	var play: Button = %PlayButton
-	var pray: Button = %PrayButton
-	var zukan: Button = %ZukanButton
-	var gear: Button = %SettingsButton
-	pray.focus_neighbor_top = pray.get_path_to(gear)
-	gear.focus_neighbor_bottom = gear.get_path_to(pray)
-	gear.focus_neighbor_left = gear.get_path_to(play)
-	play.focus_neighbor_right = play.get_path_to(pray)
-	pray.focus_neighbor_left = pray.get_path_to(play)
-	zukan.focus_neighbor_left = zukan.get_path_to(play)
-	pray.focus_neighbor_bottom = pray.get_path_to(zukan)
-	zukan.focus_neighbor_top = zukan.get_path_to(pray)
-
-
-## 確認の小窓の2つのボタンの間だけで選択が動くようにする。
-func _trap_focus(cancel: Button, confirm: Button) -> void:
-	for button: Button in [cancel, confirm]:
-		var other := confirm if button == cancel else cancel
-		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-			button.set_focus_neighbor(side, button.get_path_to(button))
-		button.set_focus_neighbor(SIDE_RIGHT if button == cancel else SIDE_LEFT, button.get_path_to(other))
-		button.focus_next = button.get_path_to(other)
-		button.focus_previous = button.get_path_to(other)
 
 
 func _open_settings() -> void:
@@ -132,13 +100,11 @@ func _open_settings() -> void:
 
 func _close_settings() -> void:
 	%SettingsDialog.hide()
-	%SettingsButton.grab_focus()
 
 
 func _close_reset() -> void:
 	Audio.play(&"menu_select")
 	%ResetDialog.hide()
-	%PlayButton.grab_focus()
 
 
 func _on_confirm_reset() -> void:

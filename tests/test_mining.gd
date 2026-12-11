@@ -259,28 +259,19 @@ func _run_volume() -> void:
 	menu.open()
 	menu.get_node("%SettingsButton").pressed.emit()
 	var panel := menu.settings
-	_check(panel.visible and not menu.get_node("%Menu").visible and get_viewport().gui_get_focus_owner() == panel.sliders["master"],
-		"settings replace the pause menu")
-	var right := InputEventAction.new()
-	right.action = "ui_right"
-	right.pressed = true
-	Input.parse_input_event(right)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_check(Audio.volumes["master"] == 100 and panel.sliders["master"].value == 100, "the keyboard cannot go past 100%")
+	_check(panel.visible and not menu.get_node("%Menu").visible and get_viewport().gui_get_focus_owner() == null,
+		"settings replace the pause menu without choosing a slider")
 	var left := InputEventAction.new()
 	left.action = "ui_left"
 	left.pressed = true
 	Input.parse_input_event(left)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
-	_check(Audio.volumes["master"] == 95 and saved is Dictionary and saved.master == 95.0, "the keyboard moves 5% and saves at once")
+	_check(Audio.volumes["master"] == 100, "the keyboard does not move the sliders (0083)")
 	await _press_key(KEY_P)
 	_check(panel.visible, "P does nothing in the settings")
 	await _press_key(KEY_ESCAPE)
-	_check(not panel.visible and menu.get_node("%Menu").visible and menu.visible and get_tree().paused
-		and get_viewport().gui_get_focus_owner() == menu.get_node("%SettingsButton"), "Esc goes back to the pause menu")
+	_check(not panel.visible and menu.get_node("%Menu").visible and menu.visible and get_tree().paused, "Esc goes back to the pause menu")
 	menu.close()
 	# ラン中は Esc だけで一時停止を開閉する。
 	await _press_key(KEY_P)
@@ -311,8 +302,15 @@ func _run_volume() -> void:
 		click.global_position = at
 		get_viewport().push_input(click, true)
 		await get_tree().process_frame
-	saved = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
 	_check(Audio.volumes["bgm"] < 50 and saved.bgm == float(Audio.volumes["bgm"]), "clicking the groove sets and saves the volume")
+	# クリックしたあとも選択は取らないので、左右のキーで動かない（0083）。
+	var clicked := Audio.volumes["bgm"]
+	_check(slider.focus_mode == Control.FOCUS_NONE and get_viewport().gui_get_focus_owner() == null, "clicking a slider does not choose it")
+	Input.parse_input_event(left)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(Audio.volumes["bgm"] == clicked, "the keyboard does not move a clicked slider")
 	var before := Audio.volumes["bgm"]
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
@@ -329,8 +327,7 @@ func _run_volume() -> void:
 	Input.parse_input_event(cancel)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_check(not title.get_node("%SettingsDialog").visible and get_viewport().gui_get_focus_owner() == title.get_node("%SettingsButton"),
-		"Esc closes the settings window")
+	_check(not title.get_node("%SettingsDialog").visible, "Esc closes the settings window")
 	title.queue_free()
 	for key in Audio.DEFAULT_VOLUMES:
 		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
@@ -491,8 +488,8 @@ func _run_how_to_play() -> void:
 	mining.intro_closed.connect(func() -> void: closed[0] = true)
 	add_child(mining)
 	var sheet := mining.intro
-	_check(is_instance_valid(sheet) and sheet.visible and get_viewport().gui_get_focus_owner() == sheet.start_button,
-		"the first run opens with the how-to-play sheet, the start button chosen")
+	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
+		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
 	var before := mining.time_left
 	mining._process(0.5)
 	_check(mining.time_left == before, "the run waits while the sheet is up")
@@ -624,9 +621,7 @@ func _run_pray_again() -> void:
 	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	_check(pray.get_node("%ResultLayer").visible and cards.size() == 10 and MetaProgress.ash == 3, "pulling again replaces the results in the same window")
 	_check(pray._window_ash.value == 3 and again.disabled and again.get_child(0).modulate.a < 1.0, "the button greys out when the ash runs short")
-	again.grab_focus()
-	pray._refresh()
-	_check(get_viewport().gui_get_focus_owner() == pray.get_node("%OkButton"), "the choice moves to OK when the button greys out")
+	_check(again.focus_mode == Control.FOCUS_NONE, "the button made after opening is not chosen by the keyboard either")
 	pray.close_results()
 	MetaProgress.ash = Gacha.cost(1)
 	pray._on_pull(1)
@@ -665,10 +660,11 @@ func _run_card_art() -> void:
 	var layer: Control = pray.get_node("%ResultLayer")
 	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	_check(layer.visible and not pray.get_node("Margin").visible and cards.size() == 10, "ten pulls show ten cards in the result window")
-	_check(get_viewport().gui_get_focus_owner() == cards[0], "the first card is chosen")
-	# 選んだカードの効果を帯に出し、初めてのカードには NEW の札（0062）。
+	_check(get_viewport().gui_get_focus_owner() == null and cards.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE),
+		"no card takes the keyboard focus (0083)")
+	# 開いたときは1枚目の効果を帯に出し、初めてのカードには NEW の札（0062・0083）。
 	_check(pray.get_node("%InfoName").text.begins_with(cards[0].name_label.text)
-		and pray.get_node("%InfoEffect").text != "", "the band shows the chosen card and its effect")
+		and pray.get_node("%InfoEffect").text != "", "the band starts with the first card and its effect")
 	cards[1].mouse_entered.emit()
 	_check(pray.get_node("%InfoName").text.begins_with(cards[1].name_label.text), "hovering another card shows its effect")
 	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
@@ -818,22 +814,8 @@ func _run_zukan_sections() -> void:
 	var ssr: Array = sections[1].get_children()
 	_check(ssr.size() == 6 and ssr.all(func(card: CardView) -> bool: return Cards.find(card.get_meta("id")).rarity == "SSR"),
 		"a section holds only its rarity")
-	# 下を押し続けると、スクロールが付いてきて N の段まで届く。
-	ssr[0].grab_focus()
-	var down := InputEventAction.new()
-	down.action = "ui_down"
-	down.pressed = true
-	var reached := {}
-	for i in 12:
-		Input.parse_input_event(down)
-		await get_tree().process_frame
-		await get_tree().process_frame
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused:
-			reached[focused.get_parent()] = true
-	_check(reached.has(sections[3]) and reached.has(sections[7]), "the keyboard moves down through every rarity")
-	var scroll: ScrollContainer = zukan.get_node("Margin/Column/Scroll")
-	_check(scroll.scroll_vertical > 0, "the list scrolls to follow the keyboard")
+	_check(ssr.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE) and get_viewport().gui_get_focus_owner() == null,
+		"the book chooses no card with the keyboard (0083)")
 	zukan.queue_free()
 	MetaProgress.reset_progress()
 
@@ -972,7 +954,7 @@ func _run_title_reset() -> void:
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
 	_run_title_scene(title)
-	_run_focus_blink(title)
+	_run_mouse_only(title)
 	_run_tuning(title)
 	title.queue_free()
 
@@ -1074,16 +1056,11 @@ func _run_title_scene(title: Title) -> void:
 		scene.step(Shards.LAST_SECONDS / 10.0)
 	_check(not scene.pieces.has(first), "a piece disappears when it reaches the fire")
 	_check(scene.pieces.size() <= ceili(Shards.LAST_SECONDS / TitleScene.SPAWN_SECONDS) + 1, "pieces do not pile up")
+
+
+## ボタンはテーマの枠になる（0058）。ボタン・カード・スライダーはキーボードの選択を取らず、点滅もない（0083）。
+func _run_mouse_only(title: Title) -> void:
 	var play: Button = title.get_node("%PlayButton")
-	_check(play.get_node(play.focus_neighbor_right) == title.get_node("%PrayButton"), "the keyboard moves from PLAY to PRAY")
-
-
-
-## ボタンはテーマの枠になり、キーボードで選んでいるボタンの白い枠は点滅する（0058）。
-func _run_focus_blink(title: Title) -> void:
-	FocusBlink.set_process(false)
-	var play: Button = title.get_node("%PlayButton")
-	var pray: Button = title.get_node("%PrayButton")
 	var theme: Theme = load("res://assets/theme.tres")
 	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
 	var normal: StyleBoxFlat = theme.get_stylebox("normal", "Button")
@@ -1091,28 +1068,22 @@ func _run_focus_blink(title: Title) -> void:
 	# 暗い背景の上でも、触る前からボタンだと分かる明るさの枠（0068）。ホバーは塗りでも見分ける。
 	_check(normal.border_color.get_luminance() > 0.6 and normal.border_color != Color.WHITE, "the normal frame is a light grey, not white")
 	_check(hover.bg_color.get_luminance() > normal.bg_color.get_luminance() + 0.1, "hovering lightens the fill")
+	_check(not theme.has_stylebox("focus", "Button") and not has_node("/root/FocusBlink"), "there is no focus frame and no blink")
+	var buttons := title.find_children("*", "BaseButton", true, false)
+	_check(buttons.size() >= 6 and buttons.all(func(button: BaseButton) -> bool: return button.focus_mode == Control.FOCUS_NONE),
+		"no title button takes the keyboard focus")
 	play.grab_focus()
-	_check(FocusBlink.target == play and not play.has_theme_stylebox_override("focus"), "the chosen button starts with the white frame")
-	FocusBlink.step(FocusBlink.INTERVAL)
-	_check(play.has_theme_stylebox_override("focus"), "the white frame goes off after the interval")
-	FocusBlink.step(FocusBlink.INTERVAL)
-	_check(not play.has_theme_stylebox_override("focus"), "the white frame comes back")
-	FocusBlink.step(FocusBlink.INTERVAL * 1.5)
-	pray.grab_focus()
-	_check(not play.has_theme_stylebox_override("focus") and not pray.has_theme_stylebox_override("focus"),
-		"moving the choice clears the old button and starts white again")
-	FocusBlink.step(FocusBlink.INTERVAL * 0.6)
-	_check(not pray.has_theme_stylebox_override("focus"), "the newly chosen button stays white for a whole interval")
-	FocusBlink.step(FocusBlink.INTERVAL * 0.4)
-	_check(pray.has_theme_stylebox_override("focus"), "the newly chosen button then blinks")
-	_check(FocusBlink.process_mode == Node.PROCESS_MODE_ALWAYS, "the frame blinks while the game is paused")
+	_check(get_viewport().gui_get_focus_owner() == null, "a button cannot be chosen even when asked")
+	var made := Button.new()
+	add_child(made)
+	_check(made.focus_mode == Control.FOCUS_NONE, "buttons made in code take no focus either")
+	made.free()
 	var zukan: Control = ZUKAN.instantiate()
 	add_child(zukan)
 	var tile: Button = zukan.get_node("%Sections").find_children("*", "CardView", true, false)[0]
-	_check(not tile.has_theme_stylebox_override("focus") and tile.has_theme_stylebox_override("normal"),
-		"zukan tiles keep their rarity frame and blink like other buttons")
+	_check(tile.has_theme_stylebox_override("normal") and tile.focus_mode == Control.FOCUS_NONE,
+		"zukan tiles keep their rarity frame and take no focus")
 	zukan.queue_free()
-	FocusBlink.set_process(true)
 
 
 func _run_cards() -> void:
