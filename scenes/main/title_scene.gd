@@ -258,7 +258,7 @@ func _draw_front() -> void:
 		if stack.strikes > 0:
 			var rect := Rect2(corner, Vector2.ONE * Board.CELL)
 			_front.draw_rect(rect, Board.DIGGING_TINT)
-			Board.draw_cracks(_front, rect, float(stack.strikes) / DIG_STRIKES)
+			Board.draw_cracks(_front, rect, float(stack.strikes) / DIG_STRIKES, Board.crack_variant(stack.cell))
 	# 掘っている間のつるはしは、当たるブロックより手前に描く。
 	if not digging.is_empty():
 		_draw_pickaxe(_front)

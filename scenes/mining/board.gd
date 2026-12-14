@@ -31,8 +31,19 @@ const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
 }
 ## 掘っている途中のブロックに重ねる明るさ。
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
+## ヒビ。素材の絵と同じ 16×16 のドット（32px のマスで 2px）に描き、掘る進みで4段階に伸びる（0090）。
 const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
-const CRACK_DIRECTIONS: Array[Vector2] = [Vector2(-0.8, -0.6), Vector2(0.7, 0.7), Vector2(0.6, -0.8)]
+## ヒビの右下のふちに重ねる明るさ。割れ目の厚みに見せる。
+const CRACK_EDGE_COLOR := Color(1, 1, 1, 0.22)
+const CRACK_GRID := 16
+const CRACK_STAGES := 4
+## ヒビの形の数。マスごとにどれかを使う。
+const CRACK_VARIANTS := 8
+## 段階ごとに枝が伸びるドットの数。
+const CRACK_STEPS: Array[int] = [3, 3, 3, 4]
+
+## ヒビの形（CRACK_VARIANTS 個）。1つの形は {Vector2i ドット: 出てくる段階 1〜4}。初めて使うときに作る。
+static var _crack_patterns: Array[Dictionary] = []
 
 ## 素材ごとの採掘時間に掛ける倍率（砕きのカード）。ない素材は 1。
 var dig_time_rates: Dictionary[Rules.Block, float] = {}
@@ -195,10 +206,91 @@ func _draw() -> void:
 				draw_rect(rect, DIGGING_TINT)
 			if golden:
 				draw_rect(rect, GOLDEN_TINT)
-			draw_cracks(self, rect, progress)
+			draw_cracks(self, rect, progress, crack_variant(cell))
+
+
+## マスが使うヒビの形。同じマスはいつも同じ形になる。
+static func crack_variant(cell: Vector2i) -> int:
+	return posmod(hash(cell), CRACK_VARIANTS)
+
+
+## 掘る進み（0〜1）で見せるヒビの段階（0 はヒビなし）。
+static func crack_stage(progress: float) -> int:
+	return clampi(ceili(progress * CRACK_STAGES), 0, CRACK_STAGES)
+
+
+## 段階 stage までに出ているヒビのドット。
+static func crack_dots(variant: int, stage: int) -> Array[Vector2i]:
+	var dots: Array[Vector2i] = []
+	var pattern := _crack_pattern(variant)
+	for dot: Vector2i in pattern:
+		if pattern[dot] <= stage:
+			dots.append(dot)
+	return dots
 
 
 ## 掘る進み（0〜1）に合わせたヒビ。タイトルの鉱夫が掘るブロックも同じに描く（0089）。
-static func draw_cracks(canvas: CanvasItem, rect: Rect2, progress: float) -> void:
-	for i in ceili(progress * CRACK_DIRECTIONS.size()):
-		canvas.draw_line(rect.get_center(), rect.get_center() + CRACK_DIRECTIONS[i] * CELL * 0.4, CRACK_COLOR, 2.0)
+static func draw_cracks(canvas: CanvasItem, rect: Rect2, progress: float, variant: int) -> void:
+	var dots := crack_dots(variant, crack_stage(progress))
+	if dots.is_empty():
+		return
+	var size := rect.size / CRACK_GRID
+	var on: Dictionary[Vector2i, bool] = {}
+	for dot in dots:
+		on[dot] = true
+	for dot in dots:
+		var edge := dot + Vector2i(1, 1)
+		if not on.has(edge) and edge.x < CRACK_GRID and edge.y < CRACK_GRID:
+			canvas.draw_rect(Rect2(rect.position + Vector2(edge) * size, size), CRACK_EDGE_COLOR)
+	for dot in dots:
+		canvas.draw_rect(Rect2(rect.position + Vector2(dot) * size, size), CRACK_COLOR)
+
+
+static func _crack_pattern(variant: int) -> Dictionary:
+	if _crack_patterns.is_empty():
+		for i in CRACK_VARIANTS:
+			_crack_patterns.append(_make_crack_pattern(i))
+	return _crack_patterns[posmod(variant, CRACK_VARIANTS)]
+
+
+## 真ん中近くから3本の枝が外へ曲がりながら伸び、3段階目と4段階目で枝分かれする。seed は形の番号で決まる。
+static func _make_crack_pattern(variant: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = variant + 1
+	var center := CRACK_GRID * 0.5 - 1.0
+	var origin := Vector2(center + rng.randi_range(-1, 1), center + rng.randi_range(-1, 1))
+	var pattern: Dictionary = {Vector2i(origin): 1}
+	# 枝は {pos: 今の位置, angle: 進む向き}。
+	var branches: Array[Dictionary] = []
+	var start := rng.randf() * TAU
+	for i in 3:
+		branches.append({"pos": origin, "angle": start + i * TAU / 3.0 + rng.randf_range(-0.4, 0.4)})
+	for stage in range(1, CRACK_STAGES + 1):
+		if stage >= 3:
+			var parent: Dictionary = branches[rng.randi() % branches.size()]
+			var side := 1.0 if rng.randf() < 0.5 else -1.0
+			branches.append({"pos": parent.pos, "angle": parent.angle + side * rng.randf_range(0.7, 1.1)})
+		for branch in branches:
+			for step in CRACK_STEPS[stage - 1]:
+				branch.angle += rng.randf_range(-0.45, 0.45)
+				var next: Vector2 = branch.pos + Vector2.from_angle(branch.angle)
+				var dot := Vector2i(next.round())
+				if dot.x < 0 or dot.y < 0 or dot.x >= CRACK_GRID or dot.y >= CRACK_GRID:
+					break
+				branch.pos = next
+				if not pattern.has(dot) and not _fills_square(pattern, dot):
+					pattern[dot] = stage
+	return pattern
+
+
+## dot を足すと 2×2 のかたまりができるか。かたまりは割れ目でなく穴に見える。
+static func _fills_square(pattern: Dictionary, dot: Vector2i) -> bool:
+	for corner: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+		var filled := 0
+		for offset: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			var other: Vector2i = dot + corner + offset
+			if other != dot and pattern.has(other):
+				filled += 1
+		if filled == 3:
+			return true
+	return false
