@@ -2,6 +2,7 @@ class_name Mining
 extends Node2D
 ## ランの状態（フェーズ・温度・残り時間・スクロール・ランの灰）を持ち、ゲームオーバーで finished を出す。
 ## ラン中の PRAY（#149）: Space か HUD のボタンで灰を払って1回引き、結果の窓を閉じるまでゲームを止める。
+## 効くのはデッキの枠に入れたカードだけ（#150）。引いたカードは空き枠へ左から入れ、いっぱいなら窓で入れ替える枠を選ばせる。
 
 signal finished(result: Dictionary)
 ## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
@@ -72,8 +73,13 @@ var total_heat := 0.0
 var time_left := Rules.phase_seconds
 var elapsed := 0.0
 var scroll_x := 0.0
-## 持っているカード {id: レベル}。add_child の前に入れる（main.gd・テスト）。ラン中の PRAY で増える。
+## デッキに入っているカード {id: レベル}。効くのはこれだけ。ラン中の PRAY で増える。
+## add_child の前に入れたカード（テスト）は、始めから枠に入れておく。
 var cards: Dictionary = {}
+## デッキの枠ごとのカードの id。空きは ""。
+var deck: Array[String] = []
+## 見つけたことのあるカード（main.gd がセーブのカードを入れる）。ここにないカードを引くと「NEW」と大写しになる。
+var seen: Dictionary = {}
 ## ランの灰（#149）。始めは Rules.run_start_ash、フェーズクリアでもらい、PRAY で払う。
 var ash := 0
 ## ラン中の PRAY の結果の窓。開いている間はゲームを止める。
@@ -116,6 +122,8 @@ var _revives := 0
 ## ランで引いた枚数と、今の10枚のうちに R 以上が出たか（R 以上の保証をランの中で数える）。
 var _pulls := 0
 var _got_rare := false
+## 窓を閉じたら光らせる枠（カードが入った・Lv が上がった）。なければ -1。
+var _glow_slot := -1
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
@@ -146,6 +154,12 @@ func _ready() -> void:
 	# 延長の秒数は _apply_cards が足す。
 	time_left = Rules.phase_seconds
 	_apply_cards({})
+	for id: String in cards:
+		deck.append(id)
+		seen[id] = true
+	while deck.size() < Rules.deck_slots:
+		deck.append("")
+	_hud.show_deck(deck, cards)
 	ash = Rules.run_start_ash
 	_hud.show_ash(ash)
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
@@ -179,15 +193,19 @@ func _apply_cards(old: Dictionary) -> void:
 	_drill_shape = Cards.drill_shape(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
 	time_left += maxf(0.0, Cards.extra_seconds(cards) - Cards.extra_seconds(old))
-	if Cards.freeze_interval(old) <= 0.0:
-		_freeze_wait = Cards.freeze_interval(cards)
-	if Cards.meteor_interval(old) <= 0.0:
-		_meteor_wait = Cards.meteor_interval(cards)
-	if Cards.golden_interval(old) <= 0.0:
-		_golden_wait = Cards.golden_interval(cards)
-	if Cards.magnet_interval(old) <= 0.0:
-		_magnet_wait = Cards.magnet_interval(cards)
+	# 入れ替えで外れたら待ちを 0 にして、もう発動させない。
+	_freeze_wait = _new_wait(_freeze_wait, Cards.freeze_interval(old), Cards.freeze_interval(cards))
+	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
+	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
+	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
 	_revives += maxi(0, Cards.revives(cards) - Cards.revives(old))
+
+
+## 時間で発動するカードの待ち。入ったら間隔を丸ごと待ち、外れたら 0、入ったままなら今の待ちを続ける。
+func _new_wait(wait: float, old_interval: float, interval: float) -> float:
+	if interval <= 0.0:
+		return 0.0
+	return interval if old_interval <= 0.0 else wait
 
 
 ## 灰を払って1回引き、結果の窓を出してゲームを止める。灰が足りなければボタンを揺らして断る。
@@ -205,8 +223,19 @@ func pray() -> void:
 	_pulls += 1
 	_got_rare = result.got_rare
 	ash += result.refund - Gacha.cost(1)
-	cards = result.cards
-	_apply_cards(before)
+	var draw: Dictionary = result.draws[0]
+	draw.new = not seen.has(draw.id)
+	seen[draw.id] = true
+	# デッキにあれば Lv が上がる。なければ空き枠の左から入れる。いっぱいなら窓で選ばせる。
+	_glow_slot = deck.find(draw.id)
+	if _glow_slot < 0:
+		_glow_slot = deck.find("")
+		if _glow_slot >= 0:
+			deck[_glow_slot] = draw.id
+	if _glow_slot >= 0:
+		cards = result.cards
+		_apply_cards(before)
+		_hud.show_deck(deck, cards)
 	_hud.show_ash(ash)
 	pray_window = PRAY.instantiate()
 	pray_window.in_run = true
@@ -216,14 +245,31 @@ func pray() -> void:
 	pray_window.closed.connect(_on_pray_closed)
 	$Ui.add_child(pray_window)
 	pray_window.show_run_results(before, result, ash_before, ash)
+	if _glow_slot < 0:
+		pray_window.offer_slots(deck, cards)
+		pray_window.slot_picked.connect(_replace.bind(draw.id))
 	get_tree().paused = true
 	Audio.play_run_pray_music()
 
 
 func _on_pray_closed() -> void:
 	pray_window.queue_free()
+	# 同じフレームのうちに次を引けるよう、消える前に手放す。
+	pray_window = null
 	get_tree().paused = false
 	Audio.resume_run_music()
+	_hud.deck_view.glow(_glow_slot)
+
+
+## デッキがいっぱいのとき、選んだ枠のカードを外して引いたカードを Lv1 で入れる。外したカードは消える。
+func _replace(slot: int, id: String) -> void:
+	var before := cards.duplicate()
+	cards.erase(deck[slot])
+	cards[id] = 1
+	deck[slot] = id
+	_glow_slot = slot
+	_apply_cards(before)
+	_hud.show_deck(deck, cards)
 
 
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。

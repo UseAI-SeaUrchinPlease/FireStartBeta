@@ -41,8 +41,8 @@ func _show_zukan(back_to: Callable) -> void:
 
 func _start_run() -> void:
 	var mining: Mining = MINING.instantiate()
-	# ラン中の PRAY で増えたカードはそのランだけ（#149）。セーブのカードを書き換えないよう写して渡す。
-	mining.cards = MetaProgress.cards.duplicate()
+	# ランはデッキが空で始まる（#150）。セーブのカードは「見つけたカード」として渡し、NEW の判定だけに使う。
+	mining.seen = MetaProgress.cards.duplicate()
 	mining.show_intro = not MetaProgress.intro_seen
 	mining.intro_closed.connect(_on_intro_closed)
 	mining.finished.connect(_on_run_finished)

@@ -8,11 +8,14 @@ extends Control
 ## 窓の下には残りの灰と「もう1回」「もう10連」も出し、窓を閉じずに同じ回数で引き直せる（0080）。
 ## 初めて手に入れたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 ## ラン中の PRAY（#149）は in_run にして、PRAY の画面は出さず結果の窓だけを盤面の上に出す。灰はランの灰で、「もう〇」は出さない。
+## デッキがいっぱいのとき（#150）は、窓の下の帯の上にデッキの枠を並べ、押した枠と入れ替える。OK は「入れない」になる。
 
 signal back_pressed
 signal zukan_pressed
 ## ラン中の結果の窓を閉じた。
 signal closed
+## デッキがいっぱいのとき、入れ替える枠を押した。
+signal slot_picked(slot: int)
 
 const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
@@ -192,6 +195,43 @@ func show_run_results(before: Dictionary, result: Dictionary, ash_before: int, a
 	_window_ash.show_value(ash_before)
 	show_results(before, result)
 	_window_ash.count_to(ash_after)
+
+
+## デッキの枠を並べて、入れ替える枠を選ばせる。deck は枠ごとの id、cards はその Lv。
+func offer_slots(deck: Array[String], cards: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	row.name = "Slots"
+	row.add_theme_constant_override("separation", 4)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var label := Label.new()
+	label.text = "入れ替える枠"
+	label.theme_type_variation = &"Note"
+	row.add_child(label)
+	for i in deck.size():
+		var draw := {"id": deck[i], "level": int(cards.get(deck[i], 1))}
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(DeckView.SLOT, DeckView.SLOT)
+		var icon := TextureRect.new()
+		icon.texture = CardView.icon_for(deck[i])
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(icon)
+		button.mouse_entered.connect(show_info.bind(draw))
+		button.pressed.connect(_on_slot_pressed.bind(i))
+		row.add_child(button)
+	# 帯の中に並べると効果の文が狭くなって切れるので、帯の上の行に出す。
+	var column: VBoxContainer = %Bottom.get_parent()
+	column.add_child(row)
+	column.move_child(row, %Bottom.get_index())
+	%OkButton.text = "入れない"
+
+
+func _on_slot_pressed(slot: int) -> void:
+	# 演出の途中で押しても、入れ替えてから閉じる。
+	slot_picked.emit(slot)
+	close_results()
 
 
 func show_results(before: Dictionary, result: Dictionary) -> void:
@@ -388,6 +428,9 @@ func _tile(draw: Dictionary) -> CardView:
 	tile.mouse_entered.connect(show_info.bind(draw))
 	if _is_new(draw):
 		tile.add_child(_new_badge())
+		return tile
+	# 見つけたことはあるがデッキになかったカードは Lv1 で入るので、UP は付けない（#150）。
+	if draw.refund <= 0 and draw.level <= 1:
 		return tile
 	var tag := Label.new()
 	tag.text = "灰+%d" % draw.refund if draw.refund > 0 else "UP"
