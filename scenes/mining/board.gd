@@ -33,7 +33,7 @@ const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
 ## ヒビ。素材の絵と同じ 16×16 のドット（32px のマスで 2px）に描き、掘る進みで4段階に伸びる（0090）。
 ## ヒビの色は素材の絵の平均の色から作る。明るさに CRACK_VALUE を掛け、鮮やかさに CRACK_SATURATION を掛ける（灰の石は灰のまま暗くなる）。
-const CRACK_VALUE := 0.35
+const CRACK_VALUE := 0.55
 const CRACK_SATURATION := 1.4
 const CRACK_ALPHA := 0.9
 ## ヒビの右下のふちに重ねる明るさ。割れ目の厚みに見せる。
