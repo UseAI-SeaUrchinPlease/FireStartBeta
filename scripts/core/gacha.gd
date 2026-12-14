@@ -2,7 +2,6 @@ class_name Gacha
 extends RefCounted
 ## PRAY の抽選。レア度を重みで引き、その中のカードを一様に引く。数値は試作の値の仮決め（docs/todo.md）。
 
-const COST_PER_PULL := 5
 ## PRAY のボタンになる回数。100連・1000連はここに足す。
 const PULL_COUNTS: Array[int] = [1, 10]
 const RARITY_ORDER: Array[String] = ["SSR", "SR", "R", "N"]
@@ -14,19 +13,19 @@ const GUARANTEE_EVERY := 10
 
 
 static func cost(count: int) -> int:
-	return COST_PER_PULL * count
+	return Rules.pray_cost * count
 
 
 ## count 枚引いた結果。cards は書き換えない。
-## 戻り値: {"cards": 引いたあとの {id: レベル}, "draws": [{id, rarity, level, new, refund}], "refund": 灰の合計}
-static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator) -> Dictionary:
+## 1回ずつ引くラン中の PRAY は、それまでに引いた枚数 pulled と、今の10枚のうちに R 以上が出たか got_rare を渡して保証を続ける。
+## 戻り値: {"cards": 引いたあとの {id: レベル}, "draws": [{id, rarity, level, new, refund}], "refund": 灰の合計, "got_rare": 次に渡す got_rare}
+static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator, pulled := 0, got_rare := false) -> Dictionary:
 	var result := cards.duplicate()
 	var draws: Array[Dictionary] = []
 	var refund := 0
-	var got_rare := false
 	for i in count:
 		var rarity := _roll_rarity(rng)
-		if (i + 1) % GUARANTEE_EVERY == 0:
+		if (pulled + i + 1) % GUARANTEE_EVERY == 0:
 			if not got_rare and rarity == "N":
 				rarity = "R"
 			got_rare = false
@@ -44,7 +43,7 @@ static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator) -> D
 			refund += draw.refund
 		draw.level = level
 		draws.append(draw)
-	return {"cards": result, "draws": draws, "refund": refund}
+	return {"cards": result, "draws": draws, "refund": refund, "got_rare": got_rare}
 
 
 ## 引いた結果をカードごとにまとめる（11枚以上の見せ方）。レア度の高い順、同じレア度は定義順。

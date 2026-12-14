@@ -60,6 +60,11 @@ func setup(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 	_idle.clear()
 
 
+## カード（ダイヤの輝き・黄金の木）の率を変える。もう作った列は変えない。
+func set_card_rates(diamond_bonus: float, gold_chance: float) -> void:
+	_generator.set_rates(diamond_bonus, gold_chance)
+
+
 func block_at(cell: Vector2i) -> Rules.Block:
 	if cell.x < 0 or cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
 		return Rules.Block.EMPTY

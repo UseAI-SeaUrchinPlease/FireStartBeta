@@ -1,12 +1,15 @@
 class_name Mining
 extends Node2D
-## ランの状態（フェーズ・温度・残り時間・スクロール）を持ち、ゲームオーバーで finished を出す。
+## ランの状態（フェーズ・温度・残り時間・スクロール・ランの灰）を持ち、ゲームオーバーで finished を出す。
+## ラン中の PRAY（#149）: Space か HUD のボタンで灰を払って1回引き、結果の窓を閉じるまでゲームを止める。
 
 signal finished(result: Dictionary)
 ## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
 signal intro_closed
 
 enum Cause { COLD, CAUGHT, GAVE_UP }
+
+const PRAY := preload("res://scenes/main/Pray.tscn")
 
 ## 素材が焚き火に着く音の高さ（0076）。高い素材ほど高い。
 const FEED_PITCH: Dictionary[Rules.Block, float] = {
@@ -69,8 +72,12 @@ var total_heat := 0.0
 var time_left := Rules.phase_seconds
 var elapsed := 0.0
 var scroll_x := 0.0
-## 持っているカード {id: レベル}。add_child の前に入れる（main.gd・テスト）。
+## 持っているカード {id: レベル}。add_child の前に入れる（main.gd・テスト）。ラン中の PRAY で増える。
 var cards: Dictionary = {}
+## ランの灰（#149）。始めは Rules.run_start_ash、フェーズクリアでもらい、PRAY で払う。
+var ash := 0
+## ラン中の PRAY の結果の窓。開いている間はゲームを止める。
+var pray_window: Pray
 ## 初めてのランなら、始めに「遊び方」の1枚を出す（0081）。main.gd が決めて渡す。出している間はランを止める。
 var show_intro := false
 var intro: IntroSheet
@@ -106,6 +113,9 @@ var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
 var _revives := 0
+## ランで引いた枚数と、今の10枚のうちに R 以上が出たか（R 以上の保証をランの中で数える）。
+var _pulls := 0
+var _got_rare := false
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
@@ -129,19 +139,18 @@ func _ready() -> void:
 	Shards.prepare()
 	_board.position.y = BOARD_TOP
 	rng.randomize()
-	_board.setup(randi(), Cards.diamond_bonus(cards), Cards.gold_chance(cards))
-	for block: Rules.Block in Cards.CRUSH_IDS:
-		_board.dig_time_rates[block] = Cards.dig_time_rate(cards, block)
+	_board.setup(randi())
 	_board.block_broken.connect(_on_block_broken)
 	_board.add_child(popups)
 	_player.position = START_CELL * Board.CELL
-	_player.speed = Rules.player_speed * Cards.move_speed(cards)
-	_dig_shape = Cards.range_shape(cards)
-	_drill_shape = Cards.drill_shape(cards)
-	time_left = _phase_seconds()
-	_pause_menu.show_abilities(Cards.abilities(cards))
+	# 延長の秒数は _apply_cards が足す。
+	time_left = Rules.phase_seconds
+	_apply_cards({})
+	ash = Rules.run_start_ash
+	_hud.show_ash(ash)
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
+	_hud.pray_pressed.connect(pray)
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
 	var band := TuningBand.new()
 	band.toggled.connect(_hud.shift_for_band)
@@ -150,11 +159,6 @@ func _ready() -> void:
 	_pause_menu.tuning_requested.connect(tuning.open)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
-	_freeze_wait = Cards.freeze_interval(cards)
-	_meteor_wait = Cards.meteor_interval(cards)
-	_golden_wait = Cards.golden_interval(cards)
-	_magnet_wait = Cards.magnet_interval(cards)
-	_revives = Cards.revives(cards)
 	rain_diamonds()
 	_refresh()
 	if show_intro:
@@ -163,10 +167,70 @@ func _ready() -> void:
 		$Ui.add_child(intro)
 
 
+## カードが変わったら（ランの始めと PRAY のあと）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
+## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
+## 不死鳥は増えた分だけ復活を足す。盤面の素材の率はこれから作る列から効く。
+func _apply_cards(old: Dictionary) -> void:
+	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
+	for block: Rules.Block in Cards.CRUSH_IDS:
+		_board.dig_time_rates[block] = Cards.dig_time_rate(cards, block)
+	_player.speed = Rules.player_speed * Cards.move_speed(cards)
+	_dig_shape = Cards.range_shape(cards)
+	_drill_shape = Cards.drill_shape(cards)
+	_pause_menu.show_abilities(Cards.abilities(cards))
+	time_left += maxf(0.0, Cards.extra_seconds(cards) - Cards.extra_seconds(old))
+	if Cards.freeze_interval(old) <= 0.0:
+		_freeze_wait = Cards.freeze_interval(cards)
+	if Cards.meteor_interval(old) <= 0.0:
+		_meteor_wait = Cards.meteor_interval(cards)
+	if Cards.golden_interval(old) <= 0.0:
+		_golden_wait = Cards.golden_interval(cards)
+	if Cards.magnet_interval(old) <= 0.0:
+		_magnet_wait = Cards.magnet_interval(cards)
+	_revives += maxi(0, Cards.revives(cards) - Cards.revives(old))
+
+
+## 灰を払って1回引き、結果の窓を出してゲームを止める。灰が足りなければボタンを揺らして断る。
+## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
+func pray() -> void:
+	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused:
+		return
+	if ash < Gacha.cost(1):
+		_hud.deny_pray()
+		Audio.play(&"menu_select", 0.7)
+		return
+	var before := cards.duplicate()
+	var ash_before := ash
+	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare)
+	_pulls += 1
+	_got_rare = result.got_rare
+	ash += result.refund - Gacha.cost(1)
+	cards = result.cards
+	_apply_cards(before)
+	_hud.show_ash(ash)
+	pray_window = PRAY.instantiate()
+	pray_window.in_run = true
+	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
+	pray_window.z_index = 2
+	pray_window.closed.connect(_on_pray_closed)
+	$Ui.add_child(pray_window)
+	pray_window.show_run_results(before, result, ash_before, ash)
+	get_tree().paused = true
+	Audio.play_run_pray_music()
+
+
+func _on_pray_closed() -> void:
+	pray_window.queue_free()
+	get_tree().paused = false
+	Audio.resume_run_music()
+
+
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
 func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
+	_hud.show_ash(ash)
 
 
 func _process(delta: float) -> void:
@@ -178,8 +242,9 @@ func _process(delta: float) -> void:
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
-	# 遊び方を出している間はもう止まっているので、一時停止は重ねない。
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible and not is_instance_valid(intro):
+	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
+			and not is_instance_valid(intro) and not is_instance_valid(pray_window):
 		_pause_menu.open()
 
 
@@ -187,6 +252,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not _over:
 		get_viewport().set_input_as_handled()
 		_on_pause_pressed()
+	elif event.is_action_pressed("pray") and not event.is_echo():
+		# 開いた窓が同じ Space を「飛ばす」と受けないよう、先に受けたことにする。
+		get_viewport().set_input_as_handled()
+		pray()
 
 
 ## Esc と右上の「II」（0078、0085）で、音を鳴らして一時停止を開く。ゲームオーバーのあとと一時停止中は開かない。
@@ -257,6 +326,11 @@ func add_heat(amount: float) -> void:
 	total_heat += amount
 	_inflow.append(Vector2(elapsed, amount))
 	if heat >= Rules.target_heat(phase):
+		# クリアしたときの残り秒数とフェーズで、ランの灰をもらう（#149）。
+		var gain := Rules.clear_ash(maxf(time_left, 0.0), phase, Cards.ash_multiplier(cards))
+		ash += gain
+		_hud.show_ash(ash)
+		_hud.float_ash(gain)
 		_inflow.clear()
 		_effects.ring(_campfire.position, 120.0, CLEAR_COLOR, 0.6)
 		var over := heat - Rules.target_heat(phase)

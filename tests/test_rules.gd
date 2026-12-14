@@ -189,6 +189,28 @@ func _init() -> void:
 		if i > 0:
 			order_ok = order_ok and Gacha.RARITY_ORDER.find(rows[i - 1].rarity) <= Gacha.RARITY_ORDER.find(rows[i].rarity)
 	_check(total == 1000 and order_ok, "the summary counts every card, rarest first")
+	# ラン中の PRAY は1回ずつ引くので、引いた枚数と R 以上が出たかを渡して保証を続ける（#149）。
+	var singles: Array[Dictionary] = []
+	var pulls := 0
+	var got_rare := false
+	for i in 1000:
+		var single := Gacha.pull({}, 1, rng, pulls, got_rare)
+		pulls += 1
+		got_rare = single.got_rare
+		singles.append(single.draws[0])
+	var single_guaranteed := true
+	for block in 100:
+		single_guaranteed = single_guaranteed and range(block * 10, block * 10 + 10).any(func(i: int) -> bool: return singles[i].rarity != "N")
+	_check(single_guaranteed, "single pulls in a run still hold an R or better every 10")
+
+	# フェーズクリアでもらうランの灰（#149）: max(1, round((2 + 残り秒×0.5 + フェーズ×0.5) × 倍率))。
+	_check(Rules.clear_ash(10.0, 1) == 8 and Rules.clear_ash(0.0, 3) == 4, "clearing gives 2 + half the seconds left + half the phase")
+	_check(Rules.clear_ash(10.0, 1, 1.35) == 10, "ash cards raise the clear ash before rounding")
+	Rules.clear_ash_base = 0.0
+	Rules.clear_ash_per_phase = 0.0
+	_check(Rules.clear_ash(0.0, 1) == 1, "a clear always gives at least 1 ash")
+	Rules.clear_ash_base = 2.0
+	Rules.clear_ash_per_phase = 0.5
 
 	# 火の大きさ（0087）: フェーズの始めはロウソク、目標で焚き火、勢いで山火事へ。上限 1。
 	_check(is_equal_approx(Campfire.size_for(0.0, 1.0), 0.1), "a new phase starts as a candle")

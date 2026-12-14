@@ -9,6 +9,12 @@ static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
 static var player_speed := 100.0
 static var start_ash := 50
+## ランの灰（#149）: 始めの量、フェーズクリアでもらう量の式の係数、PRAY 1回の値段。
+static var run_start_ash := 10
+static var clear_ash_base := 2.0
+static var clear_ash_per_second := 0.5
+static var clear_ash_per_phase := 0.5
+static var pray_cost := 5
 ## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
 static var rush_rate := 6.0
 static var rush_ramp_seconds := 0.3
@@ -64,3 +70,8 @@ static func scroll_speed(phase: int) -> float:
 ## multiplier はカード（灰拾い・灰の恵み）の倍率。切り捨ての前に掛ける。
 static func ash_for(phase: int, total_heat: float, multiplier := 1.0) -> int:
 	return maxi(1, floori(((phase - 1) * 8 + total_heat / 12.0 + 2.0) * multiplier))
+
+
+## フェーズクリアでもらうランの灰（#149、試作の式）。seconds_left はクリアしたときの残り秒数、phase はクリアしたフェーズ。
+static func clear_ash(seconds_left: float, phase: int, multiplier := 1.0) -> int:
+	return maxi(1, roundi((clear_ash_base + clear_ash_per_second * seconds_left + clear_ash_per_phase * phase) * multiplier))

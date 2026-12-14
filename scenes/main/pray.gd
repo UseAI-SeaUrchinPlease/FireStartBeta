@@ -7,9 +7,12 @@ extends Control
 ## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
 ## 窓の下には残りの灰と「もう1回」「もう10連」も出し、窓を閉じずに同じ回数で引き直せる（0080）。
 ## 初めて手に入れたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
+## ラン中の PRAY（#149）は in_run にして、PRAY の画面は出さず結果の窓だけを盤面の上に出す。灰はランの灰で、「もう〇」は出さない。
 
 signal back_pressed
 signal zukan_pressed
+## ラン中の結果の窓を閉じた。
+signal closed
 
 const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
@@ -50,11 +53,14 @@ var _ash := AshCount.new()
 ## 結果の窓の中の、残りの灰と「もう〇」のボタン（0080）。
 var _window_ash := AshCount.new()
 var _again: Button
+## ラン中の PRAY か。add_child の前に入れる。
+var in_run := false
 
 
 func _ready() -> void:
-	# 図鑑から戻ったときは、鳴っているガチャの曲を続ける（0060）。
-	Audio.play_pray_music()
+	# 図鑑から戻ったときは、鳴っているガチャの曲を続ける（0060）。ラン中は Mining が入れ替える。
+	if not in_run:
+		Audio.play_pray_music()
 	_rng.randomize()
 	%BackButton.pressed.connect(_on_back)
 	%ZukanButton.pressed.connect(_on_zukan)
@@ -109,7 +115,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	# ラン中は一時停止のキー（Esc）でも閉じる。
+	if event.is_action_pressed("ui_cancel") or (in_run and event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
 		# 大写しの間は Esc で閉じない（0084）。
 		if closeup:
@@ -138,6 +145,8 @@ func _has_rarity(rarity: String) -> bool:
 
 
 func _refresh() -> void:
+	if in_run:
+		return
 	_ash.count_to(MetaProgress.ash)
 	_window_ash.count_to(MetaProgress.ash)
 	for count in _buttons:
@@ -170,6 +179,22 @@ func _on_pull(count: int) -> void:
 	var result := MetaProgress.pray(count, _rng)
 	if result.is_empty():
 		return
+	show_results(before, result)
+	_pulled_with = count
+	if not _again or _again.get_meta("count", 0) != count:
+		_make_again(count)
+		_again.set_meta("count", count)
+	_refresh()
+
+
+## ラン中の PRAY の結果を出す。窓の灰は払う前の数から、引いたあとの数へ数える。
+func show_run_results(before: Dictionary, result: Dictionary, ash_before: int, ash_after: int) -> void:
+	_window_ash.show_value(ash_before)
+	show_results(before, result)
+	_window_ash.count_to(ash_after)
+
+
+func show_results(before: Dictionary, result: Dictionary) -> void:
 	# 引き直しで、前の結果の光や揺れが残らないようにする。
 	skip_presentation()
 	for child in %Results.get_children():
@@ -183,11 +208,6 @@ func _on_pull(count: int) -> void:
 		show_info(draws[0])
 	else:
 		_present_summary(before, draws, result.refund)
-	_pulled_with = count
-	if not _again or _again.get_meta("count", 0) != count:
-		_make_again(count)
-		_again.set_meta("count", count)
-	_refresh()
 	$Margin.hide()
 	%ResultLayer.show()
 
@@ -198,9 +218,11 @@ func close_results() -> void:
 	_run += 1
 	skip_presentation()
 	%ResultLayer.hide()
-	$Margin.show()
+	$Margin.visible = not in_run
 	for child in %Results.get_children():
 		child.queue_free()
+	if in_run:
+		closed.emit()
 
 
 func _show_tiles(draws: Array[Dictionary]) -> void:
