@@ -236,6 +236,14 @@ func _run_cracks() -> void:
 		before.sort()
 		shapes[before] = true
 	_check(shapes.size() == Board.CRACK_VARIANTS, "every variant has its own shape")
+	for block: Rules.Block in Board.TEXTURES:
+		var image := Board.TEXTURES[block].get_image().get_region(Rect2i(Board.TEXTURE_REGIONS[block]))
+		image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var average := image.get_pixel(0, 0)
+		var crack := Board.crack_color(block)
+		_check(crack.v < average.v * 0.5 and crack.s >= average.s - 0.01,
+			"%s cracks are a darker, at least as vivid shade of the block" % Rules.Block.keys()[block])
+	_check(Board.crack_color(Rules.Block.STONE).s < 0.1, "grey stone cracks stay grey")
 	_check(Board.crack_variant(Vector2i(12, 3)) == Board.crack_variant(Vector2i(12, 3)), "a block keeps its crack shape")
 	var used := {}
 	for x in 20:

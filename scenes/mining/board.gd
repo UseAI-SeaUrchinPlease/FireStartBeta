@@ -32,7 +32,10 @@ const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
 ## 掘っている途中のブロックに重ねる明るさ。
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
 ## ヒビ。素材の絵と同じ 16×16 のドット（32px のマスで 2px）に描き、掘る進みで4段階に伸びる（0090）。
-const CRACK_COLOR := Color(0.08, 0.05, 0.05, 0.85)
+## ヒビの色は素材の絵の平均の色から作る。明るさに CRACK_VALUE を掛け、鮮やかさに CRACK_SATURATION を掛ける（灰の石は灰のまま暗くなる）。
+const CRACK_VALUE := 0.35
+const CRACK_SATURATION := 1.4
+const CRACK_ALPHA := 0.9
 ## ヒビの右下のふちに重ねる明るさ。割れ目の厚みに見せる。
 const CRACK_EDGE_COLOR := Color(1, 1, 1, 0.22)
 const CRACK_GRID := 16
@@ -44,6 +47,8 @@ const CRACK_STEPS: Array[int] = [3, 3, 3, 4]
 
 ## ヒビの形（CRACK_VARIANTS 個）。1つの形は {Vector2i ドット: 出てくる段階 1〜4}。初めて使うときに作る。
 static var _crack_patterns: Array[Dictionary] = []
+## 素材ごとのヒビの色。初めて使うときに絵から作る。
+static var _crack_colors: Dictionary[Rules.Block, Color] = {}
 
 ## 素材ごとの採掘時間に掛ける倍率（砕きのカード）。ない素材は 1。
 var dig_time_rates: Dictionary[Rules.Block, float] = {}
@@ -206,7 +211,7 @@ func _draw() -> void:
 				draw_rect(rect, DIGGING_TINT)
 			if golden:
 				draw_rect(rect, GOLDEN_TINT)
-			draw_cracks(self, rect, progress, crack_variant(cell))
+			draw_cracks(self, rect, progress, crack_variant(cell), block)
 
 
 ## マスが使うヒビの形。同じマスはいつも同じ形になる。
@@ -230,7 +235,7 @@ static func crack_dots(variant: int, stage: int) -> Array[Vector2i]:
 
 
 ## 掘る進み（0〜1）に合わせたヒビ。タイトルの鉱夫が掘るブロックも同じに描く（0089）。
-static func draw_cracks(canvas: CanvasItem, rect: Rect2, progress: float, variant: int) -> void:
+static func draw_cracks(canvas: CanvasItem, rect: Rect2, progress: float, variant: int, block: Rules.Block) -> void:
 	var dots := crack_dots(variant, crack_stage(progress))
 	if dots.is_empty():
 		return
@@ -242,8 +247,19 @@ static func draw_cracks(canvas: CanvasItem, rect: Rect2, progress: float, varian
 		var edge := dot + Vector2i(1, 1)
 		if not on.has(edge) and edge.x < CRACK_GRID and edge.y < CRACK_GRID:
 			canvas.draw_rect(Rect2(rect.position + Vector2(edge) * size, size), CRACK_EDGE_COLOR)
+	var color := crack_color(block)
 	for dot in dots:
-		canvas.draw_rect(Rect2(rect.position + Vector2(dot) * size, size), CRACK_COLOR)
+		canvas.draw_rect(Rect2(rect.position + Vector2(dot) * size, size), color)
+
+
+## 素材のヒビの色: 絵の平均の色を暗く、鮮やかにしたもの。
+static func crack_color(block: Rules.Block) -> Color:
+	if not _crack_colors.has(block):
+		var image := TEXTURES[block].get_image().get_region(Rect2i(TEXTURE_REGIONS[block]))
+		image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var average := image.get_pixel(0, 0)
+		_crack_colors[block] = Color.from_hsv(average.h, minf(average.s * CRACK_SATURATION, 1.0), average.v * CRACK_VALUE, CRACK_ALPHA)
+	return _crack_colors[block]
 
 
 static func _crack_pattern(variant: int) -> Dictionary:
