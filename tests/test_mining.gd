@@ -724,6 +724,47 @@ func _run_deck() -> void:
 	_check(mining._meteor_wait == 0.0 and mining._magnet_wait > 0.0, "a timed card taken out stops, the one left keeps waiting")
 	mining.queue_free()
 
+	# 自動の Lv アップ（#151）: デッキのカードが出たら Lv が上がり、窓に UP、閉じたら枠が光る。上限のカードは出ない。
+	var all_n := {}
+	for card in Gacha._cards_of("N"):
+		all_n[card.id] = 1
+	mining = _start(all_n)
+	var maxed: String = mining.deck[0]
+	mining.cards[maxed] = Cards.MAX_LEVEL
+	mining.ash = Gacha.cost(1) * 60
+	var up_slot := -1
+	var refunded := false
+	for i in 60:
+		var levels := mining.cards.duplicate()
+		var ash_before := mining.ash
+		mining.pray()
+		window = mining.pray_window
+		# 上限のカードが出たら灰が戻る。デッキの外に上限のカードはないので、戻ったら上限のデッキのカードが出たことになる。
+		refunded = refunded or mining.ash > ash_before - Gacha.cost(1)
+		for slot in mining.deck.size():
+			if levels.has(mining.deck[slot]) and mining.cards[mining.deck[slot]] == levels[mining.deck[slot]] + 1:
+				up_slot = slot
+		var tags := window.get_node("%Results").find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+		window.close_results()
+		if up_slot >= 0:
+			_check(tags.has("UP") and mining.get_node("%Hud").deck_view._glow[up_slot] > 0.0,
+				"a deck card that comes up levels up by itself, shows UP and its slot lights up")
+			break
+	_check(up_slot >= 0, "a deck card comes up within 60 pulls")
+	mining.queue_free()
+	mining = _start(all_n)
+	for id in all_n:
+		mining.cards[id] = Cards.MAX_LEVEL
+	mining.ash = Gacha.cost(1) * 60
+	for i in 60:
+		var ash_before := mining.ash
+		mining.pray()
+		refunded = refunded or mining.ash > ash_before - Gacha.cost(1)
+		mining.pray_window.close_results()
+	_check(not refunded and mining.cards.values().all(func(level: int) -> bool: return level == Cards.MAX_LEVEL),
+		"deck cards at the cap are never drawn")
+	mining.queue_free()
+
 
 ## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
 func _run_pray_again() -> void:

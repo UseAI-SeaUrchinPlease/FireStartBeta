@@ -219,7 +219,12 @@ func pray() -> void:
 		return
 	var before := cards.duplicate()
 	var ash_before := ash
-	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare)
+	# デッキで上限のカードは出ない（#151）。
+	var maxed: Array[String] = []
+	for id in deck:
+		if id != "" and Cards.level(cards, id) >= Cards.MAX_LEVEL:
+			maxed.append(id)
+	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare, maxed)
 	_pulls += 1
 	_got_rare = result.got_rare
 	ash += result.refund - Gacha.cost(1)

@@ -18,20 +18,21 @@ static func cost(count: int) -> int:
 
 ## count 枚引いた結果。cards は書き換えない。
 ## 1回ずつ引くラン中の PRAY は、それまでに引いた枚数 pulled と、今の10枚のうちに R 以上が出たか got_rare を渡して保証を続ける。
+## excluded の id は抽選から抜く（デッキで上限のカード。#151）。
 ## 戻り値: {"cards": 引いたあとの {id: レベル}, "draws": [{id, rarity, level, new, refund}], "refund": 灰の合計, "got_rare": 次に渡す got_rare}
-static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator, pulled := 0, got_rare := false) -> Dictionary:
+static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator, pulled := 0, got_rare := false, excluded: Array[String] = []) -> Dictionary:
 	var result := cards.duplicate()
 	var draws: Array[Dictionary] = []
 	var refund := 0
 	for i in count:
-		var rarity := _roll_rarity(rng)
+		var rarity := _roll_rarity(rng, excluded)
 		if (pulled + i + 1) % GUARANTEE_EVERY == 0:
 			if not got_rare and rarity == "N":
-				rarity = "R"
+				rarity = _lowest_rare(excluded)
 			got_rare = false
 		elif rarity != "N":
 			got_rare = true
-		var pool := _cards_of(rarity)
+		var pool := _cards_of(rarity, excluded)
 		var id: String = pool[rng.randi_range(0, pool.size() - 1)].id
 		var level := Cards.level(result, id)
 		var draw := {"id": id, "rarity": rarity, "new": level == 0, "refund": 0}
@@ -67,14 +68,14 @@ static func summarize(before: Dictionary, draws: Array[Dictionary]) -> Array[Dic
 
 
 ## カードが1枚もないレア度は抜いて、残りの重みで引く。
-static func _roll_rarity(rng: RandomNumberGenerator) -> String:
+static func _roll_rarity(rng: RandomNumberGenerator, excluded: Array[String] = []) -> String:
 	var total := 0
 	for rarity in RARITY_ORDER:
-		if not _cards_of(rarity).is_empty():
+		if not _cards_of(rarity, excluded).is_empty():
 			total += WEIGHTS[rarity]
 	var x := rng.randi_range(0, total - 1)
 	for rarity in RARITY_ORDER:
-		if _cards_of(rarity).is_empty():
+		if _cards_of(rarity, excluded).is_empty():
 			continue
 		x -= WEIGHTS[rarity]
 		if x < 0:
@@ -82,9 +83,17 @@ static func _roll_rarity(rng: RandomNumberGenerator) -> String:
 	return "N"
 
 
-static func _cards_of(rarity: String) -> Array[Dictionary]:
+## 保証で N から上げるレア度。R が全部抜けていたら SR、SR もなければ SSR。どれもなければ N のまま。
+static func _lowest_rare(excluded: Array[String]) -> String:
+	for rarity in ["R", "SR", "SSR"]:
+		if not _cards_of(rarity, excluded).is_empty():
+			return rarity
+	return "N"
+
+
+static func _cards_of(rarity: String, excluded: Array[String] = []) -> Array[Dictionary]:
 	var pool: Array[Dictionary] = []
 	for card in Cards.ALL:
-		if card.rarity == rarity:
+		if card.rarity == rarity and not excluded.has(card.id):
 			pool.append(card)
 	return pool
