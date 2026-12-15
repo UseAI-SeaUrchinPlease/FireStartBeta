@@ -15,8 +15,10 @@ static var clear_ash_base := 2.0
 static var clear_ash_per_second := 0.5
 static var clear_ash_per_phase := 0.5
 static var pray_cost := 5
-## ランの始めのデッキの枠の数（#150）。
+## ランの始めのデッキの枠の数（#150）。deck_slot_every フェーズ進むごとに1つ増え、deck_slot_cap で止まる（#152）。
 static var deck_slots := 5
+static var deck_slot_every := 10
+static var deck_slot_cap := 10
 ## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
 static var rush_rate := 6.0
 static var rush_ramp_seconds := 0.3
@@ -53,6 +55,11 @@ static var heat: Dictionary[Block, float] = {
 	Block.GOLD: 8.0,
 	Block.DIAMOND: 10.0,
 }
+
+
+## そのフェーズのデッキの枠の数。フェーズ 11・21… に入るたびに1つ増える（every 10 のとき）。
+static func deck_slots_at(phase: int) -> int:
+	return mini(deck_slot_cap, deck_slots + (phase - 1) / deck_slot_every)
 
 
 static func target_heat(phase: int) -> float:
