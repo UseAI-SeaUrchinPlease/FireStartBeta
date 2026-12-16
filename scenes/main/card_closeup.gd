@@ -2,26 +2,25 @@ class_name CardCloseup
 extends Control
 ## PRAY で初めて見つけたカードを、真ん中に2倍で大きく出す（0084）。
 ## 説明なしで演出つきで真ん中に出て、演出が終わるとカードが左へ寄り、右に名前・レア度・効果が出る。
-## 説明が出てから CLOSE_LOCK_SECONDS たつと press() で閉じる。演出の途中の press() は演出を飛ばして説明を出す。
+## 説明が出たら press() で閉じる。演出の途中の press() は演出を飛ばして説明を出す（#133）。
 ## from のカードがあればそこから出てそこへ戻り、なければその場で縮んで消える。
 
 signal closed
 
-enum State { INTRO, READING, READY, CLOSING }
+enum State { INTRO, READY, CLOSING }
 
 const CARD_SCALE := 2.0
 const DIM_ALPHA := 0.8
 ## 真ん中に着くまで・NEW を押すまで・左へ寄り始めるまで（演出の始めからの秒数）と、寄る秒数。
-const ARRIVE_SECONDS := 0.35
-const STAMP_AT := 0.5
+const ARRIVE_SECONDS := 0.2
+const STAMP_AT := 0.3
 const STAMP_SECONDS := 0.15
-const SLIDE_AT := 1.2
-const SLIDE_SECONDS := 0.3
+const SLIDE_AT := 0.5
+const SLIDE_SECONDS := 0.2
 const INTRO_SECONDS := SLIDE_AT + SLIDE_SECONDS
-## 説明が出てから閉じられるまで（読まずに連打で閉じないように）。
-const CLOSE_LOCK_SECONDS := 0.5
-const CLOSE_SECONDS := 0.25
-const BURST_SECONDS := 0.55
+const CLOSE_SECONDS := 0.15
+## 着いてから演出の終わりまでに収める（途中で切れないように）。
+const BURST_SECONDS := INTRO_SECONDS - ARRIVE_SECONDS
 ## 左へ寄ったカードの左端と、右の説明の左端・幅（px）。
 const CARD_LEFT := 80.0
 const TEXT_LEFT := 272.0
@@ -48,7 +47,6 @@ var _intro: Tween
 var _burst: PrayBurst
 var _glow := 0.0
 var _spin := 0.0
-var _lock := 0.0
 
 
 func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
@@ -136,7 +134,7 @@ func _ready() -> void:
 	_intro.tween_property(stamp, "scale", Vector2.ONE, STAMP_SECONDS).from(Vector2.ONE * 2.5).set_delay(STAMP_AT)
 	_intro.tween_property(stamp, "modulate:a", 1.0, STAMP_SECONDS * 0.5).set_delay(STAMP_AT)
 	_intro.tween_property(_holder, "position", _at(_left_center()), SLIDE_SECONDS).set_delay(SLIDE_AT).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_intro.tween_property(_text, "modulate:a", 1.0, 0.2).set_delay(SLIDE_AT + 0.1)
+	_intro.tween_property(_text, "modulate:a", 1.0, SLIDE_SECONDS).set_delay(SLIDE_AT)
 	_intro.chain().tween_callback(_show_text)
 
 
@@ -144,14 +142,9 @@ func _process(delta: float) -> void:
 	_spin += delta * 0.5
 	_halo.queue_redraw()
 	_place_stamp()
-	if state == State.READING:
-		_lock -= delta
-		if _lock <= 0.0:
-			state = State.READY
-			create_tween().tween_property(_hint, "modulate:a", 1.0, 0.2)
 
 
-## クリック・Enter・Space。演出の途中なら飛ばし、読める時間がたっていれば閉じる。
+## クリック・Enter・Space。演出の途中なら飛ばし、説明が出ていれば閉じる。
 func press() -> void:
 	match state:
 		State.INTRO:
@@ -175,7 +168,7 @@ func close() -> void:
 	tween.chain().tween_callback(_finish)
 
 
-## 演出の終わり（飛ばしたときも）: カードを左、説明を右に置き、読める時間を数え始める。
+## 演出の終わり（飛ばしたときも）: カードを左、説明を右に置き、閉じられるようにする。
 func _show_text() -> void:
 	if _intro and _intro.is_valid():
 		_intro.kill()
@@ -189,8 +182,8 @@ func _show_text() -> void:
 	stamp.modulate.a = 1.0
 	_text.modulate.a = 1.0
 	_glow = 1.0
-	_lock = CLOSE_LOCK_SECONDS
-	state = State.READING
+	_hint.modulate.a = 1.0
+	state = State.READY
 
 
 func _finish() -> void:
