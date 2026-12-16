@@ -1,5 +1,6 @@
 # main と dev のどちらかに push すると両方を書き出し、main をサイトのトップ、dev を /dev/ に置く。
 # どちらかの書き出しに失敗したら公開しない（docs/decisions/0005）。
+# 書き出す前に project.godot へコミットの短いハッシュを書き込み、タイトルの左上に出す（0097）。
 name: Deploy web build to GitHub Pages
 
 on:
@@ -19,6 +20,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # 書き出すファイルの名前に入れる印。公開のたびに名前を変え、キャッシュの古いファイルと混ざらないようにする（0097）。
+      TAG: r${{ github.run_number }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -45,16 +49,24 @@ jobs:
       - name: Export main build to the site root
         run: |
           mkdir -p build/web
+          version=$(git -C main rev-parse --short=7 HEAD)
+          sed -i "/^\[application\]$/a config/version=\"$version\"" main/project.godot
+          grep -q "^config/version=\"$version\"$" main/project.godot
           godot --headless --path main --import
-          godot --headless --path main --export-release "Web" "$GITHUB_WORKSPACE/build/web/index.html"
-          test -f build/web/index.html
+          godot --headless --path main --export-release "Web" "$GITHUB_WORKSPACE/build/web/game-$TAG.html"
+          mv "build/web/game-$TAG.html" build/web/index.html
+          for ext in pck wasm js; do test -f "build/web/game-$TAG.$ext"; done
 
       - name: Export dev build to /dev/
         run: |
           mkdir -p build/web/dev
+          version=$(git -C dev rev-parse --short=7 HEAD)
+          sed -i "/^\[application\]$/a config/version=\"$version\"" dev/project.godot
+          grep -q "^config/version=\"$version\"$" dev/project.godot
           godot --headless --path dev --import
-          godot --headless --path dev --export-release "Web" "$GITHUB_WORKSPACE/build/web/dev/index.html"
-          test -f build/web/dev/index.html
+          godot --headless --path dev --export-release "Web" "$GITHUB_WORKSPACE/build/web/dev/game-$TAG.html"
+          mv "build/web/dev/game-$TAG.html" build/web/dev/index.html
+          for ext in pck wasm js; do test -f "build/web/dev/game-$TAG.$ext"; done
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -523,8 +523,20 @@ func _run_how_to_play() -> void:
 		and title.get_node("%BestLabel").text == "最高フェーズ 4", "the title has no PRAY or ash and shows the best phase")
 	_check(title.get_node("%ZukanButton").global_position.y == title.get_node("%PlayButton").global_position.y,
 		"the book button lines up with PLAY")
+	_check(title.get_node("%VersionLabel").text == "", "the title shows no version when the build has none")
 	title.queue_free()
 	MetaProgress.reset_progress()
+
+	# 版（0097）: 公開のワークフローが書いた短いハッシュを左上に出す。
+	ProjectSettings.set_setting("application/config/version", "3f2a1c9")
+	title = TITLE.instantiate()
+	add_child(title)
+	await get_tree().process_frame
+	var version: Label = title.get_node("%VersionLabel")
+	_check(version.text == "3f2a1c9" and version.get_global_rect().position.x < 40.0 and version.get_global_rect().position.y < 40.0,
+		"the title shows the build's short hash in the top left")
+	ProjectSettings.set_setting("application/config/version", null)
+	title.queue_free()
 
 ## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
 func _run_banners() -> void:
@@ -1145,7 +1157,8 @@ func _run_tuning(title: Title) -> void:
 	_check(Tuning.is_changed("player_speed") and not row.reset.disabled, "the screen changes Rules")
 	var band: TuningBand = title._band
 	band.refresh()
-	_check(band.shown and title.get_node("Top").offset_top > 10.0, "the red band shows and the title moves below it")
+	_check(band.shown and title.get_node("Top").offset_top > 10.0 and title.get_node("%VersionLabel").offset_top == 10.0 + TuningBand.HEIGHT,
+		"the red band shows and the title and its version move below it")
 	row.reset.pressed.emit()
 	band.refresh()
 	_check(not Tuning.is_changed("player_speed") and not band.shown, "the row resets and the band goes away")
