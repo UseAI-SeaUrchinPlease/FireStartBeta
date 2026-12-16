@@ -21,10 +21,6 @@ func _init() -> void:
 	_check(is_equal_approx(Rules.warning_tick_interval(0.0), 0.25), "the warning ticks fastest at zero")
 	_check(Rules.warning_tick_interval(20.0) == 1.0 and Rules.warning_tick_interval(-1.0) == 0.25, "the interval stays between slow and fast")
 
-	_check(Rules.ash_for(1, 0.0) == 2, "a run that dies at once still gives 2 ash")
-	_check(Rules.ash_for(3, 120.0) == 28, "ash is (n-1)*8 + heat/12 + 2")
-	_check(Rules.ash_for(3, 120.0, 1.35) == 37, "the card multiplier applies before rounding down")
-
 	var a := ColumnGenerator.new(42)
 	var b := ColumnGenerator.new(42)
 	var same := true
@@ -146,7 +142,7 @@ func _init() -> void:
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 
 	var bless := Cards.find("bless")
-	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未所持"]), "a card you do not own stays hidden")
+	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未発見"]), "a card you have not found stays hidden")
 	var shown := Cards.book_lines(bless, 2)
 	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("1ブロックで3個") and shown[3].ends_with("？？？"),
 		"the book shows effects up to your level and hides the rest")
@@ -176,19 +172,7 @@ func _init() -> void:
 	var full := {}
 	for card in Cards.ALL:
 		full[card.id] = Cards.MAX_LEVEL
-	var refunded := Gacha.pull(full, 10, rng)
-	var expected_refund := 0
-	for draw: Dictionary in refunded.draws:
-		expected_refund += Gacha.REFUNDS[draw.rarity]
-	_check(refunded.refund == expected_refund and refunded.cards == full, "cards at the cap turn into ash")
-	var rows := Gacha.summarize({}, draws)
-	var total := 0
-	var order_ok := true
-	for i in rows.size():
-		total += rows[i].count
-		if i > 0:
-			order_ok = order_ok and Gacha.RARITY_ORDER.find(rows[i - 1].rarity) <= Gacha.RARITY_ORDER.find(rows[i].rarity)
-	_check(total == 1000 and order_ok, "the summary counts every card, rarest first")
+	_check(Gacha.pull(full, 10, rng).cards == full, "cards at the cap stay at the cap")
 	# ラン中の PRAY は1回ずつ引くので、引いた枚数と R 以上が出たかを渡して保証を続ける（#149）。
 	var singles: Array[Dictionary] = []
 	var pulls := 0

@@ -8,7 +8,6 @@ enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER }
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
 static var player_speed := 100.0
-static var start_ash := 50
 ## ランの灰（#149）: 始めの量、フェーズクリアでもらう量の式の係数、PRAY 1回の値段。
 static var run_start_ash := 10
 static var clear_ash_base := 2.0
@@ -74,11 +73,6 @@ static func warning_tick_interval(time_left: float) -> float:
 
 static func scroll_speed(phase: int) -> float:
 	return base_scroll_speed * (1.0 + 0.12 * (phase - 1))
-
-
-## multiplier はカード（灰拾い・灰の恵み）の倍率。切り捨ての前に掛ける。
-static func ash_for(phase: int, total_heat: float, multiplier := 1.0) -> int:
-	return maxi(1, floori(((phase - 1) * 8 + total_heat / 12.0 + 2.0) * multiplier))
 
 
 ## フェーズクリアでもらうランの灰（#149、試作の式）。seconds_left はクリアしたときの残り秒数、phase はクリアしたフェーズ。

@@ -10,7 +10,6 @@ const ROWS: Array[Dictionary] = [
 	{"key": "phase_seconds", "label": "フェーズの長さ（秒）", "step": 1.0, "min": 1.0, "note": "次のフェーズから効く"},
 	{"key": "base_scroll_speed", "label": "スクロールの速さ（px/秒）", "step": 1.0, "min": 1.0},
 	{"key": "player_speed", "label": "移動速度（px/秒）", "step": 5.0, "min": 5.0, "note": "ラン中は閉じたときに効く"},
-	{"key": "start_ash", "label": "新しいセーブの灰", "step": 1.0, "min": 0.0, "note": "次のデータ初期化から効く"},
 	{"key": "run_start_ash", "label": "ランの始めの灰", "step": 1.0, "min": 0.0, "note": "次のランから効く"},
 	{"key": "clear_ash_base", "label": "クリアの灰・基本", "step": 0.5, "min": 0.0},
 	{"key": "clear_ash_per_second", "label": "クリアの灰・残り1秒ごと", "step": 0.1, "min": 0.0},

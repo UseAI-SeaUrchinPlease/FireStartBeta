@@ -1,7 +1,7 @@
 # 0079 タイトルとタイトルから開いた図鑑で、届いた theme を鳴らす
 
 - 日付: 2026-12-09
-- 状態: 確定
+- 状態: 置き換え: 0095（PRAY の画面はなく、タイトルへはゲームオーバーから戻る）。ほかは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#94](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/94)
 
