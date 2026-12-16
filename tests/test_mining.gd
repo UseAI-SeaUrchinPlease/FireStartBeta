@@ -172,6 +172,7 @@ func _run() -> void:
 	await _run_how_to_play()
 	_run_banners()
 	await _run_pray_again()
+	await _run_run_pray()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -599,6 +600,58 @@ func _run_banners() -> void:
 		"a new card banner takes a free height, not the one still in use")
 	_check(hud.card_banners.size() == 2 and hud.card_banners.all(func(banner: Variant) -> bool: return is_instance_valid(banner)),
 		"freed card banners drop out of the list")
+	mining.queue_free()
+
+
+## ラン中の PRAY（#149）: ランの灰で1回引き、結果の窓を閉じるまでゲームを止める。
+func _run_run_pray() -> void:
+	Rules.base_scroll_speed = 24.0
+	# どのカードも持っている状態で引き、初めてのカードの大写し（閉じるまで Esc が効かない）を出さない。
+	var given := {}
+	for card in Cards.ALL:
+		given[card.id] = 1
+	var mining := _start(given)
+	var hud: Hud = mining.get_node("%Hud")
+	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
+	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
+	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
+	mining.add_heat(Rules.target_heat(1))
+	_check(mining.ash == ash and hud.pray_ash.value == ash, "clearing a phase gives ash for the seconds left and the phase")
+	mining.ash = Gacha.cost(1) - 1
+	mining.pray()
+	_check(not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) - 1 and not get_tree().paused,
+		"without enough ash PRAY says no")
+	mining.ash = Gacha.cost(1)
+	await _press_key(KEY_SPACE)
+	_check(is_instance_valid(mining.pray_window) and get_tree().paused, "Space pulls a card and stops the game")
+	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)
+	_check(mining.ash == 0 and levels.call(mining.cards) == levels.call(given) + 1 and given.values().all(func(level: int) -> bool: return level == 1),
+		"the card works in this run without touching the cards passed in")
+	_check(mining.pray_window.get_node("%ResultLayer").visible and not mining.pray_window.get_node("Margin").visible,
+		"only the result window shows over the board")
+	_check(Audio.music in Audio.PRAY_MUSIC, "the pray music plays while the result is open")
+	mining.set_process(true)
+	var time_left := mining.time_left
+	var scroll := mining.scroll_x
+	await get_tree().create_timer(0.3).timeout
+	_check(mining.time_left == time_left and mining.scroll_x == scroll, "the timer and the scroll wait while the result is open")
+	await _press_key(KEY_ESCAPE)
+	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and not mining.get_node("%PauseMenu").visible,
+		"Esc closes the result and goes back to the run")
+	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "the mining music comes back")
+	await get_tree().create_timer(0.2).timeout
+	_check(mining.time_left < time_left and mining.scroll_x > scroll, "the run moves on after the result closes")
+	mining.queue_free()
+	Rules.base_scroll_speed = 0.0
+
+	# ランの途中で入ったカード: 延長は今のフェーズにも足し、時間で発動するカードは待ちを丸ごと待つ。不死鳥は増えた分だけ。
+	mining = _start({"phoenix": 1})
+	time_left = mining.time_left
+	mining.cards = {"phoenix": 2, "time": 2, "meteor": 1}
+	mining._apply_cards({"phoenix": 1})
+	_check(mining.time_left == time_left + 2.0, "a new time card adds its seconds to this phase too")
+	_check(mining._meteor_wait == Cards.meteor_interval(mining.cards) and mining._revives == 2,
+		"a new timed card waits a full interval and a phoenix level adds one revive")
 	mining.queue_free()
 
 

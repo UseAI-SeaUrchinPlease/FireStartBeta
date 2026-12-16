@@ -3,7 +3,7 @@ extends Control
 ## 左上に 温度 / 目標温度、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。
+## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -29,10 +29,25 @@ const CARD_SECONDS := 1.6
 ## カードの発動が重なったときにずらす高さ（px）と段の数。2段とも流れていたら、いちばん前を行く文字の段に入る。
 const STACK_STEP := 28.0
 const STACK_ROWS := 2
+## PRAY のボタンの高さと、右上の文字とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
+const PRAY_HEIGHT := 36.0
+const PRAY_GAP := 4.0
+const PRAY_DIM := 0.45
+const DENY_SHAKE := 4.0
+## フェーズクリアでもらった灰の「+N」が浮かぶ高さ（px）と秒数。
+const GAIN_RISE := 16.0
+const GAIN_SECONDS := 1.0
 
 signal pause_pressed
+signal pray_pressed
 
 var pause_button := Button.new()
+var pray_button := Button.new()
+## PRAY のボタンの中の、持っているランの灰（0071）。
+var pray_ash := AshCount.new()
+var _deny_tween: Tween
+var _pray_width := 0.0
+var _pray_price := Label.new()
 
 @onready var _heat_label: Label = %HeatLabel
 @onready var _time_label: Label = %TimeLabel
@@ -66,6 +81,33 @@ func _ready() -> void:
 	pause_button.offset_left = pause_button.offset_right - PAUSE_SIZE
 	add_child(pause_button)
 	_place_pause_button()
+	_make_pray_button()
+
+
+## 「PRAY [灰]10 / 5」: 持っている灰と1回の値段。値段は灰の部品と同じ数の色で出す。
+func _make_pray_button() -> void:
+	pray_button.focus_mode = Control.FOCUS_NONE
+	pray_button.pressed.connect(pray_pressed.emit)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 0)
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var title := Label.new()
+	title.text = "PRAY "
+	_pray_price.text = " / %d" % Gacha.cost(1)
+	_pray_price.theme_type_variation = &"Number"
+	row.add_child(title)
+	# 幅は灰が3桁でもはみ出さないように測る。
+	row.add_child(pray_ash.setup(999))
+	row.add_child(_pray_price)
+	for child: Control in [row, title, _pray_price]:
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pray_button.add_child(row)
+	pray_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_pray_width = row.get_combined_minimum_size().x + 12.0
+	pray_ash.show_value(0)
+	add_child(pray_button)
+	_place_pray_button()
 
 
 func show_state(heat: float, target: float, time_left: float, phase: int, scroll_rate: float, warning := 0) -> void:
@@ -91,12 +133,52 @@ func shift_for_band(shown: bool) -> void:
 	_top_right.offset_top = _top_right_offsets.x + shift
 	_top_right.offset_bottom = _top_right_offsets.y + shift
 	_place_pause_button()
+	_place_pray_button()
 
 
 ## 残り秒数の行と上下の真ん中をそろえる。
 func _place_pause_button() -> void:
 	pause_button.offset_top = _top_right.offset_top + (_time_label.get_combined_minimum_size().y - PAUSE_SIZE) / 2.0
 	pause_button.offset_bottom = pause_button.offset_top + PAUSE_SIZE
+
+
+## 右上の文字（残り秒数・フェーズ・倍率）のすぐ下、右端をそろえる。
+func _place_pray_button() -> void:
+	pray_button.offset_right = _top_right.offset_right
+	pray_button.offset_left = pray_button.offset_right - _pray_width
+	pray_button.offset_top = _top_right.offset_top + _top_right.get_combined_minimum_size().y + PRAY_GAP
+	pray_button.offset_bottom = pray_button.offset_top + PRAY_HEIGHT
+
+
+## 持っているランの灰を数えて出す。1回引けなければボタンを薄くする（押せはする。押すと揺れて断る）。
+func show_ash(ash: int) -> void:
+	pray_ash.count_to(ash)
+	# 値段は数値設定で変わる。
+	_pray_price.text = " / %d" % Gacha.cost(1)
+	pray_button.modulate.a = 1.0 if ash >= Gacha.cost(1) else PRAY_DIM
+
+
+## 灰が足りないのに PRAY を押した。ボタンを左右に揺らす。
+func deny_pray() -> void:
+	if _deny_tween:
+		_deny_tween.kill()
+	_place_pray_button()
+	var x := pray_button.position.x
+	_deny_tween = pray_button.create_tween()
+	for offset: float in [DENY_SHAKE, -DENY_SHAKE, DENY_SHAKE / 2.0, 0.0]:
+		_deny_tween.tween_property(pray_button, "position:x", x + offset, 0.05)
+
+
+## フェーズクリアでもらった灰を、PRAY のボタンの左に「+[灰]N」と浮かべて消す（0071）。
+func float_ash(gain: int) -> void:
+	var label := AshCount.new().setup(gain, false, "+")
+	add_child(label)
+	label.size = label.get_combined_minimum_size()
+	label.position = Vector2(pray_button.position.x - label.size.x - PRAY_GAP, pray_button.position.y + (PRAY_HEIGHT - label.size.y) / 2.0)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", label.position.y - GAIN_RISE, GAIN_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, GAIN_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(label.queue_free)
 
 
 ## PHASE は前の PHASE を消して出し直し、いちばん手前に置く。

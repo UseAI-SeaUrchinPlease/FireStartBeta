@@ -54,6 +54,8 @@ var _music_players: Dictionary[StringName, AudioStreamPlayer] = {}
 var _levels: Dictionary[StringName, float] = {}
 var _pause_level := 1.0
 var _rainbow_hold := 0.0
+## ラン中に PRAY の結果の窓を開いている間、戻る先のラン中の曲（#149）。開いていなければ空。
+var _run_music: StringName = &""
 
 var _streams: Dictionary[StringName, AudioStream] = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -98,6 +100,7 @@ func start_run_music() -> void:
 		_music_players[track].stop()
 		_levels[track] = 0.0
 	_rainbow_hold = 0.0
+	_run_music = &""
 	_fade_to(&"mining")
 
 
@@ -105,6 +108,18 @@ func start_run_music() -> void:
 func play_pray_music() -> void:
 	if music not in PRAY_MUSIC:
 		_fade_to(PRAY_MUSIC[rng.randi() % PRAY_MUSIC.size()])
+
+
+## ラン中に PRAY の結果の窓を開いた（#149）。ガチャの曲へ入れ替え、ラン中の曲は閉じたら続きから戻れるよう絞ったまま鳴らす。
+func play_run_pray_music() -> void:
+	_run_music = music
+	play_pray_music()
+
+
+## ラン中の PRAY の結果の窓を閉じた。ラン中の曲へ戻す。
+func resume_run_music() -> void:
+	_fade_to(_run_music if _run_music != &"" else &"mining")
+	_run_music = &""
 
 
 ## タイトルを開いた。図鑑から戻ったとき（theme が鳴っている）は続け、ほかの画面から来たら頭から鳴らす。
@@ -138,10 +153,11 @@ func step(delta: float) -> void:
 	for track in MUSIC:
 		var player := _music_players[track]
 		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / maxf(Rules.music_fade_seconds, 0.01))
-		var level := _levels[track] * _pause_level
+		# ラン中の PRAY の結果の窓は止めて開くので、ガチャの曲は一時停止の分だけ絞らない。
+		var level := _levels[track] * (1.0 if track in PRAY_MUSIC else _pause_level)
 		player.volume_db = maxf(gain_db(track) + linear_to_db(level), SILENT_DB) if level > 0.0 else SILENT_DB
 		# 消えた曲は止める。ラン中の2曲は、戻ったら続きから鳴るように絞ったまま鳴らす。
-		if _levels[track] == 0.0 and player.playing and not (music in RUN_MUSIC and track in RUN_MUSIC):
+		if _levels[track] == 0.0 and player.playing and not ((music in RUN_MUSIC or _run_music != &"") and track in RUN_MUSIC):
 			player.stop()
 
 
