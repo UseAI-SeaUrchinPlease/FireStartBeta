@@ -221,6 +221,11 @@ func _init() -> void:
 			all_rare.append(card.id)
 	_check(Gacha._lowest_rare(all_rare) == "N" and Gacha._lowest_rare(all_r) == "SR", "with no rare card left the guarantee keeps N")
 
+	# デッキの枠（#152）: 5 から始め、フェーズ 11・21… に入るたびに1つ増え、10 で止まる。
+	_check(Rules.deck_slots_at(1) == 5 and Rules.deck_slots_at(10) == 5 and Rules.deck_slots_at(11) == 6 and Rules.deck_slots_at(21) == 7,
+		"a slot is added on entering phase 11, 21 and so on")
+	_check(Rules.deck_slots_at(51) == 10 and Rules.deck_slots_at(200) == 10, "slots stop at the cap")
+
 	# フェーズクリアでもらうランの灰（#149）: max(1, round((2 + 残り秒×0.5 + フェーズ×0.5) × 倍率))。
 	_check(Rules.clear_ash(10.0, 1) == 8 and Rules.clear_ash(0.0, 3) == 4, "clearing gives 2 + half the seconds left + half the phase")
 	_check(Rules.clear_ash(10.0, 1, 1.35) == 10, "ash cards raise the clear ash before rounding")

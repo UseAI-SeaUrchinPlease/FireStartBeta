@@ -266,6 +266,17 @@ func _on_pray_closed() -> void:
 	_hud.deck_view.glow(_glow_slot)
 
 
+## フェーズが進んで枠が増えるなら、右に空き枠を足して光らせる（#152）。
+func _grow_deck() -> void:
+	var grown := deck.size()
+	while deck.size() < Rules.deck_slots_at(phase):
+		deck.append("")
+	if deck.size() > grown:
+		_hud.show_deck(deck, cards)
+		for slot in range(grown, deck.size()):
+			_hud.deck_view.glow(slot)
+
+
 ## デッキがいっぱいのとき、選んだ枠のカードを外して引いたカードを Lv1 で入れる。外したカードは消える。
 func _replace(slot: int, id: String) -> void:
 	var before := cards.duplicate()
@@ -392,6 +403,7 @@ func add_heat(amount: float) -> void:
 		time_left = _phase_seconds()
 		Audio.play(&"phase_clear")
 		_hud.show_phase(phase)
+		_grow_deck()
 		rain_diamonds()
 	_refresh()
 

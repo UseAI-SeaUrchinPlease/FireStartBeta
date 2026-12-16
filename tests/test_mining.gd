@@ -765,6 +765,32 @@ func _run_deck() -> void:
 		"deck cards at the cap are never drawn")
 	mining.queue_free()
 
+	# 10フェーズごとに枠が増える（#152）: フェーズ 11 に入ると右に空き枠が1つ増えて光り、そこに引いたカードが入る。
+	mining = _start({"mspd": 1, "range": 1, "move": 1, "wood": 1, "stoneb": 1})
+	mining.phase = 10
+	mining.add_heat(Rules.target_heat(10))
+	var deck_view: DeckView = mining.get_node("%Hud").deck_view
+	_check(mining.phase == 11 and mining.deck.size() == 6 and mining.deck[5] == "" and deck_view.deck.size() == 6 and deck_view._glow[5] > 0.0
+		and deck_view._glow.slice(0, 5).all(func(glow: float) -> bool: return glow == 0.0),
+		"entering phase 11 adds one empty slot and only that slot lights up")
+	mining.ash = Gacha.cost(1) * 40
+	for i in 40:
+		mining.pray()
+		mining.pray_window.close_results()
+		if mining.deck[5] != "":
+			break
+	_check(mining.deck[5] != "" and mining.cards.get(mining.deck[5]) == 1, "a new card goes into the added slot")
+	mining.phase = 20
+	mining.add_heat(Rules.target_heat(20))
+	_check(mining.deck.size() == 7, "the next slot comes at phase 21")
+	mining.phase = 60
+	mining.add_heat(Rules.target_heat(60))
+	_check(mining.deck.size() == Rules.deck_slot_cap, "slots stop at the cap")
+	mining.queue_free()
+	Rules.deck_slot_cap = 4
+	_check(Tuning.check_note("deck_slots") != "" and Tuning.check_note("deck_slot_cap") != "", "a first slot count over the cap gets a note")
+	Rules.deck_slot_cap = 10
+
 
 ## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
 func _run_pray_again() -> void:
