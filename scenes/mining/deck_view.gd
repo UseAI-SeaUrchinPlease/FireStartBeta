@@ -1,0 +1,77 @@
+class_name DeckView
+extends Control
+## ランのデッキの枠（#150）。画面の上の真ん中に横に並べ、入っているカードはアイコンと枠の下の LvN、空きの枠は点線で出す。
+## カードが入った・Lv が上がった枠は白く光らせて戻す。時間は HUD と同じく、止めている間は進まない。
+
+const SLOT := 34.0
+const GAP := 4.0
+const LINE := 2.0
+const DASH := 4.0
+## 枠の下の LvN の行の高さと文字の大きさ。
+const LEVEL_HEIGHT := 12.0
+const LEVEL_FONT := 10
+const EMPTY_COLOR := Color(1, 1, 1, 0.35)
+const FILL_COLOR := Color(0, 0, 0, 0.5)
+## 光らせる秒数と、光った瞬間の白の濃さ。
+const GLOW_SECONDS := 0.6
+const GLOW_ALPHA := 0.7
+
+## 枠ごとのカードの id（空きは ""）と、カードの Lv。
+var deck: Array[String] = []
+var levels: Dictionary = {}
+var _glow: Array[float] = []
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func show_deck(new_deck: Array[String], cards: Dictionary) -> void:
+	deck = new_deck.duplicate()
+	levels = cards.duplicate()
+	_glow.resize(deck.size())
+	custom_minimum_size = Vector2(deck.size() * SLOT + maxi(deck.size() - 1, 0) * GAP, SLOT + LEVEL_HEIGHT)
+	size = custom_minimum_size
+	queue_redraw()
+
+
+## その枠を白く光らせる。
+func glow(slot: int) -> void:
+	if slot >= 0 and slot < _glow.size():
+		_glow[slot] = 1.0
+		queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _glow.any(func(value: float) -> bool: return value > 0.0):
+		for i in _glow.size():
+			_glow[i] = move_toward(_glow[i], 0.0, delta / GLOW_SECONDS)
+		queue_redraw()
+
+
+func _draw() -> void:
+	var font := get_theme_default_font()
+	for i in deck.size():
+		var rect := Rect2(i * (SLOT + GAP), 0, SLOT, SLOT)
+		var id := deck[i]
+		if id == "":
+			_dashed_rect(rect.grow(-LINE / 2.0))
+		else:
+			var card := Cards.find(id)
+			draw_rect(rect, FILL_COLOR)
+			var icon := CardView.icon_for(id)
+			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0)
+			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
+			# アイコンに重ねず、枠の下の真ん中に LvN。
+			var at := Vector2(rect.position.x, SLOT + LEVEL_HEIGHT - 1)
+			var text := "Lv%d" % levels.get(id, 1)
+			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
+			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
+		if _glow.size() > i and _glow[i] > 0.0:
+			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
+
+
+func _dashed_rect(rect: Rect2) -> void:
+	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+	for i in 4:
+		draw_dashed_line(corners[i], corners[(i + 1) % 4], EMPTY_COLOR, LINE, DASH)

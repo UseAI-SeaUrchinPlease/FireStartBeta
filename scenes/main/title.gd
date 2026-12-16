@@ -47,6 +47,8 @@ func _ready() -> void:
 	tuning.closed.connect(_show_reset_body)
 	%PlayButton.pressed.connect(_on_play)
 	%PrayButton.pressed.connect(_on_pray)
+	# ランに効くのはラン中に引いたデッキのカードだけになったので（#150）、タイトルの PRAY は隠す。後始末は #153。
+	%PrayButton.hide()
 	%ZukanButton.pressed.connect(_on_zukan)
 	%SettingsButton.pressed.connect(_open_settings)
 	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))

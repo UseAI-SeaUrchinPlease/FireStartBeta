@@ -3,7 +3,7 @@ extends Control
 ## 左上に 温度 / 目標温度、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。
+## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。上の真ん中にデッキの枠（#150）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -37,6 +37,8 @@ const DENY_SHAKE := 4.0
 ## フェーズクリアでもらった灰の「+N」が浮かぶ高さ（px）と秒数。
 const GAIN_RISE := 16.0
 const GAIN_SECONDS := 1.0
+## デッキの枠の上端（px）。
+const DECK_Y := 8.0
 
 signal pause_pressed
 signal pray_pressed
@@ -48,6 +50,8 @@ var pray_ash := AshCount.new()
 var _deny_tween: Tween
 var _pray_width := 0.0
 var _pray_price := Label.new()
+var deck_view := DeckView.new()
+var _band_shift := 0.0
 
 @onready var _heat_label: Label = %HeatLabel
 @onready var _time_label: Label = %TimeLabel
@@ -82,6 +86,18 @@ func _ready() -> void:
 	add_child(pause_button)
 	_place_pause_button()
 	_make_pray_button()
+	add_child(deck_view)
+	resized.connect(_place_deck)
+
+
+## デッキの枠を出し直し、画面の真ん中にそろえる。
+func show_deck(deck: Array[String], cards: Dictionary) -> void:
+	deck_view.show_deck(deck, cards)
+	_place_deck()
+
+
+func _place_deck() -> void:
+	deck_view.position = Vector2(roundf((size.x - deck_view.size.x) / 2.0), DECK_Y + _band_shift)
 
 
 ## 「PRAY [灰]10 / 5」: 持っている灰と1回の値段。値段は灰の部品と同じ数の色で出す。
@@ -130,6 +146,8 @@ func tick() -> void:
 ## 数値設定の赤い帯（0059）が出ている間、帯と重なる右上の文字を帯の下へずらす。
 func shift_for_band(shown: bool) -> void:
 	var shift := TuningBand.HEIGHT if shown else 0.0
+	_band_shift = shift
+	_place_deck()
 	_top_right.offset_top = _top_right_offsets.x + shift
 	_top_right.offset_bottom = _top_right_offsets.y + shift
 	_place_pause_button()

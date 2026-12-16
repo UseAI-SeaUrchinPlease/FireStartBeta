@@ -15,6 +15,8 @@ static var clear_ash_base := 2.0
 static var clear_ash_per_second := 0.5
 static var clear_ash_per_phase := 0.5
 static var pray_cost := 5
+## ランの始めのデッキの枠の数（#150）。
+static var deck_slots := 5
 ## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
 static var rush_rate := 6.0
 static var rush_ramp_seconds := 0.3

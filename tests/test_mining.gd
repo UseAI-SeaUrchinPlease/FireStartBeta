@@ -173,6 +173,7 @@ func _run() -> void:
 	_run_banners()
 	await _run_pray_again()
 	await _run_run_pray()
+	await _run_deck()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -554,6 +555,8 @@ func _run_how_to_play() -> void:
 	title = TITLE.instantiate()
 	add_child(title)
 	_check(not title.pray_badge.visible, "without enough ash there is no sign")
+	# デッキ方式の途中の版（#150）: タイトルの PRAY は隠す（札ごと見えない）。
+	_check(not title.get_node("%PrayButton").visible and not title.pray_badge.is_visible_in_tree(), "the title hides PRAY while cards come from the run")
 	title.queue_free()
 
 
@@ -652,6 +655,73 @@ func _run_run_pray() -> void:
 	_check(mining.time_left == time_left + 2.0, "a new time card adds its seconds to this phase too")
 	_check(mining._meteor_wait == Cards.meteor_interval(mining.cards) and mining._revives == 2,
 		"a new timed card waits a full interval and a phoenix level adds one revive")
+	mining.queue_free()
+
+
+## デッキの枠（#150）: ランは空のデッキで始まり、引いたカードは空き枠の左から入る。いっぱいなら窓で入れ替える枠を選ぶ。
+func _run_deck() -> void:
+	# Main から始めると、セーブのカードは効かず「見つけたカード」にだけ入る。
+	MetaProgress.cards = {"mspd": 5, "meteor": 3}
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	main._start_run()
+	var started: Mining = main._screen
+	_check(started.cards.is_empty() and started.deck.count("") == Rules.deck_slots and started.seen.has("mspd")
+		and started.get_node("%Player").speed == Rules.player_speed and started._meteor_wait == 0.0,
+		"a run from the title starts with an empty deck and the saved cards do not work")
+	main.queue_free()
+	MetaProgress.reset_progress()
+
+	var mining := _start()
+	_check(mining.deck == ["", "", "", "", ""] and mining.cards.is_empty(), "a run starts with five empty slots and no cards")
+	_check(mining.get_node("%Hud").deck_view.deck.size() == Rules.deck_slots, "the HUD shows the empty slots")
+	mining.ash = Gacha.cost(1) * 40
+	mining.rng.seed = 7
+	mining.pray()
+	var first: String = mining.deck[0]
+	_check(first != "" and mining.cards == {first: 1} and mining.deck.slice(1).all(func(id: String) -> bool: return id == ""),
+		"the first card goes into the leftmost slot and works")
+	_check(mining.get_node("%Player").speed == Rules.player_speed * Cards.move_speed(mining.cards)
+		and mining.get_node("%PauseMenu").get_node("%AbilityList").get_child(0).get_meta("id", "") == first,
+		"the deck card's effect and the pause list follow the deck")
+	mining.pray_window.close_results()
+	_check(mining.get_node("%Hud").deck_view._glow[0] > 0.0, "the slot it went into lights up after the result closes")
+	# 5枠が埋まるまで引き、そのあと枠にないカードが出たら入れ替える枠を選ばせる。
+	var window: Pray
+	for i in 40:
+		mining.pray()
+		window = mining.pray_window
+		if window.has_node("ResultLayer/Margin/Column/Slots"):
+			break
+		window.close_results()
+	var slots: HBoxContainer = window.get_node("ResultLayer/Margin/Column/Slots")
+	_check(not mining.deck.has("") and slots.get_child_count() == Rules.deck_slots + 1 and slots.get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "入れない",
+		"with a full deck the window offers the slots and OK means keep the deck")
+	var kept := mining.deck.duplicate()
+	var cards_before := mining.cards.duplicate()
+	window.close_results()
+	_check(mining.deck == kept and mining.cards == cards_before, "declining leaves the deck as it was")
+	for i in 40:
+		mining.pray()
+		window = mining.pray_window
+		if window.has_node("ResultLayer/Margin/Column/Slots"):
+			break
+		window.close_results()
+	var old: String = mining.deck[2]
+	(window.get_node("ResultLayer/Margin/Column/Slots").get_child(3) as Button).pressed.emit()
+	_check(not is_instance_valid(window) or window.is_queued_for_deletion(), "picking a slot closes the window")
+	_check(mining.deck[2] != old and mining.cards.get(mining.deck[2]) == 1 and not mining.cards.has(old) and mining.deck.count(mining.deck[2]) == 1,
+		"the picked slot gets the new card at Lv1 and the old card is gone")
+	_check(mining.get_node("%PauseMenu").get_node("%AbilityList").get_child_count() == Rules.deck_slots, "the pause shows the deck")
+	mining.queue_free()
+
+	# 入れ替えで外れた時間で発動するカードは、もう発動しない。
+	mining = _start({"meteor": 1, "magnet": 1})
+	var before := mining.cards.duplicate()
+	mining.cards = {"magnet": 1}
+	mining._apply_cards(before)
+	_check(mining._meteor_wait == 0.0 and mining._magnet_wait > 0.0, "a timed card taken out stops, the one left keeps waiting")
 	mining.queue_free()
 
 

@@ -16,6 +16,7 @@ const ROWS: Array[Dictionary] = [
 	{"key": "clear_ash_per_second", "label": "クリアの灰・残り1秒ごと", "step": 0.1, "min": 0.0},
 	{"key": "clear_ash_per_phase", "label": "クリアの灰・フェーズごと", "step": 0.1, "min": 0.0},
 	{"key": "pray_cost", "label": "PRAY 1回の灰", "step": 1.0, "min": 1.0, "note": "ラン中は閉じたときに HUD の値段も変わる"},
+	{"key": "deck_slots", "label": "デッキの最初の枠", "step": 1.0, "min": 1.0, "note": "次のランから効く"},
 	{"key": "rush_rate", "label": "急スクロールの倍率", "step": 0.5, "min": 1.0},
 	{"key": "rush_ramp_seconds", "label": "急スクロールの上げ下げ（秒）", "step": 0.1, "min": 0.0},
 	{"key": "freeze_start_ratio", "label": "氷結が止める割合", "step": 0.05, "min": 0.0, "max": 1.0},
