@@ -130,36 +130,30 @@ func _run() -> void:
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
+	# セーブ（#153）: 残すのは最高フェーズ・図鑑の記録（見つけたカードと届いた最高 Lv）・遊び方を見たか。
 	MetaProgress.save_path = TEST_SAVE_PATH
 	MetaProgress.reset_progress()
-	_check(MetaProgress.ash == Rules.start_ash, "a new save starts with the starting ash")
-	var gain := MetaProgress.record_run(3, 120.0)
-	_check(gain == Rules.ash_for(3, 120.0), "a run gives ash by the formula")
-	_check(MetaProgress.ash == Rules.start_ash + gain and MetaProgress.best_phase == 3, "ash and best phase are recorded")
-	_check(MetaProgress.record_run(5, 300.0, false) == 0, "giving up gives no ash")
-	_check(MetaProgress.best_phase == 5, "giving up still records the best phase")
+	MetaProgress.record_run(3)
+	MetaProgress.record_run(2)
+	_check(MetaProgress.best_phase == 3, "the best phase is recorded and a worse run keeps it")
+	MetaProgress.discover("bless", 1)
+	MetaProgress.discover("bless", 3)
+	MetaProgress.discover("bless", 2)
+	_check(MetaProgress.book == {"bless": 3}, "the book keeps the best level a card reached")
 	MetaProgress.reset_progress()
+	_check(MetaProgress.book.is_empty() and MetaProgress.best_phase == 0, "resetting clears the book and the best phase")
 	MetaProgress.load_from_disk()
-	_check(MetaProgress.ash == Rules.start_ash + gain and MetaProgress.best_phase == 5, "ash and best phase survive a reload")
-	MetaProgress.cards = {"ash": 1, "bless": 2}
-	_check(MetaProgress.record_run(3, 120.0) == Rules.ash_for(3, 120.0, 1.1), "ash cards raise the ash")
-	MetaProgress.reset_progress()
-	_check(MetaProgress.cards.is_empty(), "resetting removes the cards")
+	_check(MetaProgress.best_phase == 3 and MetaProgress.book == {"bless": 3}, "the best phase and the book survive a reload")
+	# 前のセーブのカードと灰は捨て、最高フェーズと遊び方を見たかは残す。
+	var old := FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	old.store_string(JSON.stringify({"ash": 80, "best_phase": 7, "cards": {"mspd": 3}, "intro_seen": true}))
+	old.close()
 	MetaProgress.load_from_disk()
-	_check(MetaProgress.cards == {"ash": 1, "bless": 2}, "cards survive a reload")
-	MetaProgress.reset_progress()
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	MetaProgress.ash = Gacha.cost(1) - 1
-	_check(MetaProgress.pray(1, rng).is_empty() and MetaProgress.ash == Gacha.cost(1) - 1, "a pull needs enough ash")
-	MetaProgress.ash = Gacha.cost(10)
-	var prayed := MetaProgress.pray(10, rng)
-	_check(MetaProgress.ash == prayed.refund and not MetaProgress.cards.is_empty(), "a pull spends ash and adds cards")
-	var drawn := MetaProgress.cards.duplicate()
-	MetaProgress.reset_progress()
-	MetaProgress.load_from_disk()
-	_check(MetaProgress.cards == drawn, "pulled cards are saved")
+	_check(MetaProgress.best_phase == 7 and MetaProgress.book.is_empty() and MetaProgress.intro_seen,
+		"an old save drops its cards and ash and keeps the best phase")
+	MetaProgress.save_to_disk()
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
+	_check(not saved.has("ash") and not saved.has("cards"), "the next save no longer holds cards or ash")
 	MetaProgress.reset_progress()
 
 	_run_title_reset()
@@ -171,7 +165,6 @@ func _run() -> void:
 	await _run_fire_feel()
 	await _run_how_to_play()
 	_run_banners()
-	await _run_pray_again()
 	await _run_run_pray()
 	await _run_deck()
 	await _run_game_over()
@@ -191,7 +184,7 @@ func _run_text_tiers() -> void:
 		_check(not FileAccess.get_file_as_string(path).contains("theme_override_font_sizes"), "%s has no size of its own" % path.get_file())
 	var screen: GameOver = GAME_OVER.instantiate()
 	add_child(screen)
-	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0}, 1, 51)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0, "deck": [] as Array[String], "cards": {}, "ash_earned": 10})
 	var heading: Label = screen.get_node("Center/Column/Heading")
 	var cause: Label = screen.get_node("%CauseLabel")
 	var cells := screen.get_node("%Stats").get_children()
@@ -199,12 +192,12 @@ func _run_text_tiers() -> void:
 	_check(cause.get_theme_color("font_color").is_equal_approx(BODY) and cells[0].get_theme_color("font_color").is_equal_approx(BODY)
 		and cells[1].get_theme_color("font_color").is_equal_approx(NUMBER), "names are body colour and values are the number colour")
 	screen.queue_free()
-	var pray: Pray = PRAY.instantiate()
-	add_child(pray)
-	var note: Label = pray.get_node("%NoteLabel")
-	_check(pray.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
+	var zukan: Zukan = ZUKAN.instantiate()
+	add_child(zukan)
+	var note: Label = zukan.get_node("%DetailLabel")
+	_check(zukan.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
 	_check(note.get_theme_font_size("font_size") == 12 and is_equal_approx(note.get_theme_color("font_color").a, 0.6), "a note is 12 and faint")
-	pray.queue_free()
+	zukan.queue_free()
 	# カードの絵の中の文字は絵の一部なので、本文の色にしない。
 	var card := CardView.new().setup(Cards.find("drill"), 1)
 	add_child(card)
@@ -348,35 +341,24 @@ func _run_ash_count() -> void:
 	_check(ash.number.text == "40" and ash.icon_rect.scale == Vector2.ONE, "the count lands on the new number")
 	ash.queue_free()
 
-	MetaProgress.reset_progress()
-	MetaProgress.ash = Gacha.cost(1) + 3
-	var pray: Pray = PRAY.instantiate()
-	add_child(pray)
-	_check(pray._ash.value == Gacha.cost(1) + 3, "PRAY shows the ash you have")
-	pray._on_pull(1)
-	_check(pray._ash.value == MetaProgress.ash, "a pull counts the ash down to what is left")
-	var ten: Button = pray._buttons[10]
-	_check(ten.disabled and ten.get_child(0).modulate.a < 1.0, "a price you cannot pay is dimmed")
-	pray.queue_free()
-	MetaProgress.reset_progress()
-
-	var screen: GameOver = GAME_OVER.instantiate()
-	add_child(screen)
-	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0}, 12, 62)
-	_check(screen.balance.value == 62 and int(screen.balance.number.text) < 62, "the balance counts up from before the run")
-	screen.queue_free()
-
 
 ## ゲームオーバーの結果は、項目名が左、値が右にそろう（0067）。
+## 行は 到達フェーズ・デッキ（空き枠も）・獲得灰・集めた温度・時間。ヒントは出さない（#153）。
 func _run_game_over() -> void:
 	var screen: GameOver = GAME_OVER.instantiate()
 	add_child(screen)
-	screen.show_result({"cause": Mining.Cause.COLD, "phase": 24, "total_heat": 1234.5, "seconds": 75.0}, 12, 345)
+	var deck: Array[String] = ["mspd", "drill", ""]
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 24, "total_heat": 1234.5, "seconds": 75.0,
+		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 345})
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var cells := screen.get_node("%Stats").get_children()
-	_check(cells.size() == 10 and cells[0].text == "到達フェーズ" and cells[1].text == "24" and cells[5].text == "1:15", "the result is a table of names and values")
-	_check(cells[6].text == "得た灰" and cells[7] is AshCount and cells[9] == screen.balance, "the ash rows are in the same table")
+	_check(cells.size() == 10 and cells[0].text == "到達フェーズ" and cells[1].text == "24" and cells[6].text == "集めた温度"
+		and cells[7].text == "1234℃" and cells[8].text == "時間" and cells[9].text == "1:15", "the result is a table of names and values")
+	_check(cells[2].text == "デッキ" and cells[3] is DeckView and cells[3].deck == deck and cells[3].levels == {"mspd": 2, "drill": 5},
+		"the deck row shows the slots at the end, empty ones too")
+	_check(cells[4].text == "獲得灰" and cells[5] is AshCount and cells[5].value == 345, "the ash earned in the run is in the same table")
+	_check(not screen.has_node("%HintLabel"), "the game over gives no hints")
 	var lefts := {}
 	var rights := {}
 	for i in cells.size():
@@ -389,6 +371,10 @@ func _run_game_over() -> void:
 			if cell is Label:
 				_check(cell.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT, "the value %s is right aligned" % cell.text)
 	_check(lefts.size() == 1 and rights.size() == 1, "names start and values end at the same place")
+	screen.show_result({"cause": Mining.Cause.GAVE_UP, "phase": 2, "total_heat": 50.0, "seconds": 40.0,
+		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18})
+	cells = screen.get_node("%Stats").get_children()
+	_check(screen.get_node("%CauseLabel").text == "あきらめた" and cells[5].value == 18, "giving up says so and still shows the ash")
 	screen.queue_free()
 
 
@@ -492,6 +478,7 @@ func _run_how_to_play() -> void:
 	var sheet := mining.intro
 	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
 		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
+	_check(IntroSheet.LINES.any(func(line: String) -> bool: return line.contains("PRAY（Space）")), "the sheet tells how PRAY works")
 	var before := mining.time_left
 	mining._process(0.5)
 	_check(mining.time_left == before, "the run waits while the sheet is up")
@@ -527,38 +514,17 @@ func _run_how_to_play() -> void:
 		_check(MetaProgress.intro_seen == (best >= 1), "an old save with best phase %d counts as seen: %s" % [best, best >= 1])
 	MetaProgress.reset_progress()
 
-	# 負けた理由のヒントと、ガチャを引いていないときの一文。
-	var screen: GameOver = GAME_OVER.instantiate()
-	add_child(screen)
-	var hint: Label = screen.get_node("%HintLabel")
-	screen.show_result({"cause": Mining.Cause.COLD, "phase": 1, "total_heat": 50.0, "seconds": 30.0}, 3, 53)
-	_check(hint.visible and hint.text == GameOver.HINT_TEXT[Mining.Cause.COLD] + "\n" + GameOver.PRAY_HINT, "a cold loss hints at hotter materials and at PRAY")
-	MetaProgress.cards = {"mspd": 1}
-	screen.show_result({"cause": Mining.Cause.CAUGHT, "phase": 1, "total_heat": 50.0, "seconds": 30.0}, 3, 53)
-	_check(hint.text == GameOver.HINT_TEXT[Mining.Cause.CAUGHT], "once you have a card the PRAY line goes away")
-	screen.show_result({"cause": Mining.Cause.GAVE_UP, "phase": 1, "total_heat": 50.0, "seconds": 30.0}, 0, 50)
-	_check(not hint.visible, "giving up with cards shows no hint")
-	screen.queue_free()
-
-	# タイトルの PRAY ボタンの札: 1回引ける灰があると出し、引いたことがなければ明滅する。
-	MetaProgress.reset_progress()
+	# タイトル（#153）: PRAY・「引ける！」・灰はなく、最高フェーズを出す。図鑑のボタンは PLAY と同じ高さ。
+	MetaProgress.best_phase = 4
 	var title: Title = TITLE.instantiate()
 	add_child(title)
-	_check(title.pray_badge.visible and title._badge_tween != null and title._badge_tween.is_running(), "PRAY says you can pull, blinking until the first pull")
+	await get_tree().process_frame
+	_check(not title.has_node("%PrayButton") and title.find_children("*", "AshCount", true, false).is_empty()
+		and title.get_node("%BestLabel").text == "最高フェーズ 4", "the title has no PRAY or ash and shows the best phase")
+	_check(title.get_node("%ZukanButton").global_position.y == title.get_node("%PlayButton").global_position.y,
+		"the book button lines up with PLAY")
 	title.queue_free()
-	MetaProgress.cards = {"mspd": 1}
-	title = TITLE.instantiate()
-	add_child(title)
-	_check(title.pray_badge.visible and title._badge_tween == null, "after a pull the sign stays still")
-	title.queue_free()
-	MetaProgress.ash = Gacha.cost(1) - 1
-	title = TITLE.instantiate()
-	add_child(title)
-	_check(not title.pray_badge.visible, "without enough ash there is no sign")
-	# デッキ方式の途中の版（#150）: タイトルの PRAY は隠す（札ごと見えない）。
-	_check(not title.get_node("%PrayButton").visible and not title.pray_badge.is_visible_in_tree(), "the title hides PRAY while cards come from the run")
-	title.queue_free()
-
+	MetaProgress.reset_progress()
 
 ## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
 func _run_banners() -> void:
@@ -619,7 +585,7 @@ func _run_run_pray() -> void:
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
 	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
 	mining.add_heat(Rules.target_heat(1))
-	_check(mining.ash == ash and hud.pray_ash.value == ash, "clearing a phase gives ash for the seconds left and the phase")
+	_check(mining.ash == ash and hud.pray_ash.value == ash and mining.ash_earned == ash, "clearing a phase gives ash for the seconds left and the phase")
 	mining.ash = Gacha.cost(1) - 1
 	mining.pray()
 	_check(not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) - 1 and not get_tree().paused,
@@ -630,8 +596,8 @@ func _run_run_pray() -> void:
 	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)
 	_check(mining.ash == 0 and levels.call(mining.cards) == levels.call(given) + 1 and given.values().all(func(level: int) -> bool: return level == 1),
 		"the card works in this run without touching the cards passed in")
-	_check(mining.pray_window.get_node("%ResultLayer").visible and not mining.pray_window.get_node("Margin").visible,
-		"only the result window shows over the board")
+	_check(mining.ash_earned == ash, "spending ash on PRAY leaves the ash earned for the game over")
+	_check(mining.pray_window.get_node("%ResultLayer").visible, "the result window shows over the board")
 	_check(Audio.music in Audio.PRAY_MUSIC, "the pray music plays while the result is open")
 	mining.set_process(true)
 	var time_left := mining.time_left
@@ -660,8 +626,9 @@ func _run_run_pray() -> void:
 
 ## デッキの枠（#150）: ランは空のデッキで始まり、引いたカードは空き枠の左から入る。いっぱいなら窓で入れ替える枠を選ぶ。
 func _run_deck() -> void:
-	# Main から始めると、セーブのカードは効かず「見つけたカード」にだけ入る。
-	MetaProgress.cards = {"mspd": 5, "meteor": 3}
+	# Main から始めると、図鑑のカードは効かず「見つけたカード」にだけ入る。引いたカードはその場で図鑑に残る（#153）。
+	MetaProgress.book = {"mspd": 5, "meteor": 3}
+	MetaProgress.intro_seen = true
 	var main := Node.new()
 	add_child(main)
 	main.set_script(load("res://scenes/main/main.gd"))
@@ -670,10 +637,17 @@ func _run_deck() -> void:
 	_check(started.cards.is_empty() and started.deck.count("") == Rules.deck_slots and started.seen.has("mspd")
 		and started.get_node("%Player").speed == Rules.player_speed and started._meteor_wait == 0.0,
 		"a run from the title starts with an empty deck and the saved cards do not work")
+	started.pray()
+	var found: String = started.deck[0]
+	var on_disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
+	_check(MetaProgress.book.get(found, 0) >= 1 and on_disk.book.has(found), "a drawn card goes into the book and is saved at once")
+	started.pray_window.close_results()
 	main.queue_free()
 	MetaProgress.reset_progress()
 
 	var mining := _start()
+	var last_found := ["", 0]
+	mining.card_found.connect(func(id: String, level: int) -> void: last_found.assign([id, level]))
 	_check(mining.deck == ["", "", "", "", ""] and mining.cards.is_empty(), "a run starts with five empty slots and no cards")
 	_check(mining.get_node("%Hud").deck_view.deck.size() == Rules.deck_slots, "the HUD shows the empty slots")
 	mining.ash = Gacha.cost(1) * 40
@@ -700,6 +674,7 @@ func _run_deck() -> void:
 		"with a full deck the window offers the slots and OK means keep the deck")
 	var kept := mining.deck.duplicate()
 	var cards_before := mining.cards.duplicate()
+	_check(not mining.deck.has(last_found[0]) and last_found[1] == 1, "a card left out still counts as found at Lv1")
 	window.close_results()
 	_check(mining.deck == kept and mining.cards == cards_before, "declining leaves the deck as it was")
 	for i in 40:
@@ -733,14 +708,15 @@ func _run_deck() -> void:
 	mining.cards[maxed] = Cards.MAX_LEVEL
 	mining.ash = Gacha.cost(1) * 60
 	var up_slot := -1
-	var refunded := false
+	# 結果の窓に出たカードの id。上限のカードが出たかを見る。
+	var drawn_ids := func(pray: Pray) -> Array:
+		return pray.get_node("%Results").find_children("*", "CardView", true, false).map(func(tile: CardView) -> String: return tile.get_meta("id"))
+	var maxed_drawn := false
 	for i in 60:
 		var levels := mining.cards.duplicate()
-		var ash_before := mining.ash
 		mining.pray()
 		window = mining.pray_window
-		# 上限のカードが出たら灰が戻る。デッキの外に上限のカードはないので、戻ったら上限のデッキのカードが出たことになる。
-		refunded = refunded or mining.ash > ash_before - Gacha.cost(1)
+		maxed_drawn = maxed_drawn or drawn_ids.call(window).has(maxed)
 		for slot in mining.deck.size():
 			if levels.has(mining.deck[slot]) and mining.cards[mining.deck[slot]] == levels[mining.deck[slot]] + 1:
 				up_slot = slot
@@ -757,11 +733,10 @@ func _run_deck() -> void:
 		mining.cards[id] = Cards.MAX_LEVEL
 	mining.ash = Gacha.cost(1) * 60
 	for i in 60:
-		var ash_before := mining.ash
 		mining.pray()
-		refunded = refunded or mining.ash > ash_before - Gacha.cost(1)
+		maxed_drawn = maxed_drawn or drawn_ids.call(mining.pray_window).any(func(id: String) -> bool: return all_n.has(id))
 		mining.pray_window.close_results()
-	_check(not refunded and mining.cards.values().all(func(level: int) -> bool: return level == Cards.MAX_LEVEL),
+	_check(not maxed_drawn and mining.cards.values().all(func(level: int) -> bool: return level == Cards.MAX_LEVEL),
 		"deck cards at the cap are never drawn")
 	mining.queue_free()
 
@@ -792,36 +767,6 @@ func _run_deck() -> void:
 	Rules.deck_slot_cap = 10
 
 
-## 結果の窓から、同じ回数でもう一度引ける。窓の中に残りの灰と使う灰を出す（0080）。
-func _run_pray_again() -> void:
-	MetaProgress.reset_progress()
-	MetaProgress.ash = Gacha.cost(10) * 2 + 3
-	var pray: Pray = PRAY.instantiate()
-	add_child(pray)
-	pray._on_pull(10)
-	pray.skip_presentation()
-	var again: Button = pray._again
-	var label: Label = again.get_child(0).get_child(0)
-	_check(label.text.begins_with("もう10連") and not again.disabled and pray._window_ash.value == Gacha.cost(10) + 3,
-		"the window offers ten more and shows the ash left")
-	_check(again.get_index() < pray.get_node("%OkButton").get_index() and pray._window_ash.get_index() < again.get_index(),
-		"the ash and the button sit left of OK")
-	again.pressed.emit()
-	await get_tree().process_frame
-	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
-	_check(pray.get_node("%ResultLayer").visible and cards.size() == 10 and MetaProgress.ash == 3, "pulling again replaces the results in the same window")
-	_check(pray._window_ash.value == 3 and again.disabled and again.get_child(0).modulate.a < 1.0, "the button greys out when the ash runs short")
-	_check(again.focus_mode == Control.FOCUS_NONE, "the button made after opening is not chosen by the keyboard either")
-	pray.close_results()
-	MetaProgress.ash = Gacha.cost(1)
-	pray._on_pull(1)
-	pray.skip_presentation()
-	label = pray._again.get_child(0).get_child(0)
-	_check(label.text.begins_with("もう1回") and pray._again.disabled, "after one pull the window offers one more")
-	pray.queue_free()
-	MetaProgress.reset_progress()
-
-
 ## カードの絵（0061）。全カードに絵があり、図鑑は伏せ、PRAY は結果を窓に出す。
 func _run_card_art() -> void:
 	for rarity in Gacha.RARITY_ORDER:
@@ -842,14 +787,15 @@ func _run_card_art() -> void:
 	shown.free()
 	hidden.free()
 
-	MetaProgress.reset_progress()
-	MetaProgress.ash = Gacha.cost(10)
 	var pray: Pray = PRAY.instantiate()
 	add_child(pray)
-	pray._on_pull(10)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var pulled := Gacha.pull({}, 10, rng)
+	pray.show_results(pulled)
 	var layer: Control = pray.get_node("%ResultLayer")
 	var cards := pray.get_node("%Results").find_children("*", "CardView", true, false)
-	_check(layer.visible and not pray.get_node("Margin").visible and cards.size() == 10, "ten pulls show ten cards in the result window")
+	_check(layer.visible and cards.size() == 10, "the result window shows every drawn card")
 	_check(get_viewport().gui_get_focus_owner() == null and cards.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE),
 		"no card takes the keyboard focus (0083)")
 	# 開いたときは1枚目の効果を帯に出し、初めてのカードには NEW の札（0062・0083）。
@@ -858,18 +804,20 @@ func _run_card_art() -> void:
 	cards[1].mouse_entered.emit()
 	_check(pray.get_node("%InfoName").text.begins_with(cards[1].name_label.text), "hovering another card shows its effect")
 	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
-	_check(badges > 0 and badges == MetaProgress.cards.size(), "every first-time card has a NEW badge")
+	_check(badges > 0 and badges == pulled.draws.filter(func(draw: Dictionary) -> bool: return draw.new).size(), "every first-time card has a NEW badge")
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"
 	esc.pressed = true
+	var closed := [false]
+	pray.closed.connect(func() -> void: closed[0] = true)
 	pray._unhandled_input(esc)
-	_check(not layer.visible and pray.get_node("Margin").visible and pray.is_inside_tree(), "Esc closes the result window first")
+	_check(not layer.visible and closed[0], "Esc closes the result window")
 
 	# SSR は前ぶれのあとに出て、あとのカードは待つ。クリックで全部すぐ出る（0063）。初めてのカードはない（大写しは下で確かめる）。
 	var fake: Array[Dictionary] = [
-		{"id": "mspd", "rarity": "N", "level": 2, "new": false, "refund": 0},
-		{"id": "drill", "rarity": "SSR", "level": 2, "new": false, "refund": 0},
-		{"id": "blast", "rarity": "SR", "level": 2, "new": false, "refund": 0},
+		{"id": "mspd", "rarity": "N", "level": 2, "new": false},
+		{"id": "drill", "rarity": "SSR", "level": 2, "new": false},
+		{"id": "blast", "rarity": "SR", "level": 2, "new": false},
 	]
 	layer.show()
 	pray._show_tiles(fake)
@@ -898,9 +846,9 @@ func _run_closeup() -> void:
 	var layer: Control = pray.get_node("%ResultLayer")
 	layer.show()
 	var fake: Array[Dictionary] = [
-		{"id": "mspd", "rarity": "N", "level": 2, "new": false, "refund": 0},
-		{"id": "blast", "rarity": "SR", "level": 1, "new": true, "refund": 0},
-		{"id": "chain", "rarity": "R", "level": 1, "new": true, "refund": 0},
+		{"id": "mspd", "rarity": "N", "level": 2, "new": false},
+		{"id": "blast", "rarity": "SR", "level": 1, "new": true},
+		{"id": "chain", "rarity": "R", "level": 1, "new": true},
 	]
 	pray._show_tiles(fake)
 	var tiles := pray.get_node("%Results").find_children("*", "CardView", true, false)
@@ -944,22 +892,6 @@ func _run_closeup() -> void:
 	_check(pray.closeup == null and not pray.is_presenting(), "the result is done after the last close-up")
 	pray.queue_free()
 
-	# 11枚以上は、まとめの前に初めてのカードを真ん中に出し、閉じると縮んで消える。
-	MetaProgress.reset_progress()
-	MetaProgress.ash = Gacha.cost(20)
-	pray = PRAY.instantiate()
-	add_child(pray)
-	pray._on_pull(20)
-	_check(pray.closeup != null and pray.get_node("%Results").get_child_count() == 0, "a summary shows its first-time cards before the rows")
-	var shown := 0
-	while pray.closeup and shown < 30:
-		var current := pray.closeup
-		current._show_text()
-		current.close()
-		await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
-		shown += 1
-	_check(shown == MetaProgress.cards.size() and pray.get_node("%Results").get_child_count() > 0, "the summary comes after every first-time card")
-	pray.queue_free()
 	MetaProgress.reset_progress()
 
 
@@ -993,14 +925,19 @@ func _run_skill_popups() -> void:
 ## 図鑑はレア度ごとに見出しと段を分け、キーボードで段をまたいで動ける（0064）。
 func _run_zukan_sections() -> void:
 	MetaProgress.reset_progress()
-	MetaProgress.cards = {"drill": 2, "freeze": 1}
+	MetaProgress.book = {"drill": 2, "freeze": 5}
 	var zukan: Zukan = ZUKAN.instantiate()
 	add_child(zukan)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var sections := zukan.get_node("%Sections").get_children()
 	_check(sections.size() == 8 and sections[0] is Label and sections[0].text == "SSR　1/6" and sections[2].text == "SR　1/9",
-		"each rarity has a heading with how many you hold")
+		"each rarity has a heading with how many you found")
+	_check(zukan.get_node("%CountLabel").text == "発見 2/%d" % Cards.ALL.size(), "the top says how many cards you found")
+	var tiles: Dictionary = {}
+	for tile: CardView in zukan.get_node("%Sections").find_children("*", "CardView", true, false):
+		tiles[tile.get_meta("id")] = tile
+	_check(tiles["drill"].level_label.text == "Lv.2" and tiles["freeze"].level_label.text == "MAX", "each found card shows the best level it reached")
 	var ssr: Array = sections[1].get_children()
 	_check(ssr.size() == 6 and ssr.all(func(card: CardView) -> bool: return Cards.find(card.get_meta("id")).rarity == "SSR"),
 		"a section holds only its rarity")
@@ -1119,8 +1056,8 @@ func _run_sounds() -> void:
 
 
 func _run_title_reset() -> void:
-	MetaProgress.ash = 999
-	MetaProgress.cards = {"bless": 3}
+	MetaProgress.best_phase = 9
+	MetaProgress.book = {"bless": 3}
 	var title: Title = TITLE.instantiate()
 	add_child(title)
 	title.press_name(0)
@@ -1134,15 +1071,16 @@ func _run_title_reset() -> void:
 	title.press_name(3400)
 	_check(title.get_node("%ResetDialog").visible, "five quick presses ask before resetting")
 	title._close_reset()
-	_check(MetaProgress.ash == 999, "cancelling keeps the data")
+	_check(MetaProgress.best_phase == 9, "cancelling keeps the data")
 	for i in Title.RESET_PRESSES:
 		title.press_name(5000 + i * 100)
 	title._on_confirm_reset()
-	_check(MetaProgress.ash == Rules.start_ash and MetaProgress.cards.is_empty() and MetaProgress.best_phase == 0,
+	_check(MetaProgress.book.is_empty() and MetaProgress.best_phase == 0 and not MetaProgress.intro_seen,
 		"confirming resets to a new save")
-	MetaProgress.ash = 1
+	_check(title.get_node("%ResetBody").text.begins_with("図鑑の記録、最高フェーズ、遊び方を見たか"), "the dialog says what the reset clears")
+	MetaProgress.best_phase = 1
 	MetaProgress.load_from_disk()
-	_check(MetaProgress.ash == Rules.start_ash, "the reset is saved")
+	_check(MetaProgress.best_phase == 0, "the reset is saved")
 	_run_title_scene(title)
 	_run_mouse_only(title)
 	_run_tuning(title)
@@ -1167,17 +1105,17 @@ func _run_tuning(title: Title) -> void:
 	var phase := Rules.phase_seconds
 	Tuning.set_value("phase_seconds", phase + 5.0)
 	Tuning.set_value("dig_seconds.WOOD", 0.45)
-	Tuning.set_value("start_ash", 70.0)
-	_check(Rules.phase_seconds == phase + 5.0 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45 and Rules.start_ash == 70,
+	Tuning.set_value("pray_cost", 7.0)
+	_check(Rules.phase_seconds == phase + 5.0 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45 and Rules.pray_cost == 7,
 		"tuning changes Rules at once")
-	_check(Tuning.changed_keys() == ["phase_seconds", "start_ash", "dig_seconds.WOOD"], "tuning lists the changed values")
+	_check(Tuning.changed_keys() == ["phase_seconds", "pray_cost", "dig_seconds.WOOD"], "tuning lists the changed values")
 	_check(Tuning.export_text().contains("dig_seconds.WOOD") and Tuning.export_text().contains("0.45"), "tuning exports the changed values")
 	_check(Tuning.save(), "tuning saves")
 	Tuning.reset_all()
 	_check(Tuning.changed_keys().is_empty() and Rules.phase_seconds == phase and Tuning.export_text() == "", "reset all goes back to the defaults")
 	Tuning.load_saved()
 	_check(Tuning.changed_keys().size() == 3 and Rules.dig_seconds[Rules.Block.WOOD] == 0.45, "saved values come back")
-	Tuning.reset("start_ash")
+	Tuning.reset("pray_cost")
 	_check(Tuning.changed_keys().size() == 2, "a single row goes back")
 	Tuning.reset_all()
 

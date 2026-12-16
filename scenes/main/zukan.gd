@@ -1,8 +1,8 @@
 class_name Zukan
 extends Control
 ## カード図鑑。カードの絵（CardView）を並べ、押すと小窓でレベルごとの効果を出す（0040・0061）。
-## 持っていないカードは影絵と「？？？」、持っているカードも今のレベルより先の効果は「？？？」。
-## レア度ごとに見出し（レア度の色と「持っている数/枚数」）を置き、その下にカードを並べる（0064）。
+## 見つけていないカードは影絵と「？？？」、見つけたカードはランで届いた最高 Lv を出し、それより先の効果は「？？？」（#153）。
+## レア度ごとに見出し（レア度の色と「見つけた数/枚数」）を置き、その下にカードを並べる（0064）。
 
 signal back_pressed
 
@@ -15,7 +15,7 @@ func _ready() -> void:
 	%BackButton.pressed.connect(_on_back)
 	%CloseButton.pressed.connect(_close_detail)
 	%Dim.gui_input.connect(_on_dim_input)
-	var owned := 0
+	var found := 0
 	for rarity in Gacha.RARITY_ORDER:
 		var cards := Cards.ALL.filter(func(card: Dictionary) -> bool: return card.rarity == rarity)
 		if cards.is_empty():
@@ -28,15 +28,15 @@ func _ready() -> void:
 		grid.add_theme_constant_override("h_separation", 4)
 		grid.add_theme_constant_override("v_separation", 6)
 		%Sections.add_child(grid)
-		var held := 0
+		var discovered := 0
 		for card in cards:
-			var lv := Cards.level(MetaProgress.cards, card.id)
-			held += 1 if lv > 0 else 0
+			var lv := Cards.level(MetaProgress.book, card.id)
+			discovered += 1 if lv > 0 else 0
 			var tile := _tile(card, lv)
 			grid.add_child(tile)
-		heading.text = "%s　%d/%d" % [rarity, held, cards.size()]
-		owned += held
-	%CountLabel.text = "所持 %d/%d" % [owned, Cards.ALL.size()]
+		heading.text = "%s　%d/%d" % [rarity, discovered, cards.size()]
+		found += discovered
+	%CountLabel.text = "発見 %d/%d" % [found, Cards.ALL.size()]
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -1,18 +1,14 @@
 class_name Pray
 extends Control
-## PRAY（カードガチャ）。回数ごとのボタンで灰を払って引き、結果を画面いっぱいの窓に出す（0061）。
-## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
+## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK か Esc で閉じて closed を出す。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
-## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
-## 窓の下には残りの灰と「もう1回」「もう10連」も出し、窓を閉じずに同じ回数で引き直せる（0080）。
-## 初めて手に入れたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
-## ラン中の PRAY（#149）は in_run にして、PRAY の画面は出さず結果の窓だけを盤面の上に出す。灰はランの灰で、「もう〇」は出さない。
+## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
+## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
+## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 ## デッキがいっぱいのとき（#150）は、窓の下の帯の上にデッキの枠を並べ、押した枠と入れ替える。OK は「入れない」になる。
 
-signal back_pressed
-signal zukan_pressed
-## ラン中の結果の窓を閉じた。
+## 結果の窓を閉じた。
 signal closed
 ## デッキがいっぱいのとき、入れ替える枠を押した。
 signal slot_picked(slot: int)
@@ -20,10 +16,9 @@ signal slot_picked(slot: int)
 const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
 }
-const TILE_LIMIT := 10
 const TILE_DELAY := 0.09
 const POP_SECONDS := 0.45
-## 「NEW」「UP」「灰+n」の色（試作の --hot）。
+## 「NEW」「UP」の色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
 ## SSR の前ぶれと、出た瞬間の光の秒数。SSR のあとのカードは、この2つが終わるまで待つ。
 const SSR_GLOW_SECONDS := 0.45
@@ -37,9 +32,6 @@ const SHAKE_PX := 4.0
 const NEW_DIM := 0.45
 const NEW_BLINK_SECONDS := 0.9
 
-var _rng := RandomNumberGenerator.new()
-var _buttons: Dictionary[int, Button] = {}
-var _pulled_with := 1
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
@@ -51,53 +43,15 @@ var _run := 0
 ## 出している大写し。テストが見る。
 var closeup: CardCloseup
 var _effects: Array[Node] = []
-## 持っている灰（0071）。引くと前の数から数える。
-var _ash := AshCount.new()
-## 結果の窓の中の、残りの灰と「もう〇」のボタン（0080）。
+## 結果の窓の中の残りの灰（0071）。
 var _window_ash := AshCount.new()
-var _again: Button
-## ラン中の PRAY か。add_child の前に入れる。
-var in_run := false
 
 
 func _ready() -> void:
-	# 図鑑から戻ったときは、鳴っているガチャの曲を続ける（0060）。ラン中は Mining が入れ替える。
-	if not in_run:
-		Audio.play_pray_music()
-	_rng.randomize()
-	%BackButton.pressed.connect(_on_back)
-	%ZukanButton.pressed.connect(_on_zukan)
-	%Header.add_child(_ash.setup(MetaProgress.ash, true))
 	%OkButton.pressed.connect(close_results)
-	%Bottom.add_child(_window_ash.setup(MetaProgress.ash, true))
+	%Bottom.add_child(_window_ash.setup(0, true))
 	_window_ash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	%Bottom.move_child(_window_ash, %OkButton.get_index())
-	for count in Gacha.PULL_COUNTS:
-		var button := _pull_button("1回" if count == 1 else "%d連" % count, Gacha.cost(count))
-		button.pressed.connect(_on_pull.bind(count))
-		%Pulls.add_child(button)
-		_buttons[count] = button
-	%NoteLabel.text = "%s　%d枚ごとに R 以上1枚確定\n同じカードは重ねがけ（上限Lv%d。超えた分は灰に戻る）" % [
-		_rates_text(), Gacha.GUARANTEE_EVERY, Cards.MAX_LEVEL,
-	]
-	_refresh()
-
-
-## 「1回 [灰]5」のボタン。値段は灰の部品で出す（Button の文字には絵を混ぜられないので、子に並べる）。
-func _pull_button(label: String, cost: int) -> Button:
-	var button := Button.new()
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var text := Label.new()
-	text.text = label + "　"
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(text)
-	row.add_child(AshCount.new().setup(cost))
-	button.add_child(row)
-	button.custom_minimum_size = Vector2(140, row.get_combined_minimum_size().y + 4)
-	return button
 
 
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
@@ -118,82 +72,18 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# ラン中は一時停止のキー（Esc）でも閉じる。
-	if event.is_action_pressed("ui_cancel") or (in_run and event.is_action_pressed("pause")):
+	# 一時停止のキー（Esc）でも閉じる。
+	if %ResultLayer.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
 		# 大写しの間は Esc で閉じない（0084）。
-		if closeup:
-			return
-		if %ResultLayer.visible:
+		if not closeup:
 			close_results()
-		else:
-			_on_back()
 
 
-## 今あるカードで実際に出る率（カードのないレア度は抜いて振り直す）。
-func _rates_text() -> String:
-	var total := 0
-	for rarity in Gacha.RARITY_ORDER:
-		if _has_rarity(rarity):
-			total += Gacha.WEIGHTS[rarity]
-	var parts := PackedStringArray()
-	for rarity in ["N", "R", "SR", "SSR"]:
-		if _has_rarity(rarity):
-			parts.append("%s %d%%" % [rarity, roundi(100.0 * Gacha.WEIGHTS[rarity] / total)])
-	return " / ".join(parts)
-
-
-func _has_rarity(rarity: String) -> bool:
-	return Cards.ALL.any(func(card: Dictionary) -> bool: return card.rarity == rarity)
-
-
-func _refresh() -> void:
-	if in_run:
-		return
-	_ash.count_to(MetaProgress.ash)
-	_window_ash.count_to(MetaProgress.ash)
-	for count in _buttons:
-		_enable(_buttons[count], MetaProgress.ash >= Gacha.cost(count))
-	if _again:
-		_enable(_again, MetaProgress.ash >= Gacha.cost(_pulled_with))
-
-
-## 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
-func _enable(button: Button, enabled: bool) -> void:
-	button.disabled = not enabled
-	button.get_child(0).modulate.a = 1.0 if enabled else 0.4
-
-
-## 窓の「もう1回」「もう10連」を、引いた回数で作り直す。
-func _make_again(count: int) -> void:
-	if _again:
-		_again.free()
-	_again = _pull_button("もう" + ("1回" if count == 1 else "%d連" % count), Gacha.cost(count))
-	_again.pressed.connect(_on_pull.bind(count))
-	%Bottom.add_child(_again)
-	%Bottom.move_child(_again, %OkButton.get_index())
-
-
-func _on_pull(count: int) -> void:
-	var before := MetaProgress.cards.duplicate()
-	# PRAY の画面から引いたときも、窓の灰は引く前の数から数えて減らす。
-	if not %ResultLayer.visible:
-		_window_ash.show_value(MetaProgress.ash)
-	var result := MetaProgress.pray(count, _rng)
-	if result.is_empty():
-		return
-	show_results(before, result)
-	_pulled_with = count
-	if not _again or _again.get_meta("count", 0) != count:
-		_make_again(count)
-		_again.set_meta("count", count)
-	_refresh()
-
-
-## ラン中の PRAY の結果を出す。窓の灰は払う前の数から、引いたあとの数へ数える。
-func show_run_results(before: Dictionary, result: Dictionary, ash_before: int, ash_after: int) -> void:
+## 引いた結果を出す。窓の灰は払う前の数から、引いたあとの数へ数える。
+func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> void:
 	_window_ash.show_value(ash_before)
-	show_results(before, result)
+	show_results(result)
 	_window_ash.count_to(ash_after)
 
 
@@ -234,35 +124,27 @@ func _on_slot_pressed(slot: int) -> void:
 	close_results()
 
 
-func show_results(before: Dictionary, result: Dictionary) -> void:
-	# 引き直しで、前の結果の光や揺れが残らないようにする。
+func show_results(result: Dictionary) -> void:
 	skip_presentation()
 	for child in %Results.get_children():
 		child.queue_free()
 	%InfoName.text = ""
 	%InfoEffect.text = ""
 	var draws: Array[Dictionary] = result.draws
-	if draws.size() <= TILE_LIMIT:
-		_show_tiles(draws)
-		# 開いたときから下の帯に1枚目を出しておき、マウスを重ねたカードに切り替える（0083）。
-		show_info(draws[0])
-	else:
-		_present_summary(before, draws, result.refund)
-	$Margin.hide()
+	_show_tiles(draws)
+	# 開いたときから下の帯に1枚目を出しておき、マウスを重ねたカードに切り替える（0083）。
+	show_info(draws[0])
 	%ResultLayer.show()
 
 
-## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
 func close_results() -> void:
 	Audio.play(&"menu_select")
 	_run += 1
 	skip_presentation()
 	%ResultLayer.hide()
-	$Margin.visible = not in_run
 	for child in %Results.get_children():
 		child.queue_free()
-	if in_run:
-		closed.emit()
+	closed.emit()
 
 
 func _show_tiles(draws: Array[Dictionary]) -> void:
@@ -329,17 +211,6 @@ func _pop(slot: Control, tile: CardView, draw: Dictionary) -> void:
 	tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
 
 
-## 11枚以上: 初めてのカードを1枚ずつ大写しにしてから、まとめを出す（0084）。
-func _present_summary(before: Dictionary, draws: Array[Dictionary], refund: int) -> void:
-	var run := _run
-	for draw in draws:
-		if _is_new(draw):
-			await _show_closeup(draw, null)
-			if run != _run:
-				return
-	_show_summary(before, draws, refund)
-
-
 func _show_closeup(draw: Dictionary, from: Control) -> void:
 	closeup = CardCloseup.new().setup(draw, from)
 	%ResultLayer.add_child(closeup)
@@ -357,7 +228,7 @@ func _wait(seconds: float) -> void:
 
 
 func _is_new(draw: Dictionary) -> bool:
-	return draw.new and draw.refund <= 0
+	return draw.new
 
 
 func is_presenting() -> bool:
@@ -430,10 +301,10 @@ func _tile(draw: Dictionary) -> CardView:
 		tile.add_child(_new_badge())
 		return tile
 	# 見つけたことはあるがデッキになかったカードは Lv1 で入るので、UP は付けない（#150）。
-	if draw.refund <= 0 and draw.level <= 1:
+	if draw.level <= 1:
 		return tile
 	var tag := Label.new()
-	tag.text = "灰+%d" % draw.refund if draw.refund > 0 else "UP"
+	tag.text = "UP"
 	tag.add_theme_font_size_override("font_size", 10)
 	tag.add_theme_color_override("font_color", TAG_COLOR)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -453,7 +324,7 @@ func show_info(draw: Dictionary) -> void:
 	%InfoEffect.text = Cards.describe(draw.id, draw.level)
 
 
-## 初めて手に入れたカードの右上に斜めに重ねる、黄色の大きな「NEW」。ゆっくり明滅する。
+## 初めて見つけたカードの右上に斜めに重ねる、黄色の大きな「NEW」。ゆっくり明滅する。
 func _new_badge() -> Label:
 	var badge := Label.new()
 	badge.name = "NewBadge"
@@ -469,30 +340,3 @@ func _new_badge() -> Label:
 	tween.tween_property(badge, "modulate:a", NEW_DIM, NEW_BLINK_SECONDS / 2.0).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(badge, "modulate:a", 1.0, NEW_BLINK_SECONDS / 2.0).set_trans(Tween.TRANS_SINE)
 	return badge
-
-
-func _show_summary(before: Dictionary, draws: Array[Dictionary], refund: int) -> void:
-	var heading := Label.new()
-	heading.text = "%d連の結果　灰+%d" % [draws.size(), refund]
-	%Results.add_child(heading)
-	var rows := Gacha.summarize(before, draws)
-	for row in rows:
-		var label := Label.new()
-		var levels := "NEW Lv%d" % row.to if row.from == 0 else "Lv%d→Lv%d" % [row.from, row.to]
-		label.text = "%s %s ×%d　%s%s" % [
-			row.rarity, Cards.find(row.id).name, row.count, levels, "　灰+%d" % row.refund if row.refund > 0 else "",
-		]
-		label.theme_type_variation = &"Note"
-		label.add_theme_color_override("font_color", RARITY_COLORS[row.rarity])
-		%Results.add_child(label)
-	Audio.play(StringName("rarity_" + rows[0].rarity))
-
-
-func _on_zukan() -> void:
-	Audio.play(&"menu_select")
-	zukan_pressed.emit()
-
-
-func _on_back() -> void:
-	Audio.play(&"menu_select")
-	back_pressed.emit()

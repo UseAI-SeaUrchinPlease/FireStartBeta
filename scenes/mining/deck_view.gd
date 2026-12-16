@@ -20,6 +20,8 @@ const GLOW_ALPHA := 0.7
 var deck: Array[String] = []
 var levels: Dictionary = {}
 var _glow: Array[float] = []
+## 枠のアイコン {id: テクスチャ}。描くときだけ読み込むと、ほかに持つノードがないアイコンは描く前に手放されて白くなるので持っておく。
+var _icons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -29,6 +31,10 @@ func _ready() -> void:
 func show_deck(new_deck: Array[String], cards: Dictionary) -> void:
 	deck = new_deck.duplicate()
 	levels = cards.duplicate()
+	_icons.clear()
+	for id in deck:
+		if id != "":
+			_icons[id] = CardView.icon_for(id)
 	_glow.resize(deck.size())
 	custom_minimum_size = Vector2(deck.size() * SLOT + maxi(deck.size() - 1, 0) * GAP, SLOT + LEVEL_HEIGHT)
 	size = custom_minimum_size
@@ -59,7 +65,7 @@ func _draw() -> void:
 		else:
 			var card := Cards.find(id)
 			draw_rect(rect, FILL_COLOR)
-			var icon := CardView.icon_for(id)
+			var icon: Texture2D = _icons[id]
 			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0)
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。

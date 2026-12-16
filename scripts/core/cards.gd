@@ -257,10 +257,10 @@ static func abilities(cards: Dictionary) -> Array[Dictionary]:
 	return result
 
 
-## 図鑑の小窓の行。見出しのあとに Lv1〜上限。持っていないカードと、今のレベルより先の効果は伏せる。
+## 図鑑の小窓の行。見出しのあとに Lv1〜上限。見つけていないカードと、ランで届いた Lv より先の効果は伏せる。
 static func book_lines(card: Dictionary, lv: int) -> PackedStringArray:
 	if lv <= 0:
-		return PackedStringArray(["%s　%s　未所持" % [card.rarity, HIDDEN]])
+		return PackedStringArray(["%s　%s　未発見" % [card.rarity, HIDDEN]])
 	var result := PackedStringArray(["%s　%s　Lv%d" % [card.name, card.rarity, lv]])
 	for i in range(1, MAX_LEVEL + 1):
 		result.append("%sLv%d　%s" % ["▶" if i == lv else "　", i, describe(card.id, i) if i <= lv else HIDDEN])

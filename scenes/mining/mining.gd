@@ -7,6 +7,8 @@ extends Node2D
 signal finished(result: Dictionary)
 ## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
 signal intro_closed
+## PRAY でカードを引いた。level は引いて届いた Lv（入れなかったカードは 1）。main.gd が図鑑に残す（#153）。
+signal card_found(id: String, level: int)
 
 enum Cause { COLD, CAUGHT, GAVE_UP }
 
@@ -78,10 +80,12 @@ var scroll_x := 0.0
 var cards: Dictionary = {}
 ## デッキの枠ごとのカードの id。空きは ""。
 var deck: Array[String] = []
-## 見つけたことのあるカード（main.gd がセーブのカードを入れる）。ここにないカードを引くと「NEW」と大写しになる。
+## 見つけたことのあるカード（main.gd が図鑑の記録を入れる）。ここにないカードを引くと「NEW」と大写しになる。
 var seen: Dictionary = {}
 ## ランの灰（#149）。始めは Rules.run_start_ash、フェーズクリアでもらい、PRAY で払う。
 var ash := 0
+## そのランで手に入れた灰の合計（始めの灰を含む）。ゲームオーバーの「獲得灰」（#153）。
+var ash_earned := 0
 ## ラン中の PRAY の結果の窓。開いている間はゲームを止める。
 var pray_window: Pray
 ## 初めてのランなら、始めに「遊び方」の1枚を出す（0081）。main.gd が決めて渡す。出している間はランを止める。
@@ -161,6 +165,7 @@ func _ready() -> void:
 		deck.append("")
 	_hud.show_deck(deck, cards)
 	ash = Rules.run_start_ash
+	ash_earned = ash
 	_hud.show_ash(ash)
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
@@ -227,10 +232,11 @@ func pray() -> void:
 	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare, maxed)
 	_pulls += 1
 	_got_rare = result.got_rare
-	ash += result.refund - Gacha.cost(1)
+	ash -= Gacha.cost(1)
 	var draw: Dictionary = result.draws[0]
 	draw.new = not seen.has(draw.id)
 	seen[draw.id] = true
+	card_found.emit(draw.id, draw.level)
 	# デッキにあれば Lv が上がる。なければ空き枠の左から入れる。いっぱいなら窓で選ばせる。
 	_glow_slot = deck.find(draw.id)
 	if _glow_slot < 0:
@@ -243,13 +249,12 @@ func pray() -> void:
 		_hud.show_deck(deck, cards)
 	_hud.show_ash(ash)
 	pray_window = PRAY.instantiate()
-	pray_window.in_run = true
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
 	pray_window.z_index = 2
 	pray_window.closed.connect(_on_pray_closed)
 	$Ui.add_child(pray_window)
-	pray_window.show_run_results(before, result, ash_before, ash)
+	pray_window.show_run_results(result, ash_before, ash)
 	if _glow_slot < 0:
 		pray_window.offer_slots(deck, cards)
 		pray_window.slot_picked.connect(_replace.bind(draw.id))
@@ -391,6 +396,7 @@ func add_heat(amount: float) -> void:
 		# クリアしたときの残り秒数とフェーズで、ランの灰をもらう（#149）。
 		var gain := Rules.clear_ash(maxf(time_left, 0.0), phase, Cards.ash_multiplier(cards))
 		ash += gain
+		ash_earned += gain
 		_hud.show_ash(ash)
 		_hud.float_ash(gain)
 		_inflow.clear()
@@ -731,6 +737,9 @@ func _end(cause: Cause) -> void:
 		"phase": phase,
 		"total_heat": total_heat,
 		"seconds": elapsed,
+		"deck": deck.duplicate(),
+		"cards": cards.duplicate(),
+		"ash_earned": ash_earned,
 	})
 
 

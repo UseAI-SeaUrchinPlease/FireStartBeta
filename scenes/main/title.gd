@@ -1,10 +1,9 @@
 class_name Title
 extends Control
-## PLAY でランを始め、PRAY でガチャへ、図鑑でカード図鑑へ行く。
+## PLAY でランを始め、図鑑でカード図鑑へ行く。最高フェーズを出す。
 ## タイトルのロゴを続けて押すと、データ初期化の確認を出す。右上の「設定」で音量の小窓を開く（0073）。
 
 signal play_pressed
-signal pray_pressed
 signal zukan_pressed
 
 ## この回数だけ続けて押すと確認を出す。警告は WARN_FROM 回目から。
@@ -15,11 +14,6 @@ const RESET_GAP_MS := 1500
 const PRESS_SCALE := Vector2(0.94, 0.94)
 
 var _presses := 0
-## 持っている灰（0071）。
-var _ash := AshCount.new()
-## PRAY ボタンの右上の「引ける！」の札（0081）。1回引ける灰があると出す。
-var pray_badge := Label.new()
-var _badge_tween: Tween
 var _last_press_ms := 0
 var tuning := TuningPanel.new()
 var _band := TuningBand.new()
@@ -32,23 +26,15 @@ var settings := SettingsPanel.new()
 func _ready() -> void:
 	# タイトルの曲（0079）。図鑑との行き来では途切れない。
 	Audio.play_title_music()
-	%Record.add_child(_ash.setup(MetaProgress.ash, true))
-	%Record.move_child(_ash, 0)
-	_make_pray_badge()
 	_show_record()
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
 	%Panel.add_child(settings)
 	settings.closed.connect(_close_settings)
-	_show_reset_body()
 	add_child(_band)
 	_band.toggled.connect(_on_band_toggled)
 	add_child(tuning)
-	tuning.closed.connect(_show_reset_body)
 	%PlayButton.pressed.connect(_on_play)
-	%PrayButton.pressed.connect(_on_pray)
-	# ランに効くのはラン中に引いたデッキのカードだけになったので（#150）、タイトルの PRAY は隠す。後始末は #153。
-	%PrayButton.hide()
 	%ZukanButton.pressed.connect(_on_zukan)
 	%SettingsButton.pressed.connect(_open_settings)
 	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))
@@ -129,49 +115,13 @@ func _on_band_toggled(shown: bool) -> void:
 	%SettingsButton.offset_bottom = _settings_offsets.y + shift
 
 
-## 数値設定で新しいセーブの灰を直したときも合うように、閉じたら作り直す。
-func _show_reset_body() -> void:
-	%ResetBody.text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰%d）に戻します。\nこの操作は元に戻せません。" % Rules.start_ash
-
-
 func _show_record() -> void:
-	_ash.show_value(MetaProgress.ash)
 	%BestLabel.text = "最高フェーズ %d" % MetaProgress.best_phase
-	_show_pray_badge()
-
-
-func _make_pray_badge() -> void:
-	pray_badge.text = "引ける！"
-	pray_badge.theme_type_variation = &"Note"
-	pray_badge.add_theme_color_override("font_color", Pray.TAG_COLOR)
-	pray_badge.add_theme_color_override("font_outline_color", Color.BLACK)
-	pray_badge.add_theme_constant_override("outline_size", 4)
-	pray_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pray: Button = %PrayButton
-	pray.add_child(pray_badge)
-	pray_badge.position = Vector2(pray.custom_minimum_size.x - 34, -10)
-
-
-## 灰で引けるときだけ出す。一度も引いていない（カードが0枚）間は明滅させて目を引く。
-func _show_pray_badge() -> void:
-	pray_badge.visible = MetaProgress.ash >= Gacha.cost(1)
-	if _badge_tween:
-		_badge_tween.kill()
-	pray_badge.modulate.a = 1.0
-	if pray_badge.visible and MetaProgress.cards.is_empty():
-		_badge_tween = pray_badge.create_tween().set_loops()
-		_badge_tween.tween_property(pray_badge, "modulate:a", 0.35, 0.45).set_trans(Tween.TRANS_SINE)
-		_badge_tween.tween_property(pray_badge, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 func _on_play() -> void:
 	Audio.play(&"menu_select")
 	play_pressed.emit()
-
-
-func _on_pray() -> void:
-	Audio.play(&"menu_select")
-	pray_pressed.emit()
 
 
 func _on_zukan() -> void:
