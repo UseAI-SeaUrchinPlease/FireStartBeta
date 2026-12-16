@@ -202,6 +202,24 @@ func _init() -> void:
 	for block in 100:
 		single_guaranteed = single_guaranteed and range(block * 10, block * 10 + 10).any(func(i: int) -> bool: return singles[i].rarity != "N")
 	_check(single_guaranteed, "single pulls in a run still hold an R or better every 10")
+	# デッキで上限のカードは抜く。保証で R が全部抜けていたら SR に上げる（#151）。
+	var all_r: Array[String] = []
+	for card in Gacha._cards_of("R"):
+		all_r.append(card.id)
+	var skipped := Gacha.pull({}, 1000, rng, 0, false, all_r)
+	var no_r := true
+	var lifted := true
+	for i in 1000:
+		no_r = no_r and skipped.draws[i].rarity != "R"
+		if i % 10 == 9:
+			lifted = lifted and range(i - 9, i + 1).any(func(j: int) -> bool: return skipped.draws[j].rarity != "N")
+	_check(no_r, "excluded cards never come up")
+	_check(lifted, "with every R excluded the guarantee lifts N to SR or better")
+	var all_rare: Array[String] = all_r.duplicate()
+	for rarity in ["SR", "SSR"]:
+		for card in Gacha._cards_of(rarity):
+			all_rare.append(card.id)
+	_check(Gacha._lowest_rare(all_rare) == "N" and Gacha._lowest_rare(all_r) == "SR", "with no rare card left the guarantee keeps N")
 
 	# フェーズクリアでもらうランの灰（#149）: max(1, round((2 + 残り秒×0.5 + フェーズ×0.5) × 倍率))。
 	_check(Rules.clear_ash(10.0, 1) == 8 and Rules.clear_ash(0.0, 3) == 4, "clearing gives 2 + half the seconds left + half the phase")
