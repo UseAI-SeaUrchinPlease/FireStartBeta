@@ -166,8 +166,8 @@ func _run() -> void:
 	DirAccess.rename_absolute(TEST_SAVE_PATH, tmp_path)
 	MetaProgress.reset_progress()
 	MetaProgress.load_from_disk()
-	_check(MetaProgress.best_phase == 7, "a save left only in the temporary file is read")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+	_check(MetaProgress.best_phase == 7 and FileAccess.file_exists(TEST_SAVE_PATH) and not FileAccess.file_exists(tmp_path),
+		"a save left only in the temporary file is read and put back in place")
 	old = FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
 	old.store_string("{broken")
 	old.close()
