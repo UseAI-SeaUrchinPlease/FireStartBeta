@@ -539,6 +539,18 @@ func _run_center_fire() -> void:
 	_check(fire.position.x == width / 2.0 and absf(heat.position.x + heat.size.x / 2.0 - width / 2.0) <= 1.0 and heat.position.y > fire.position.y,
 		"the fire sits in the middle and the heat right under it")
 	_check(hud.deck_view.position.x == Hud.DECK_X, "the deck moves to the top left")
+	var ten: Array[String] = []
+	ten.resize(10)
+	ten.fill("")
+	hud.show_deck(ten, {})
+	var view := hud.deck_view
+	_check(view.size.x == Hud.DECK_COLUMNS * DeckView.SLOT + (Hud.DECK_COLUMNS - 1) * DeckView.GAP
+		and view.slot_rect(6).position == Vector2(0, DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP)
+		and view.position.x + view.size.x < fire.position.x - 64.0, "ten slots fold after six and stay clear of the fire")
+	var row := DeckView.new()
+	row.show_deck(ten, {})
+	_check(row.size.y == DeckView.SLOT + DeckView.LEVEL_HEIGHT, "the game over deck stays in one row")
+	row.free()
 	hud.show_state(50.0, 100.0, 20.0, 1, 1.0)
 	_check(hud.shown_heat == 0.0 and heat.scale.x > 1.0, "a rise bounces the heat and does not jump to the new number")
 	hud._count_heat(0.05)

@@ -1,6 +1,6 @@
 class_name DeckView
 extends Control
-## ランのデッキの枠（#150）。画面の上の真ん中に横に並べ、入っているカードはアイコンと枠の下の LvN、空きの枠は点線で出す。
+## ランのデッキの枠（#150）。横に並べ（ラン中は左上で 1段 COLUMNS 枠ずつ折り返す。0102）、入っているカードはアイコンと枠の下の LvN、空きの枠は点線で出す。
 ## カードが入った・Lv が上がった枠は白く光らせて戻す。時間は HUD と同じく、止めている間は進まない。
 
 const SLOT := 34.0
@@ -18,6 +18,8 @@ const GLOW_ALPHA := 0.7
 
 ## 枠ごとのカードの id（空きは ""）と、カードの Lv。
 var deck: Array[String] = []
+## 1段に並べる枠の数。0 なら折り返さず1段に並べる（ゲームオーバーの画面）。
+var columns := 0
 var levels: Dictionary = {}
 var _glow: Array[float] = []
 ## 枠のアイコン {id: テクスチャ}。描くときだけ読み込むと、ほかに持つノードがないアイコンは描く前に手放されて白くなるので持っておく。
@@ -36,7 +38,9 @@ func show_deck(new_deck: Array[String], cards: Dictionary) -> void:
 		if id != "":
 			_icons[id] = CardView.icon_for(id)
 	_glow.resize(deck.size())
-	custom_minimum_size = Vector2(deck.size() * SLOT + maxi(deck.size() - 1, 0) * GAP, SLOT + LEVEL_HEIGHT)
+	var across := mini(deck.size(), columns) if columns > 0 else deck.size()
+	var rows := ceili(float(deck.size()) / maxi(across, 1))
+	custom_minimum_size = Vector2(across * SLOT + maxi(across - 1, 0) * GAP, rows * (SLOT + LEVEL_HEIGHT) + maxi(rows - 1, 0) * GAP)
 	size = custom_minimum_size
 	queue_redraw()
 
@@ -58,7 +62,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var font := get_theme_default_font()
 	for i in deck.size():
-		var rect := Rect2(i * (SLOT + GAP), 0, SLOT, SLOT)
+		var rect := slot_rect(i)
 		var id := deck[i]
 		if id == "":
 			_dashed_rect(rect.grow(-LINE / 2.0))
@@ -69,12 +73,18 @@ func _draw() -> void:
 			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0)
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。
-			var at := Vector2(rect.position.x, SLOT + LEVEL_HEIGHT - 1)
+			var at := Vector2(rect.position.x, rect.position.y + SLOT + LEVEL_HEIGHT - 1)
 			var text := "Lv%d" % levels.get(id, 1)
 			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
 			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
 		if _glow.size() > i and _glow[i] > 0.0:
 			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
+
+
+## i 番目の枠（LvN の行を除く）の、この部品の中の位置。
+func slot_rect(i: int) -> Rect2:
+	var across := columns if columns > 0 else maxi(deck.size(), 1)
+	return Rect2((i % across) * (SLOT + GAP), (i / across) * (SLOT + LEVEL_HEIGHT + GAP), SLOT, SLOT)
 
 
 func _dashed_rect(rect: Rect2) -> void:
