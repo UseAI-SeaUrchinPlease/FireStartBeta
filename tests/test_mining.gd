@@ -375,7 +375,25 @@ func _run_game_over() -> void:
 		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18})
 	cells = screen.get_node("%Stats").get_children()
 	_check(screen.get_node("%CauseLabel").text == "あきらめた" and cells[5].value == 18, "giving up says so and still shows the ash")
+	# 「もう一度」は「タイトルへ」の左に同じ幅で並ぶ（0110）。
+	var retry: Button = screen.get_node("%RetryButton")
+	var back: Button = screen.get_node("%BackButton")
+	_check(retry.get_parent() == back.get_parent() and retry.get_index() < back.get_index() and retry.size.x == back.size.x,
+		"retry sits left of the title button at the same width")
 	screen.queue_free()
+
+	# 「もう一度」を押すと、タイトルを通らずに新しいランが始まる（0110）。
+	MetaProgress.intro_seen = true
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	main._on_run_finished({"cause": Mining.Cause.COLD, "phase": 2, "total_heat": 50.0, "seconds": 40.0,
+		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18})
+	var over: GameOver = main._screen
+	over.get_node("%RetryButton").pressed.emit()
+	_check(main._screen is Mining and main._screen.phase == 1 and main._screen.cards.is_empty(), "retry starts a new run at once")
+	main.queue_free()
+	MetaProgress.reset_progress()
 
 
 ## 焚き火の手応え（0076）: 着くたびの数字と音、勢いの大きさ、金・虹に入った瞬間。
