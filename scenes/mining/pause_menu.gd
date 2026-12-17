@@ -49,6 +49,9 @@ func show_abilities(abilities: Array[Dictionary]) -> void:
 		slot.texture = CardView.icon_for(ability.id)
 		slot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		slot.mouse_entered.connect(_show_tip.bind(slot, ability))
+		# ボタンではないが、乗るとカードの乗った音を鳴らす（0099）。
+		slot.add_to_group(Audio.CARD_GROUP)
+		slot.mouse_entered.connect(Audio.hover.bind(slot))
 		slot.mouse_exited.connect(tip.hide)
 		slot.set_meta("id", ability.id)
 		# 発動のアイコン（0066）と同じく、角に小さく LvN。
@@ -77,7 +80,6 @@ func open() -> void:
 
 
 func close() -> void:
-	Audio.play(&"menu_select")
 	hide()
 	get_tree().paused = false
 
@@ -85,11 +87,12 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		close()
 
 
 func _open_settings() -> void:
-	Audio.play(&"menu_select")
 	tip.hide()
 	%Menu.hide()
 	settings.open()
@@ -140,7 +143,6 @@ func _on_heading_input(event: InputEvent) -> void:
 
 
 func _on_give_up() -> void:
-	Audio.play(&"menu_select")
 	hide()
 	get_tree().paused = false
 	gave_up.emit()

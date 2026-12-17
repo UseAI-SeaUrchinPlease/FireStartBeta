@@ -173,7 +173,7 @@ func _ready() -> void:
 	_hud.show_ash(ash)
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
-	_hud.pray_pressed.connect(pray)
+	_hud.pray_pressed.connect(pray.bind(true))
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
 	var band := TuningBand.new()
 	band.toggled.connect(_hud.shift_for_band)
@@ -219,13 +219,16 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 
 ## 灰を払って1回引き、結果の窓を出してゲームを止める。灰が足りなければボタンを揺らして断る。
 ## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
-func pray() -> void:
+## by_button は HUD の PRAY ボタンで押したとき。引けたらボタンの押した音を鳴らす（Space では鳴らさない。0099）。
+func pray(by_button := false) -> void:
 	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
 		return
 	if ash < Gacha.cost(1):
 		_hud.deny_pray()
 		Audio.play(&"menu_select", 0.7)
 		return
+	if by_button:
+		Audio.play(&"menu_select")
 	var before := cards.duplicate()
 	var ash_before := ash
 	# デッキで上限のカードは出ない（#151）。

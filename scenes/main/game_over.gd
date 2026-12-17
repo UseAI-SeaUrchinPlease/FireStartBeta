@@ -52,5 +52,4 @@ func show_result(result: Dictionary) -> void:
 
 
 func _on_back() -> void:
-	Audio.play(&"menu_select")
 	back_pressed.emit()

@@ -42,6 +42,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーと幕のクリックで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		if _detail_open:
 			_close_detail()
 		else:
@@ -55,23 +57,21 @@ func _tile(card: Dictionary, lv: int) -> CardView:
 
 
 func _open_detail(card: Dictionary, lv: int) -> void:
-	Audio.play(&"menu_select")
 	%DetailLabel.text = "\n".join(Cards.book_lines(card, lv))
 	%Detail.show()
 	_detail_open = true
 
 
 func _close_detail() -> void:
-	Audio.play(&"menu_select")
 	%Detail.hide()
 	_detail_open = false
 
 
 func _on_dim_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		Audio.play(&"menu_select")
 		_close_detail()
 
 
 func _on_back() -> void:
-	Audio.play(&"menu_select")
 	back_pressed.emit()

@@ -158,6 +158,7 @@ func _run() -> void:
 
 	_run_title_reset()
 	_run_sounds()
+	_run_button_sounds()
 	_run_music()
 	await _run_card_art()
 	_run_skill_popups()
@@ -621,9 +622,30 @@ func _run_run_pray() -> void:
 	mining.pray()
 	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
 	mining.pray_window.skip_presentation()
+	var at := Audio._next_player
 	await _press_key(KEY_SPACE)
 	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and mining.ash == Gacha.cost(1) * 2,
 		"Space closes a shown result without pulling again")
+	# 閉じたあとはランが動き、ほかの音も鳴るので、押した音の数だけを数える。
+	var presses := 0
+	var i := at
+	while i != Audio._next_player:
+		presses += int(Audio._players[i].stream == Audio._streams[&"menu_select"])
+		i = (i + 1) % Audio.POOL_SIZE
+	_check(presses == 1, "closing the result with Space plays the press sound once (%d)" % presses)
+	# PRAY ボタンの押した音は Mining が鳴らす（0099）: 灰が足りなければ低い断る音だけ、引けたら押した音。
+	await get_tree().create_timer(Mining.PRAY_AGAIN_SECONDS).timeout
+	mining.ash = Gacha.cost(1) - 1
+	at = Audio._next_player
+	hud.pray_button.pressed.emit()
+	_check(Audio._next_player == (at + 1) % Audio.POOL_SIZE and _last_player().stream == Audio._streams[&"menu_select"]
+		and is_equal_approx(_last_player().pitch_scale, 0.7), "without enough ash the PRAY button only plays the low no")
+	mining.ash = Gacha.cost(1)
+	at = Audio._next_player
+	hud.pray_button.pressed.emit()
+	_check(Audio._players[at].stream == Audio._streams[&"menu_select"] and is_equal_approx(Audio._players[at].pitch_scale, 1.0),
+		"pulling with the PRAY button plays the press sound")
+	mining.pray_window.close_results()
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
@@ -1092,6 +1114,63 @@ func _run_sounds() -> void:
 			_check(Audio.BREAK_SOUNDS.get(block, &"") in Audio.SOUNDS, "block %d has a break sound" % block)
 			break_sounds[Audio.BREAK_SOUNDS.get(block)] = true
 	_check(break_sounds.size() == Rules.Block.size() - 1, "each material breaks with its own sound")
+
+
+## ボタンの押した音と乗った音（0099）: Audio が木に入ったボタンへつなぐ。
+func _run_button_sounds() -> void:
+	var played := func(sound: StringName, from: int) -> bool:
+		return Audio._next_player == (from + 1) % Audio.POOL_SIZE and _last_player().stream == Audio._streams[sound]
+	var root := Control.new()
+	add_child(root)
+	var button := Button.new()
+	button.pressed.connect(func() -> void: pass)
+	root.add_child(button)
+	var at := Audio._next_player
+	button.pressed.emit()
+	_check(played.call(&"menu_select", at), "pressing a button plays the press sound")
+	Audio.hover_at = -1000000
+	at = Audio._next_player
+	button.mouse_entered.emit()
+	_check(played.call(&"menu_hover", at), "hovering a button plays the hover sound")
+	at = Audio._next_player
+	button.mouse_entered.emit()
+	_check(Audio._next_player == at, "the hover sound waits a moment before playing again")
+	root.remove_child(button)
+	root.add_child(button)
+	at = Audio._next_player
+	button.pressed.emit()
+	_check(played.call(&"menu_select", at), "a button put back in the tree plays once")
+	button.disabled = true
+	Audio.hover_at = -1000000
+	at = Audio._next_player
+	button.mouse_entered.emit()
+	button.pressed.emit()
+	_check(Audio._next_player == at, "a disabled button stays quiet")
+	var idle := Button.new()
+	root.add_child(idle)
+	var own := Button.new()
+	own.set_meta(Audio.OWN_PRESS_SOUND, true)
+	own.pressed.connect(func() -> void: pass)
+	root.add_child(own)
+	at = Audio._next_player
+	idle.pressed.emit()
+	own.pressed.emit()
+	_check(Audio._next_player == at, "a button that does nothing, or plays its own sound, gets no press sound")
+	var card := CardView.new().setup(Cards.ALL[0], 1)
+	card.pressed.connect(func() -> void: pass)
+	root.add_child(card)
+	at = Audio._next_player
+	card.pressed.emit()
+	_check(played.call(&"card_select", at), "pressing a card plays the card sound")
+	Audio.hover_at = -1000000
+	at = Audio._next_player
+	card.mouse_entered.emit()
+	_check(played.call(&"card_hover", at), "hovering a card plays the card hover sound")
+	root.queue_free()
+
+
+func _last_player() -> AudioStreamPlayer:
+	return Audio._players[(Audio._next_player - 1 + Audio.POOL_SIZE) % Audio.POOL_SIZE]
 
 
 func _run_title_reset() -> void:
