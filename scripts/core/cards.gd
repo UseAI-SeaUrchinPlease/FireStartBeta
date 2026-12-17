@@ -183,8 +183,13 @@ static func combo_rate(cards: Dictionary, combo: int) -> float:
 	return minf(3.0, 1.0 + 0.05 * level(cards, "combo") * combo)
 
 
+## 時の砂（0098）: 残りが時間切れの警告の秒数以下のとき、壊れるたびに足す秒数と、1フェーズで足せる合計。
 static func sand_seconds(cards: Dictionary) -> float:
-	return 0.2 * level(cards, "sand")
+	return 0.1 * level(cards, "sand")
+
+
+static func sand_budget(cards: Dictionary) -> float:
+	return 3.0 * level(cards, "sand")
 
 
 static func rain_count(cards: Dictionary) -> int:
@@ -314,7 +319,8 @@ static func describe(id: String, lv: int) -> String:
 		"combo":
 			return "コンボ1つにつき温度 +%d%%（最大×3）" % (5 * lv)
 		"sand":
-			return "掘るたび制限時間 +%.1f秒" % sand_seconds(only)
+			return "残り%s秒以下のとき、掘るたび制限時間 +%.1f秒（1フェーズ%d秒まで）" % [
+				str(Rules.warning_seconds).trim_suffix(".0"), sand_seconds(only), roundi(sand_budget(only))]
 		"rain":
 			return "フェーズ開始時にダイヤが%d個出現" % rain_count(only)
 		"freeze":
