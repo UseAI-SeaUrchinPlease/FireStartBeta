@@ -19,6 +19,8 @@ func _ready() -> void:
 	%CloseButton.pressed.connect(_close_detail)
 	%Dim.gui_input.connect(_on_dim_input)
 	add_child(tip)
+	# スクロールではマウスが出たことにならないので、動いたら吹き出しを消す（重ね直せばまた出る）。
+	($Margin/Column/Scroll as ScrollContainer).get_v_scroll_bar().value_changed.connect(func(_value: float) -> void: tip.hide())
 	var found := 0
 	for rarity in Gacha.RARITY_ORDER:
 		var cards := Cards.ALL.filter(func(card: Dictionary) -> bool: return card.rarity == rarity)

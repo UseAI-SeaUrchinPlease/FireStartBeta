@@ -12,6 +12,7 @@ signal tuning_requested
 ## 開くときに、この大きさから元の大きさへふくらませる。
 const OPEN_SCALE := 0.9
 const OPEN_SECONDS := 0.1
+
 var settings := SettingsPanel.new()
 ## 能力の吹き出し。テストが見る。
 var tip := CardTip.new()
@@ -93,7 +94,6 @@ func _close_settings() -> void:
 	%Menu.show()
 
 
-## 吹き出し: 名前 LvN（レア度の色）と効果（補足の文字）。窓の板と同じ形で、マウスの邪魔をしない。
 func _on_heading_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.shift_pressed:
 		tuning_requested.emit()

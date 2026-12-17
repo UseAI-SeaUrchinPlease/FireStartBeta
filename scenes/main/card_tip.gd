@@ -1,7 +1,7 @@
 class_name CardTip
 extends PanelContainer
 ## カードの吹き出し（0077・0103）: 名前 LvN（レア度の色）と、その Lv の効果。
-## 重ねた所の右に出し、画面の右からはみ出すなら左に出す。下にもはみ出さない。
+## 重ねた所の右に出し、画面の右からはみ出すなら左に出す。上下にもはみ出さない。
 ## 一時停止の能力・図鑑のタイル・ゲームオーバーのデッキで使う。
 
 ## 効果の文の幅（px）と、重ねた所との間（px）。
@@ -42,5 +42,5 @@ func show_card(id: String, lv: int, rect: Rect2) -> void:
 	var at := Vector2(rect.end.x + GAP, rect.position.y)
 	if at.x + size.x > screen.x:
 		at.x = rect.position.x - GAP - size.x
-	at.y = minf(at.y, screen.y - size.y)
+	at.y = clampf(at.y, 0.0, screen.y - size.y)
 	global_position = at

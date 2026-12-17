@@ -999,6 +999,12 @@ func _run_zukan_sections() -> void:
 		"the tip stays on the screen")
 	tiles["drill"].mouse_exited.emit()
 	_check(not zukan.tip.visible, "the tip goes away with the mouse")
+	# 上の端で一部だけ見えているタイルでも、吹き出しは画面の上からはみ出さない。スクロールしたら消す。
+	zukan.tip.show_card("drill", 2, Rect2(Vector2(100, -40), Vector2(80, 136)))
+	_check(zukan.tip.global_position.y >= 0.0, "a tip for a tile cut off at the top stays on the screen")
+	var scroll: ScrollContainer = zukan.get_node("Margin/Column/Scroll")
+	scroll.get_v_scroll_bar().value = 40.0
+	_check(not zukan.tip.visible, "scrolling the book hides the tip")
 	var unknown: CardView = tiles["phoenix"]
 	_check(unknown.mouse_entered.get_connections().is_empty(), "a card not found yet shows no tip")
 	tiles["freeze"].mouse_entered.emit()
