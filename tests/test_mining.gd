@@ -165,6 +165,7 @@ func _run() -> void:
 	await _run_fire_feel()
 	await _run_how_to_play()
 	_run_banners()
+	_run_center_fire()
 	await _run_run_pray()
 	await _run_deck()
 	await _run_game_over()
@@ -205,7 +206,7 @@ func _run_text_tiers() -> void:
 	card.free()
 	var mining := _start()
 	var heat: Label = mining.get_node("Ui/Hud/HeatLabel")
-	_check(heat.get_theme_font_size("font_size") == 24 and heat.get_theme_color("font_color").is_equal_approx(NUMBER), "the HUD heat is a 24 number")
+	_check(heat.get_theme_font_size("font_size") == 32 and heat.get_theme_color("font_color").is_equal_approx(NUMBER), "the HUD heat is a 32 number")
 	mining.queue_free()
 
 
@@ -525,6 +526,31 @@ func _run_how_to_play() -> void:
 		"the book button lines up with PLAY")
 	title.queue_free()
 	MetaProgress.reset_progress()
+
+## 焚き火と温度を真ん中に（0102）: 焚き火は画面の横の真ん中、温度はその下に真ん中そろえ。デッキは左上。
+## 温度は増えると弾んで数え上がり、減ったらすぐ合わせる。
+func _run_center_fire() -> void:
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var fire: Campfire = mining.get_node("%Campfire")
+	var heat: Label = mining.get_node("%HeatLabel")
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	var width := mining.get_viewport_rect().size.x
+	_check(fire.position.x == width / 2.0 and absf(heat.position.x + heat.size.x / 2.0 - width / 2.0) <= 1.0 and heat.position.y > fire.position.y,
+		"the fire sits in the middle and the heat right under it")
+	_check(hud.deck_view.position.x == Hud.DECK_X, "the deck moves to the top left")
+	hud.show_state(50.0, 100.0, 20.0, 1, 1.0)
+	_check(hud.shown_heat == 0.0 and heat.scale.x > 1.0, "a rise bounces the heat and does not jump to the new number")
+	hud._count_heat(0.05)
+	var halfway := hud.shown_heat
+	for i in 30:
+		hud._count_heat(0.05)
+	_check(halfway > 0.0 and halfway < 50.0 and hud.shown_heat == 50.0 and heat.text == "50 / 100℃" and heat.scale == Vector2.ONE,
+		"the heat counts up to the new number and stops bouncing")
+	hud.show_state(5.0, 125.0, 20.0, 2, 1.0)
+	_check(hud.shown_heat == 5.0 and heat.text == "5 / 125℃", "a drop at phase clear shows at once")
+	mining.queue_free()
+
 
 ## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
 func _run_banners() -> void:

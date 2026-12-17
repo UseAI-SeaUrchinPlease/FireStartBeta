@@ -39,6 +39,12 @@ const GAIN_RISE := 16.0
 const GAIN_SECONDS := 1.0
 ## デッキの枠の上端（px）。
 const DECK_Y := 8.0
+## デッキの枠の左端（0102）。焚き火を真ん中に置いたので、左上に寄せる。
+const DECK_X := 8.0
+## 温度の数え上げ（0102）: 表示の数が本当の温度との差をこの割合で毎秒詰める。弾む大きさと戻る秒数。
+const HEAT_CATCH_UP := 12.0
+const HEAT_BOUNCE := 0.15
+const HEAT_BOUNCE_SECONDS := 0.15
 
 signal pause_pressed
 signal pray_pressed
@@ -59,6 +65,11 @@ var _band_shift := 0.0
 @onready var _scroll_label: Label = %ScrollLabel
 @onready var _edge: WarningEdge = %WarningEdge
 @onready var _heat_origin := _heat_label.position
+## 表示している温度と、目指す温度。弾みの残り（1 で一番大きい）。
+var shown_heat := 0.0
+var _heat := 0.0
+var _heat_target := 100.0
+var _bounce := 0.0
 @onready var _top_right: Control = $TopRight
 @onready var _top_right_offsets := Vector2(_top_right.offset_top, _top_right.offset_bottom)
 
@@ -97,7 +108,7 @@ func show_deck(deck: Array[String], cards: Dictionary) -> void:
 
 
 func _place_deck() -> void:
-	deck_view.position = Vector2(roundf((size.x - deck_view.size.x) / 2.0), DECK_Y + _band_shift)
+	deck_view.position = Vector2(DECK_X, DECK_Y + _band_shift)
 
 
 ## 「PRAY [灰]10 / 5」: 持っている灰と1回の値段。値段は灰の部品と同じ数の色で出す。
@@ -127,7 +138,14 @@ func _make_pray_button() -> void:
 
 
 func show_state(heat: float, target: float, time_left: float, phase: int, scroll_rate: float, warning := 0) -> void:
-	_heat_label.text = "%d / %d℃" % [floori(heat), floori(target)]
+	# 温度が増えたら弾ませて数え上げ、減ったとき（フェーズクリア）はすぐ合わせる（0102）。
+	if heat > _heat:
+		_bounce = 1.0
+	elif heat < _heat:
+		shown_heat = heat
+	_heat = heat
+	_heat_target = target
+	_show_heat()
 	_time_label.text = "残り %d秒" % ceili(maxf(time_left, 0.0))
 	_phase_label.text = "PHASE %d" % phase
 	_scroll_label.text = "×%.2f" % scroll_rate
@@ -261,14 +279,32 @@ func _make_banner(title: String, subtitle: String, variation: StringName) -> Con
 
 func _process(delta: float) -> void:
 	_pulse = move_toward(_pulse, 0.0, delta / PULSE_SECONDS)
+	_count_heat(delta)
 	_show_warning()
+
+
+## 表示の温度を本当の温度へ近づけ、弾みを戻す（0102）。テストは直接呼ぶ。
+func _count_heat(delta: float) -> void:
+	shown_heat = lerpf(shown_heat, _heat, minf(1.0, HEAT_CATCH_UP * delta))
+	# 残りが1度に満たなければ追いつかせる（いつまでも 1 少なく見えないように）。
+	if _heat - shown_heat < 1.0:
+		shown_heat = _heat
+	_bounce = move_toward(_bounce, 0.0, delta / HEAT_BOUNCE_SECONDS)
+	_show_heat()
+
+
+func _show_heat() -> void:
+	_heat_label.text = "%d / %d℃" % [floori(shown_heat), floori(_heat_target)]
+	_heat_label.pivot_offset = _heat_label.size / 2.0
+	_heat_label.scale = Vector2.ONE * (1.0 + HEAT_BOUNCE * _bounce)
 
 
 func _show_warning() -> void:
 	var color := Color.WHITE.lerp(WARNING_COLOR, _pulse)
 	_heat_label.modulate = color
 	_time_label.modulate = color
-	_heat_label.position = _heat_origin
+	# 温度は焚き火の下で、画面の横の真ん中にそろえる（0102）。ウィンドウが横に広いときも真ん中。
+	_heat_label.position = Vector2(roundf((size.x - _heat_label.size.x) / 2.0), _heat_origin.y)
 	if _warning > 0:
 		_heat_label.position += Vector2(randf_range(-SHAKE, SHAKE), randf_range(-SHAKE, SHAKE))
 	_edge.visible = _warning >= 2

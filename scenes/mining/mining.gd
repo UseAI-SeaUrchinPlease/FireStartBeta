@@ -340,6 +340,8 @@ func _on_pause_pressed() -> void:
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	elapsed += delta
+	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
+	_campfire.position.x = _view_width() / 2.0
 	time_left -= delta
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
