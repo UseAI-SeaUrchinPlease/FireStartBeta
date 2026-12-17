@@ -14,6 +14,8 @@ const METEOR_SCALE := 2.0
 const DOT := 3.0
 const TRAIL_STEP := 7.0
 const TRAIL_BIG := 3
+## 尾の1つ目の点の、頭の真ん中からの距離（隕石の絵の半分より外）。
+const TRAIL_FROM := 13.0
 const TRAIL_COLORS: Array[Color] = [Color("fff4d0"), Color("ffd26a"), Color("ffb347"), Color("ff8a2a"), Color("ff8a2a"), Color("e0502a"), Color("e0502a"), Color("a0302a")]
 ## 予告: 落ちる 3×3 マスを四隅のかぎで囲み、落ちるにつれて真ん中の1マスへ縮める。かぎの長さ（px）。
 const BRACKET := 8.0
@@ -69,7 +71,7 @@ func _draw() -> void:
 		var target: Vector2 = origin + meteor_data.target
 		var k := clampf(meteor_data.t / meteor_data.seconds, 0.0, 1.0)
 		# 着弾予告: 3×3 マスを囲むかぎが、落ちるにつれて真ん中の1マスへ縮む（0106）。
-		_brackets(target, roundf(lerpf(Board.CELL * 1.5, Board.CELL * 0.5, k)))
+		_brackets(origin + bracket_center(meteor_data.target), roundf(lerpf(Board.CELL * 1.5, Board.CELL * 0.5, k)))
 		if meteor_data.t > 0.0:
 			var head := (target + METEOR_FROM * (1.0 - k)).round()
 			var trail := trail_dots(head)
@@ -96,8 +98,14 @@ static func trail_dots(head: Vector2) -> Array[Vector2]:
 	var back := METEOR_FROM.normalized()
 	var dots: Array[Vector2] = []
 	for i in TRAIL_COLORS.size():
-		dots.append(((head + back * TRAIL_STEP * (i + 1)) / DOT).floor() * DOT)
+		# 隕石の絵（24px）の後ろから並べ、1つ目が絵に隠れないようにする。
+		dots.append(((head + back * (TRAIL_FROM + TRAIL_STEP * i)) / DOT).floor() * DOT)
 	return dots
+
+
+## 落ちる点（盤面のローカル座標）が入るマスの真ん中。予告のかぎはここを囲む（壊れる 3×3 の真ん中のマス）。
+static func bracket_center(target: Vector2) -> Vector2:
+	return ((target / Board.CELL).floor() + Vector2(0.5, 0.5)) * Board.CELL
 
 
 ## 着弾から k（0〜1）進んだときの、飛び散る点の左上。3px の格子にそろえる。
