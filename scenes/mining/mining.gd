@@ -59,6 +59,8 @@ const REVIVE_SECONDS := 15.0
 const REVIVE_FREEZE_SECONDS := 2.5
 ## 磁石が探す列の数（画面の幅）。
 const MAGNET_COLUMNS := 20
+## PRAY の結果の窓を閉じてから次を引けるまで（Space の連打で引き直さないように。#133）。
+const PRAY_AGAIN_SECONDS := 0.3
 ## ドリル中にカーソルの通り道を区切る細かさ（マス）。
 const DRILL_STEP := 0.5
 ## 炎の勢いを測る秒数（直近この秒数に入った温度を見る）。
@@ -87,6 +89,8 @@ var ash := 0
 var ash_earned := 0
 ## ラン中の PRAY の結果の窓。開いている間はゲームを止める。
 var pray_window: Pray
+## 窓を閉じてから次を引けるまでの残り秒数（ゲームの時間）。
+var _pray_lock := 0.0
 ## 初めてのランなら、始めに「遊び方」の1枚を出す（0081）。main.gd が決めて渡す。出している間はランを止める。
 var show_intro := false
 var intro: IntroSheet
@@ -217,7 +221,7 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 ## 灰を払って1回引き、結果の窓を出してゲームを止める。灰が足りなければボタンを揺らして断る。
 ## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
 func pray() -> void:
-	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused:
+	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
 		return
 	if ash < Gacha.cost(1):
 		_hud.deny_pray()
@@ -265,8 +269,8 @@ func pray() -> void:
 
 func _on_pray_closed() -> void:
 	pray_window.queue_free()
-	# 同じフレームのうちに次を引けるよう、消える前に手放す。
 	pray_window = null
+	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
 	Audio.resume_run_music()
 	_hud.deck_view.glow(_glow_slot)
@@ -338,6 +342,7 @@ func _on_pause_pressed() -> void:
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	elapsed += delta
 	time_left -= delta
+	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
 	var ratio := _board.visible_block_ratio()
 	_step_timers(delta, ratio)
