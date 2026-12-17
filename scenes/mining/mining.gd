@@ -489,7 +489,6 @@ func _check_blaze(pace: float) -> void:
 		Audio.play(&"blaze")
 
 
-## 画面を揺らす。強さはピクセル。
 ## 画面に見えているブロックを全部掘りきった（0101）。演出だけで、ご褒美はない。
 func _perfect() -> void:
 	_perfect_done = true
@@ -500,6 +499,7 @@ func _perfect() -> void:
 	shake(PERFECT_SHAKE)
 
 
+## 画面を揺らす。強さはピクセル。
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 

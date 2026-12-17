@@ -165,7 +165,7 @@ func _run() -> void:
 	await _run_fire_feel()
 	await _run_how_to_play()
 	_run_banners()
-	_run_perfect()
+	await _run_perfect()
 	await _run_run_pray()
 	await _run_deck()
 	await _run_game_over()
@@ -545,6 +545,8 @@ func _run_perfect() -> void:
 	var first := hud.perfect_banner
 	_check(is_instance_valid(first) and (first.get_child(0) as Label).text == "PERFECT!" and hud.flash_rect.color.a > 0.0,
 		"clearing every block on screen shows PERFECT! and flashes")
+	await get_tree().process_frame
+	_check(hud.flash_rect.get_global_rect() == mining.get_viewport_rect(), "the flash covers the whole screen, the board too: %s" % hud.flash_rect.get_global_rect())
 	board.setup(1)
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	clear.call()

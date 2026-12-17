@@ -99,7 +99,8 @@ func _ready() -> void:
 	flash_rect.color = Color(1, 1, 1, 0)
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(flash_rect)
+	# HUD は盤面より上の帯なので、光る板は上の CanvasLayer に置いて画面全体を覆う。親を組み立て中なので後で足す。
+	get_parent().add_child.call_deferred(flash_rect)
 
 
 ## デッキの枠を出し直し、画面の真ん中にそろえる。
