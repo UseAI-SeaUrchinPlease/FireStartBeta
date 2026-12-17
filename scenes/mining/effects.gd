@@ -98,7 +98,7 @@ static func trail_dots(head: Vector2) -> Array[Vector2]:
 	var back := METEOR_FROM.normalized()
 	var dots: Array[Vector2] = []
 	for i in TRAIL_COLORS.size():
-		# 隕石の絵（24px）の後ろから並べ、1つ目が絵に隠れないようにする。
+		# 隕石の絵（24px）の後ろから並べ、1つ目が絵に隠れきらないようにする（半分ほど見える）。
 		dots.append(((head + back * (TRAIL_FROM + TRAIL_STEP * i)) / DOT).floor() * DOT)
 	return dots
 

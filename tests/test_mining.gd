@@ -1898,7 +1898,7 @@ func _run_ssr() -> void:
 	_check(Effects.bracket_center(Vector2(70, 50)) == Vector2(80, 48) and Effects.bracket_center(Vector2(95, 63)) == Vector2(80, 48),
 		"the warning brackets sit on the cell the meteor breaks around, wherever in the cell it lands")
 	_check(trail[0].distance_to(Vector2(100, 100)) > Effects.METEOR.get_size().x * Effects.METEOR_SCALE / 2.0 - Effects.DOT,
-		"the first trail dot is outside the meteor sprite")
+		"the first trail dot is not fully hidden under the sprite")
 	effects._process(Effects.BURST_SECONDS)
 	_check(effects.bursts.is_empty() and Effects.METEOR.get_size() == Vector2(12, 12), "the burst goes away and the meteor is a 12x12 pixel sprite")
 	effects.free()
