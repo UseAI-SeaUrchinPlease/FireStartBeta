@@ -540,8 +540,8 @@ func _meteor_shower() -> void:
 			scroll_x + rng.randf_range(Board.CELL * 3.0, _view_width() - Board.CELL),
 			rng.randf_range(Board.CELL * 0.6, Board.CELL * (ColumnGenerator.ROWS - 0.6)))
 		var cell := _board.cell_of(target)
+		# 着弾の点の飛び散りは Effects が出す（0106）。
 		_effects.meteor(target, i * METEOR_STAGGER, METEOR_SECONDS, func() -> void:
-			_effects.ring(_board.position + target, Board.CELL * 2.2, BLAST_COLOR, 0.4)
 			shake(6.0)
 			Audio.play(&"boom")
 			for x in range(-1, 2):
