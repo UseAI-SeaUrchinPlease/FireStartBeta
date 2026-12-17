@@ -229,8 +229,9 @@ func _run_tuning_next() -> void:
 	mining = _start(all)
 	mining.ash = Gacha.cost(1) * 2
 	_pull(mining)
-	_check(not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2,
-		"with every card at the cap PRAY is refused and costs nothing")
+	var deny: Tween = mining.get_node("%Hud")._deny_tween
+	_check(deny != null and deny.is_valid() and not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2,
+		"with every card at the cap PRAY is refused with a shake and costs nothing")
 	mining.queue_free()
 
 
