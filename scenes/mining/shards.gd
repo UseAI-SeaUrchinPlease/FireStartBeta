@@ -14,7 +14,7 @@ const STAGGER := 0.018
 const LIFT_MIN := 40.0
 const LIFT_MAX := 80.0
 const LAST_SECONDS := FLY_SECONDS + (COUNT - 1) * STAGGER
-## 片の濃さ（#140）: 出たときの不透明度、飛ぶ道のりのこの割合から薄くし始め、着くときの不透明度。
+## 片の濃さ（#140）: 出たときの不透明度、飛ぶ時間のこの割合から薄くし始め、着くときの不透明度。
 ## 不透明な片が格子で重なるとモザイクに見えるので、薄くして流れが見えるようにする。
 const START_ALPHA := 0.7
 const FADE_FROM := 0.5
