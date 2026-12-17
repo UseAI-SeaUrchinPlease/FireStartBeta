@@ -591,6 +591,9 @@ func _run_run_pray() -> void:
 	_check(not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) - 1 and not get_tree().paused,
 		"without enough ash PRAY says no")
 	mining.ash = Gacha.cost(1)
+	# 大写しを出さないよう、どのカードも見つけたことにしておく。
+	for card in Cards.ALL:
+		mining.seen[card.id] = true
 	await _press_key(KEY_SPACE)
 	_check(is_instance_valid(mining.pray_window) and get_tree().paused, "Space pulls a card and stops the game")
 	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)
@@ -608,8 +611,19 @@ func _run_run_pray() -> void:
 	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and not mining.get_node("%PauseMenu").visible,
 		"Esc closes the result and goes back to the run")
 	_check(Audio.music == &"mining" and Audio.music_playing(&"mining"), "the mining music comes back")
+	mining.ash = Gacha.cost(1) * 3
+	mining.pray()
+	_check(not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 3 and not get_tree().paused,
+		"PRAY waits a moment after the result closes (#133)")
 	await get_tree().create_timer(0.2).timeout
 	_check(mining.time_left < time_left and mining.scroll_x > scroll, "the run moves on after the result closes")
+	await get_tree().create_timer(Mining.PRAY_AGAIN_SECONDS).timeout
+	mining.pray()
+	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
+	mining.pray_window.skip_presentation()
+	await _press_key(KEY_SPACE)
+	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and mining.ash == Gacha.cost(1) * 2,
+		"Space closes a shown result without pulling again")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
@@ -652,7 +666,7 @@ func _run_deck() -> void:
 	_check(mining.get_node("%Hud").deck_view.deck.size() == Rules.deck_slots, "the HUD shows the empty slots")
 	mining.ash = Gacha.cost(1) * 40
 	mining.rng.seed = 7
-	mining.pray()
+	_pull(mining)
 	var first: String = mining.deck[0]
 	_check(first != "" and mining.cards == {first: 1} and mining.deck.slice(1).all(func(id: String) -> bool: return id == ""),
 		"the first card goes into the leftmost slot and works")
@@ -664,7 +678,7 @@ func _run_deck() -> void:
 	# 5枠が埋まるまで引き、そのあと枠にないカードが出たら入れ替える枠を選ばせる。
 	var window: Pray
 	for i in 40:
-		mining.pray()
+		_pull(mining)
 		window = mining.pray_window
 		if window.has_node("ResultLayer/Margin/Column/Slots"):
 			break
@@ -678,7 +692,7 @@ func _run_deck() -> void:
 	window.close_results()
 	_check(mining.deck == kept and mining.cards == cards_before, "declining leaves the deck as it was")
 	for i in 40:
-		mining.pray()
+		_pull(mining)
 		window = mining.pray_window
 		if window.has_node("ResultLayer/Margin/Column/Slots"):
 			break
@@ -714,7 +728,7 @@ func _run_deck() -> void:
 	var maxed_drawn := false
 	for i in 60:
 		var levels := mining.cards.duplicate()
-		mining.pray()
+		_pull(mining)
 		window = mining.pray_window
 		maxed_drawn = maxed_drawn or drawn_ids.call(window).has(maxed)
 		for slot in mining.deck.size():
@@ -733,7 +747,7 @@ func _run_deck() -> void:
 		mining.cards[id] = Cards.MAX_LEVEL
 	mining.ash = Gacha.cost(1) * 60
 	for i in 60:
-		mining.pray()
+		_pull(mining)
 		maxed_drawn = maxed_drawn or drawn_ids.call(mining.pray_window).any(func(id: String) -> bool: return all_n.has(id))
 		mining.pray_window.close_results()
 	_check(not maxed_drawn and mining.cards.values().all(func(level: int) -> bool: return level == Cards.MAX_LEVEL),
@@ -750,7 +764,7 @@ func _run_deck() -> void:
 		"entering phase 11 adds one empty slot and only that slot lights up")
 	mining.ash = Gacha.cost(1) * 40
 	for i in 40:
-		mining.pray()
+		_pull(mining)
 		mining.pray_window.close_results()
 		if mining.deck[5] != "":
 			break
@@ -865,19 +879,15 @@ func _run_closeup() -> void:
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	pray._input(click)
-	_check(closeup.state == CardCloseup.State.READING and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
+	_check(closeup.state == CardCloseup.State.READY and closeup._hint.modulate.a == 1.0 and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
 		and closeup._holder.position.x + closeup._holder.pivot_offset.x == CardCloseup.CARD_LEFT + CardView.SIZE.x
 		and closeup._text.modulate.a == 1.0 and closeup.stamp.modulate.a == 1.0,
 		"a click skips to the big card on the left and its text on the right")
-	pray._input(click)
-	_check(pray.closeup == closeup and closeup.state == CardCloseup.State.READING, "a click right after the text shows does not close it")
-	await get_tree().create_timer(CardCloseup.CLOSE_LOCK_SECONDS + 0.05).timeout
-	_check(closeup.state == CardCloseup.State.READY, "the close-up can be closed after a moment")
 	var enter := InputEventAction.new()
 	enter.action = "ui_accept"
 	enter.pressed = true
 	pray._input(enter)
-	_check(closeup.state == CardCloseup.State.CLOSING, "Enter closes the close-up")
+	_check(closeup.state == CardCloseup.State.CLOSING, "Enter closes the close-up as soon as its text shows (#133)")
 	await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
 	_check(not is_instance_valid(closeup) and tiles[1].modulate.a == 1.0, "the card goes back to its slot")
 	# 飛ばすと残りのカードはすぐ出て、次の初めてのカードの大写しは出る。
@@ -886,10 +896,39 @@ func _run_closeup() -> void:
 	await get_tree().process_frame
 	_check(tiles.all(func(tile: CardView) -> bool: return tile.scale == Vector2.ONE)
 		and pray.closeup != null and pray.closeup.drawn.id == "chain", "skipping shows every card but keeps the next close-up")
-	pray.closeup._show_text()
+	await get_tree().create_timer(CardCloseup.INTRO_SECONDS + 0.05).timeout
+	_check(pray.closeup.state == CardCloseup.State.READY and pray.closeup._hint.modulate.a == 1.0,
+		"the close-up can be closed once its intro ends (#133)")
 	pray.closeup.close()
 	await get_tree().create_timer(CardCloseup.CLOSE_SECONDS + 0.05).timeout
 	_check(pray.closeup == null and not pray.is_presenting(), "the result is done after the last close-up")
+	pray.queue_free()
+	await _run_result_keys()
+
+
+## 結果の窓は、出し終えたら Space・Enter で閉じる。入れ替える枠を選ばせているときは閉じない（#133）。
+func _run_result_keys() -> void:
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	var closed := [0]
+	pray.closed.connect(func() -> void: closed[0] += 1)
+	var draws: Array[Dictionary] = [{"id": "mspd", "rarity": "N", "level": 1, "new": false}]
+	pray.show_results({"draws": draws})
+	var enter := InputEventAction.new()
+	enter.action = "ui_accept"
+	enter.pressed = true
+	pray._input(enter)
+	_check(closed[0] == 0 and not pray.is_presenting(), "Enter while the card pops only skips")
+	pray._input(enter)
+	_check(closed[0] == 1 and not pray.get_node("%ResultLayer").visible, "Enter closes a shown result")
+	pray.show_results({"draws": draws})
+	await get_tree().create_timer(Pray.POP_SECONDS + 0.05).timeout
+	_check(not pray.is_presenting(), "a plain card is shown within the pop time")
+	var deck: Array[String] = ["drill", "blast", "chain", "freeze", "time"]
+	pray.offer_slots(deck, {})
+	pray._input(enter)
+	_check(closed[0] == 1 and pray.get_node("%ResultLayer").visible, "Enter does not decline while picking a slot")
+	pray.close_results()
 	pray.queue_free()
 
 	MetaProgress.reset_progress()
@@ -2020,6 +2059,12 @@ func _start(cards := {}, roll := Callable()) -> Mining:
 	mining.set_process(false)
 	mining.finished.connect(func(result: Dictionary) -> void: _result = result)
 	return mining
+
+
+## 閉じてすぐの待ち（#133）を飛ばして PRAY を引く。テストは時間を進めないので。
+func _pull(mining: Mining) -> void:
+	mining._pray_lock = 0.0
+	mining.pray()
 
 
 ## 本物のキーを押して離す（入力の割り当てを確かめる）。

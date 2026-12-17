@@ -1,6 +1,6 @@
 class_name Pray
 extends Control
-## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK か Esc で閉じて closed を出す。
+## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK か Esc、出し終えたあとの Space・Enter で閉じて closed を出す（#133）。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
 ## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
@@ -17,7 +17,7 @@ const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
 }
 const TILE_DELAY := 0.09
-const POP_SECONDS := 0.45
+const POP_SECONDS := 0.25
 ## 「NEW」「UP」の色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
 ## SSR の前ぶれと、出た瞬間の光の秒数。SSR のあとのカードは、この2つが終わるまで待つ。
@@ -36,6 +36,8 @@ const NEW_BLINK_SECONDS := 0.9
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
+## デッキがいっぱいで、入れ替える枠を選ばせている。
+var _choosing := false
 ## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
 var _wait_tween: Tween
 ## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
@@ -64,11 +66,17 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			closeup.press()
 		return
-	if not is_presenting():
+	if is_presenting():
+		if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
+			get_viewport().set_input_as_handled()
+			skip_presentation()
 		return
-	if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
+	# 出し終えたら Space・Enter で閉じる。Space を Mining の PRAY に渡さない。
+	# 枠を選ばせているときは、押し間違いで「入れない」にならないよう何もしない（#133）。
+	if event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
-		skip_presentation()
+		if not _choosing:
+			close_results()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -116,6 +124,7 @@ func offer_slots(deck: Array[String], cards: Dictionary) -> void:
 	column.add_child(row)
 	column.move_child(row, %Bottom.get_index())
 	%OkButton.text = "入れない"
+	_choosing = true
 
 
 func _on_slot_pressed(slot: int) -> void:
