@@ -358,6 +358,15 @@ func _run_game_over() -> void:
 	_check(cells[2].text == "デッキ" and cells[3] is DeckView and cells[3].deck == deck and cells[3].levels == {"mspd": 2, "drill": 5},
 		"the deck row shows the slots at the end, empty ones too")
 	_check(cells[4].text == "獲得灰" and cells[5] is AshCount and cells[5].value == 345, "the ash earned in the run is in the same table")
+	# デッキの枠に重ねると、その枠のカードの吹き出し（0103）。空き枠と枠の外では消す。
+	var view: DeckView = cells[3]
+	view.hover(Vector2(DeckView.SLOT + DeckView.GAP + 5.0, 5.0))
+	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	_check(screen.tip.visible and deck_tip == ["ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
+	view.hover(Vector2(2 * (DeckView.SLOT + DeckView.GAP) + 5.0, 5.0))
+	_check(not screen.tip.visible, "an empty slot shows no tip")
+	view.hover(Vector2(DeckView.SLOT + 1.0, 5.0))
+	_check(not screen.tip.visible and view.mouse_filter == Control.MOUSE_FILTER_PASS, "the gap between slots shows no tip")
 	_check(not screen.has_node("%HintLabel"), "the game over gives no hints")
 	var lefts := {}
 	var rights := {}
@@ -982,6 +991,19 @@ func _run_zukan_sections() -> void:
 		"a section holds only its rarity")
 	_check(ssr.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE) and get_viewport().gui_get_focus_owner() == null,
 		"the book chooses no card with the keyboard (0083)")
+	# 吹き出し（0103）: 見つけたカードに重ねると、届いた最高 Lv の名前と効果。見つけていないカードは出さない。
+	tiles["drill"].mouse_entered.emit()
+	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	_check(zukan.tip.visible and tip_text == ["ドリルラッシュ Lv2", Cards.describe("drill", 2)], "a found card shows its best level in a tip")
+	_check(zukan.tip.get_global_rect().end.x <= zukan.get_viewport_rect().size.x and zukan.tip.get_global_rect().end.y <= zukan.get_viewport_rect().size.y,
+		"the tip stays on the screen")
+	tiles["drill"].mouse_exited.emit()
+	_check(not zukan.tip.visible, "the tip goes away with the mouse")
+	var unknown: CardView = tiles["phoenix"]
+	_check(unknown.mouse_entered.get_connections().is_empty(), "a card not found yet shows no tip")
+	tiles["freeze"].mouse_entered.emit()
+	tiles["freeze"].pressed.emit()
+	_check(not zukan.tip.visible and zukan.get_node("%Detail").visible, "pressing a card still opens the levels window, without the tip")
 	zukan.queue_free()
 	MetaProgress.reset_progress()
 

@@ -3,18 +3,22 @@ extends Control
 ## カード図鑑。カードの絵（CardView）を並べ、押すと小窓でレベルごとの効果を出す（0040・0061）。
 ## 見つけていないカードは影絵と「？？？」、見つけたカードはランで届いた最高 Lv を出し、それより先の効果は「？？？」（#153）。
 ## レア度ごとに見出し（レア度の色と「見つけた数/枚数」）を置き、その下にカードを並べる（0064）。
+## 見つけたカードに重ねると、届いた最高 Lv の吹き出しを出す（0103）。見つけていないカードは出さない。
 
 signal back_pressed
 
 const COLUMNS := 7
 
 var _detail_open := false
+## カードの吹き出し（0103）。テストが見る。
+var tip := CardTip.new()
 
 
 func _ready() -> void:
 	%BackButton.pressed.connect(_on_back)
 	%CloseButton.pressed.connect(_close_detail)
 	%Dim.gui_input.connect(_on_dim_input)
+	add_child(tip)
 	var found := 0
 	for rarity in Gacha.RARITY_ORDER:
 		var cards := Cards.ALL.filter(func(card: Dictionary) -> bool: return card.rarity == rarity)
@@ -51,11 +55,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _tile(card: Dictionary, lv: int) -> CardView:
 	var tile := CardView.new().setup(card, lv)
 	tile.pressed.connect(_open_detail.bind(card, lv))
+	if lv > 0:
+		tile.mouse_entered.connect(func() -> void: tip.show_card(card.id, lv, tile.get_global_rect()))
+		tile.mouse_exited.connect(tip.hide)
 	return tile
 
 
 func _open_detail(card: Dictionary, lv: int) -> void:
 	Audio.play(&"menu_select")
+	tip.hide()
 	%DetailLabel.text = "\n".join(Cards.book_lines(card, lv))
 	%Detail.show()
 	_detail_open = true
