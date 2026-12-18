@@ -1399,6 +1399,40 @@ func _run_hold() -> void:
 	window.close_results()
 	mining.queue_free()
 
+	# 引いて入った延長をデッキとホールドのあいだで何度動かしても、秒数は入ったときの1回だけ（入れ替えの回数も使わない）。
+	mining = _start()
+	hold = mining.deck.size()
+	for card in Cards.ALL:
+		if card.id != "time":
+			mining.cards[card.id] = Cards.MAX_LEVEL
+	mining.ash = Gacha.cost(1)
+	var before_pull := mining.time_left
+	_pull(mining)
+	window = mining.pray_window
+	var entered := mining.time_left
+	_check(mining._fresh == "time" and is_equal_approx(entered, before_pull + Cards.extra_seconds({"time": 1})), "a drawn 延長 adds its seconds once")
+	for i in 3:
+		var at := mining.deck.find("time")
+		window.press_slot(at)
+		window.press_slot(hold)
+		window.press_slot(hold)
+		window.press_slot(at)
+	_check(mining.deck.has("time") and is_equal_approx(mining.time_left, entered) and mining.swaps_left == Rules.hold_swaps,
+		"moving the drawn 延長 to the hold and back adds no more seconds and uses no swap")
+	window.close_results()
+	mining.queue_free()
+	# 入れ替える枠でホールドに入れた延長は、初めてデッキへ動かしたときに1回だけ足す。
+	mining = _start({"meteor": 1})
+	mining._pending_id = "time"
+	mining._place_pending(mining.deck.size())
+	var held_seconds := mining.time_left
+	mining._move(mining.deck.size(), mining.deck.find(""))
+	mining._move(mining.deck.find("time"), mining.deck.size())
+	mining._move(mining.deck.size(), mining.deck.find(""))
+	_check(mining.held.is_empty() and is_equal_approx(mining.time_left, held_seconds + Cards.extra_seconds({"time": 1})),
+		"a drawn 延長 put on hold adds its seconds once when it first enters the deck")
+	mining.queue_free()
+
 	# 同じカードを引いたら、ホールドのカードの Lv が上がる。Lv を数える所はデッキとホールドの両方を見る（0093）。
 	mining = _start()
 	hold = mining.deck.size()

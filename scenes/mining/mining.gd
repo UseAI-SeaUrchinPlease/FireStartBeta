@@ -148,6 +148,8 @@ var _glow_slots: Array[int] = []
 var _pending_id := ""
 ## 結果の窓で今の1枚で入ったカード。窓ではこれだけ別の枠へ動かせる（#188）。なければ ""。
 var _fresh := ""
+## 今の1枚で入ったカードが、もうデッキに入ったか。デッキに入ったときの効き（延長の秒数）は1枚につき1回だけ。
+var _fresh_entered := false
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
@@ -217,9 +219,9 @@ func _ready() -> void:
 
 
 ## カードが変わったら（ランの始めと PRAY のあと）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
-## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
+## 延長は今のフェーズの残りにも足す（add_seconds が false なら足さない）。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
 ## 盤面の素材の率はこれから作る列から効く。
-func _apply_cards(old: Dictionary) -> void:
+func _apply_cards(old: Dictionary, add_seconds := true) -> void:
 	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
 	for block: Rules.Block in Cards.CRUSH_IDS:
 		_board.dig_time_rates[block] = Cards.dig_time_rate(cards, block)
@@ -227,7 +229,8 @@ func _apply_cards(old: Dictionary) -> void:
 	_dig_shape = Cards.range_shape(cards)
 	_drill_shape = Cards.drill_shape(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
-	time_left += maxf(0.0, Cards.extra_seconds(cards) - Cards.extra_seconds(old))
+	if add_seconds:
+		time_left += maxf(0.0, Cards.extra_seconds(cards) - Cards.extra_seconds(old))
 	# 入れ替えで外れたら待ちを 0 にして、もう発動させない。
 	_freeze_wait = _new_wait(_freeze_wait, Cards.freeze_interval(old), Cards.freeze_interval(cards))
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
@@ -325,6 +328,7 @@ func _draw_card() -> void:
 		if slot >= 0:
 			deck[slot] = draw.id
 			_fresh = draw.id
+			_fresh_entered = true
 	if slot == deck.size():
 		held[draw.id] = draw.level
 		_glow_slots.append(slot)
@@ -388,6 +392,7 @@ func _place_pending(slot: int) -> void:
 	_take(slot)
 	_put(slot, [_pending_id, 1])
 	_fresh = _pending_id
+	_fresh_entered = slot != deck.size()
 	_pending_id = ""
 	_glow_slots.append(slot)
 	_apply_cards(before)
@@ -396,6 +401,7 @@ func _place_pending(slot: int) -> void:
 
 ## 結果の窓でカードを動かす。引いて入ったカードなら、行き先（ホールドも）にあったカードは捨てる（#188）。
 ## ほかはホールドとデッキの入れ替えで、このフェーズの回数を1つ使う（#195）。ホールドから戻したカードは、デッキに入ったのと同じに効く。
+## 引いて入ったカードをホールドとデッキのあいだで動かしても、延長の秒数は1回しか足さない。
 func _move(from: int, to: int) -> void:
 	var swap := _id_at(from) != _fresh
 	if swap and swaps_left <= 0:
@@ -409,7 +415,9 @@ func _move(from: int, to: int) -> void:
 		swaps_left -= 1
 		_glow_slots.append(from)
 	_glow_slots.append(to)
-	_apply_cards(before)
+	_apply_cards(before, swap or not _fresh_entered)
+	if _fresh != "" and _id_at(deck.size()) != _fresh:
+		_fresh_entered = true
 	_show_deck()
 
 
