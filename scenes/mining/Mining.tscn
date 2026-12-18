@@ -22,7 +22,7 @@ script = ExtResource("3_player")
 
 [node name="Campfire" type="Node2D" parent="."]
 unique_name_in_owner = true
-position = Vector2(48, 128)
+position = Vector2(320, 120)
 script = ExtResource("4_campfire")
 
 [node name="Flying" type="Node2D" parent="."]
@@ -59,14 +59,15 @@ script = ExtResource("5_hud")
 [node name="HeatLabel" type="Label" parent="Ui/Hud"]
 unique_name_in_owner = true
 layout_mode = 0
-theme_type_variation = &"BigNumber"
-offset_left = 80.0
-offset_top = 104.0
-offset_right = 240.0
-offset_bottom = 132.0
+theme_type_variation = &"HugeNumber"
+offset_left = 160.0
+offset_top = 124.0
+offset_right = 480.0
+offset_bottom = 162.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "0 / 100℃"
+horizontal_alignment = 1
 
 [node name="TopRight" type="VBoxContainer" parent="Ui/Hud"]
 layout_mode = 1
