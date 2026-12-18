@@ -26,8 +26,9 @@ var _glow: Array[float] = []
 var _icons: Dictionary = {}
 ## 枠に重ねたときの吹き出し（0103）。ゲームオーバーの画面だけ渡す（ラン中はマウスで掘るので出さない）。
 var _tip: CardTip
-## マウスを重ねている枠（PRAY の結果の窓）。白い枠で描く。なければ -1。
+## マウスを重ねている枠と、押して選んだ枠（PRAY の結果の窓）。白い枠と黄色の枠で描く。なければ -1。
 var hovered := -1
+var selected := -1
 
 
 func _ready() -> void:
@@ -113,8 +114,8 @@ func _draw() -> void:
 			var text := Cards.level_text(id, levels.get(id, 1))
 			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
 			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
-		if i == hovered:
-			draw_rect(rect.grow(-LINE / 2.0), Color.WHITE, false, LINE)
+		if i == selected or i == hovered:
+			draw_rect(rect.grow(-LINE / 2.0), Pray.TAG_COLOR if i == selected else Color.WHITE, false, LINE)
 		if _glow.size() > i and _glow[i] > 0.0:
 			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
 

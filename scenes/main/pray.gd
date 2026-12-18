@@ -7,13 +7,18 @@ extends Control
 ## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
 ## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
-## デッキがいっぱいのとき（#150）は、窓の下の帯の上にデッキの枠を並べ、押した枠と入れ替える。OK は「入れない」になる。
-## 枠を押すか「入れない」で、枠の列を消して窓は開いたまま（0112）。選ばせている間は「もう一度」を押せない。
+## 窓の下の帯の上にデッキの枠を並べる（#188）。引いて入ったカードは、押して選んで別の枠を押すか、ドラッグで別の枠へ動かせる
+## （行き先のカードは捨てる）。重ねた枠の右上の × でデッキのカードを外す（捨てる）。枠を押しても窓は閉じない。
+## デッキがいっぱいのとき（#150）は、入れ替える枠を選ばせる。OK は「入れない」になる。選ばせている間は「もう一度」を押せない。
 
 ## 結果の窓を閉じた。
 signal closed
 ## デッキがいっぱいのとき、入れ替える枠を押した。
 signal slot_picked(slot: int)
+## 引いて入ったカードを from の枠から to の枠へ動かす（to のカードは捨てる。#188）。
+signal moved(from: int, to: int)
+## × でデッキの枠のカードを外す（捨てる。#188）。
+signal removed(slot: int)
 ## 「もう一度」を押した（by_button はボタン、でなければ Space）。引けるかは Mining が決める（0112）。
 signal again_pressed(by_button: bool)
 
@@ -42,8 +47,14 @@ const AGAIN_SECONDS := 0.3
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
-## デッキがいっぱいで、入れ替える枠を選ばせている。
-var _choosing := false
+## デッキがいっぱいで、入れ替える枠を選ばせている。テストが見る。
+var choosing := false
+## 窓の下のデッキの枠（show_deck で作る）と、その行の見出し、重ねた枠の右上に出す × のボタン。
+var deck_view: DeckView
+var _deck_label := Label.new()
+var remove_button := Button.new()
+## 今の1枚で入ったカードの id。これだけは別の枠へ動かせる。入っていなければ ""。
+var _fresh := ""
 ## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
 var _wait_tween: Tween
 ## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
@@ -93,11 +104,11 @@ func _input(event: InputEvent) -> void:
 	# 枠を選ばせているときは、押し間違いで引いたカードを失わないよう何もしない（#133）。
 	if event.is_action_pressed("pray") and not event.is_echo():
 		get_viewport().set_input_as_handled()
-		if not _choosing and _again_wait <= 0.0:
+		if not choosing and _again_wait <= 0.0:
 			again_pressed.emit(false)
 	elif event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
-		if not _choosing:
+		if not choosing:
 			# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
 			Audio.play(&"menu_select")
 			close_results()
@@ -121,82 +132,166 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> vo
 	_window_ash.count_to(ash_after)
 
 
-## デッキの枠を並べて、入れ替える枠を選ばせる。deck は枠ごとの id、cards はその Lv。
-## 枠は HUD のデッキと同じく、レア度の色の枠と枠の下の LvN で出す（#183）。重ねた枠は白い枠にする。
-func offer_slots(deck: Array[String], cards: Dictionary) -> void:
+## 窓の下の帯の上にデッキの枠を出す（出し直す）。levels は枠のカードの Lv、fresh は今の1枚で入ったカード（なければ ""）。
+## 枠は HUD のデッキと同じく、レア度の色の枠と枠の下の LvN で出す（#183）。重ねた枠は白い枠、選んだ枠は黄色の枠にする。
+func show_deck(deck: Array[String], levels: Dictionary, fresh: String) -> void:
+	if not deck_view:
+		_make_deck_row()
+	_fresh = fresh
+	deck_view.show_deck(deck, levels)
+	deck_view.selected = -1
+	_place_remove(deck_view.hovered)
+
+
+func _make_deck_row() -> void:
 	var row := HBoxContainer.new()
 	row.name = "Slots"
 	row.add_theme_constant_override("separation", 4)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var label := Label.new()
-	label.text = "入れ替える枠"
-	label.theme_type_variation = &"Note"
-	row.add_child(label)
-	var view := DeckView.new()
-	view.name = "Deck"
-	view.show_deck(deck, cards)
-	# ボタンではないので、カードの乗った音は自分で鳴らす（0099）。
-	view.add_to_group(Audio.CARD_GROUP)
-	view.gui_input.connect(_on_deck_input.bind(view))
-	view.mouse_exited.connect(_hover_slot.bind(view, -1))
-	row.add_child(view)
+	_deck_label.text = "デッキ"
+	_deck_label.theme_type_variation = &"Note"
+	row.add_child(_deck_label)
+	deck_view = DeckView.new()
+	deck_view.name = "Deck"
+	# ボタンではないので、カードの乗った音と押した音は自分で鳴らす（0099）。
+	deck_view.add_to_group(Audio.CARD_GROUP)
+	deck_view.gui_input.connect(_on_deck_input)
+	deck_view.mouse_exited.connect(_on_deck_exited)
+	deck_view.set_drag_forwarding(_drag_from, _can_drop, _drop)
+	row.add_child(deck_view)
 	# DeckView は _ready でマウスを受けない設定にするので、木に入れてから受けるようにする。
-	view.mouse_filter = Control.MOUSE_FILTER_STOP
+	deck_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	remove_button.text = "×"
+	remove_button.focus_mode = Control.FOCUS_NONE
+	remove_button.add_theme_font_size_override("font_size", 10)
+	remove_button.add_theme_constant_override("h_separation", 0)
+	remove_button.hide()
+	remove_button.pressed.connect(func() -> void: removed.emit(remove_button.get_meta("slot")))
+	remove_button.mouse_exited.connect(_on_deck_exited)
+	deck_view.add_child(remove_button)
 	# 帯の中に並べると効果の文が狭くなって切れるので、帯の上の行に出す。
 	var column: VBoxContainer = %Bottom.get_parent()
 	column.add_child(row)
 	column.move_child(row, %Bottom.get_index())
+
+
+## 引いたカードがデッキにない・空き枠もないとき、入れ替える枠を選ばせる。
+func offer_slots() -> void:
+	_deck_label.text = "入れ替える枠"
 	%OkButton.text = "入れない"
 	%AgainButton.disabled = true
-	_choosing = true
+	choosing = true
 
 
-func _on_deck_input(event: InputEvent, view: DeckView) -> void:
+func _on_deck_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		_hover_slot(view, view.slot_at(event.position))
+		_hover_slot(deck_view.slot_at(event.position))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var slot := view.slot_at(event.position)
+		var slot := deck_view.slot_at(event.position)
 		if slot >= 0:
-			Audio.play(&"card_select")
 			press_slot(slot)
 
 
-## 重ねた枠を白い枠にし、入っているカードを下の帯に出す（ボタンだったときと同じ）。
-func _hover_slot(view: DeckView, slot: int) -> void:
-	if slot == view.hovered:
+## マウスが枠の並びから出た。× のボタンに乗ったときは、その枠に重ねたままにする。
+func _on_deck_exited() -> void:
+	var mouse := get_global_mouse_position()
+	if not remove_button.get_global_rect().has_point(mouse) and not deck_view.get_global_rect().has_point(mouse):
+		_hover_slot(-1)
+
+
+## 重ねた枠を白い枠にし、入っているカードを下の帯に出す（ボタンだったときと同じ）。カードの入った枠には右上に × を出す。
+func _hover_slot(slot: int) -> void:
+	if slot == deck_view.hovered:
 		return
-	view.hovered = slot
-	view.queue_redraw()
-	if slot >= 0 and view.deck[slot] != "":
-		Audio.hover(view)
-		show_info({"id": view.deck[slot], "level": int(view.levels.get(view.deck[slot], 1))})
+	deck_view.hovered = slot
+	deck_view.queue_redraw()
+	_place_remove(slot)
+	var id := _id_at(slot)
+	if id != "":
+		Audio.hover(deck_view)
+		show_info({"id": id, "level": int(deck_view.levels.get(id, 1))})
 
 
-## 枠を押した（テストは直接呼ぶ）。
+func _place_remove(slot: int) -> void:
+	remove_button.visible = _id_at(slot) != ""
+	if remove_button.visible:
+		remove_button.set_meta("slot", slot)
+		remove_button.reset_size()
+		var rect := deck_view.slot_rect(slot)
+		remove_button.position = Vector2(rect.end.x, rect.position.y) - remove_button.size / 2.0
+
+
+func _id_at(slot: int) -> String:
+	return deck_view.deck[slot] if slot >= 0 and slot < deck_view.deck.size() else ""
+
+
+## 枠を押した（テストは直接呼ぶ）。選ばせている間はその枠と入れ替える。
+## ほかのときは、引いて入ったカードの枠を押して選び、次に押した枠へ動かす。窓は閉じない（0112、#188）。
 func press_slot(slot: int) -> void:
-	# 演出の途中で押しても入れ替える。窓は開いたまま（0112）。
-	slot_picked.emit(slot)
-	_stop_choosing()
+	var selected := deck_view.selected
+	if choosing:
+		# 演出の途中で押しても入れ替える。
+		slot_picked.emit(slot)
+		_stop_choosing()
+	elif selected >= 0 and _can_move(selected, slot):
+		moved.emit(selected, slot)
+	elif slot != selected and _can_pick(slot):
+		deck_view.selected = slot
+		deck_view.queue_redraw()
+	elif selected >= 0:
+		deck_view.selected = -1
+		deck_view.queue_redraw()
+	else:
+		# 押しても何も起きない枠では音を鳴らさない（0099 のボタンと同じ）。
+		return
+	Audio.play(&"card_select")
+
+
+## 動かせるカードの枠か。動かせるのは今の1枚で入ったカードだけ（並べ替えはしない。#188）。
+func _can_pick(slot: int) -> bool:
+	return _id_at(slot) != "" and _id_at(slot) == _fresh
+
+
+func _can_move(from: int, to: int) -> bool:
+	return to >= 0 and to != from and _can_pick(from)
+
+
+## ドラッグで動かす: 動かせるカードの枠から始め、ほかの枠に落とす。
+func _drag_from(at: Vector2) -> Variant:
+	var slot := deck_view.slot_at(at)
+	if choosing or not _can_pick(slot):
+		return null
+	# テストはドラッグの外から呼ぶ。
+	if get_viewport().gui_is_dragging():
+		var preview := TextureRect.new()
+		preview.texture = CardView.icon_for(_id_at(slot))
+		deck_view.set_drag_preview(preview)
+	return {"slot": slot}
+
+
+func _can_drop(at: Vector2, data: Variant) -> bool:
+	return data is Dictionary and data.has("slot") and _can_move(data.slot, deck_view.slot_at(at))
+
+
+func _drop(at: Vector2, data: Variant) -> void:
+	Audio.play(&"card_select")
+	moved.emit(data.slot, deck_view.slot_at(at))
 
 
 ## 選ばせている間の OK は「入れない」: 引いたカードは捨てて、窓は開いたまま（0112）。
 func _on_ok() -> void:
-	if _choosing:
+	if choosing:
 		_stop_choosing()
 	else:
 		close_results()
 
 
-## 枠の列を消し、OK と「もう一度」を戻す。
+## 選ばせるのをやめ、見出しと OK と「もう一度」を戻す。デッキの枠は出したまま（#188）。
 func _stop_choosing() -> void:
-	var slots := %Bottom.get_parent().get_node_or_null("Slots")
-	if slots:
-		# 押した枠のボタンの pressed の途中なので、外してからあとで消す。
-		slots.get_parent().remove_child(slots)
-		slots.queue_free()
+	_deck_label.text = "デッキ"
 	%OkButton.text = "OK [Enter]"
 	%AgainButton.disabled = false
-	_choosing = false
+	choosing = false
 
 
 ## 灰が足りないときは「もう一度」を薄くする（押せる。押すと断る）。

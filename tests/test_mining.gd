@@ -211,6 +211,7 @@ func _run() -> void:
 	_run_center_fire()
 	await _run_run_pray()
 	await _run_deck()
+	_run_deck_edit()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -979,7 +980,7 @@ func _run_deck() -> void:
 	for i in 40:
 		_pull(mining)
 		window = mining.pray_window
-		if window.has_node("ResultLayer/Margin/Column/Slots"):
+		if window.choosing:
 			break
 		window.close_results()
 	var slots: HBoxContainer = window.get_node("ResultLayer/Margin/Column/Slots")
@@ -987,7 +988,7 @@ func _run_deck() -> void:
 		"with a full deck the window offers the slots and OK means keep the deck")
 	# 入れ替える枠は HUD のデッキと同じ描き方で、重ねた枠は白い枠にして下の帯に出す（#183）。
 	var offered: DeckView = slots.get_node("Deck")
-	window._hover_slot(offered, 1)
+	window._hover_slot(1)
 	_check(offered.hovered == 1 and offered.levels == mining.cards and window.get_node("%InfoName").text.begins_with(Cards.find(mining.deck[1]).name),
 		"hovering a slot to replace outlines it and shows its card in the band (#183)")
 	var kept := mining.deck.duplicate()
@@ -995,19 +996,20 @@ func _run_deck() -> void:
 	_check(not mining.deck.has(last_found[0]) and last_found[1] == 1, "a card left out still counts as found at Lv1")
 	window.get_node("%OkButton").pressed.emit()
 	_check(mining.deck == kept and mining.cards == cards_before, "declining leaves the deck as it was")
-	_check(is_instance_valid(window) and not window.has_node("ResultLayer/Margin/Column/Slots") and window.get_node("%OkButton").text == "OK [Enter]"
+	_check(is_instance_valid(window) and not window.choosing and window.get_node("%OkButton").text == "OK [Enter]"
+		and window.has_node("ResultLayer/Margin/Column/Slots") and (window._deck_label as Label).text == "デッキ"
 		and not window.get_node("%AgainButton").disabled, "declining keeps the window open for one more pull (0112)")
 	window.close_results()
 	for i in 40:
 		_pull(mining)
 		window = mining.pray_window
-		if window.has_node("ResultLayer/Margin/Column/Slots"):
+		if window.choosing:
 			break
 		window.close_results()
 	var old: String = mining.deck[2]
 	_check(window.get_node("%AgainButton").disabled, "one more pull waits while a slot is being picked")
 	window.press_slot(2)
-	_check(is_instance_valid(window) and not window.has_node("ResultLayer/Margin/Column/Slots") and not window.get_node("%AgainButton").disabled,
+	_check(is_instance_valid(window) and not window.choosing and not window.get_node("%AgainButton").disabled and window.deck_view.deck == mining.deck,
 		"picking a slot keeps the window open (0112)")
 	_check(mining.deck[2] != old and mining.cards.get(mining.deck[2]) == 1 and not mining.cards.has(old) and mining.deck.count(mining.deck[2]) == 1,
 		"the picked slot gets the new card at Lv1 and the old card is gone")
@@ -1266,7 +1268,8 @@ func _run_result_keys() -> void:
 	await get_tree().create_timer(Pray.AGAIN_SECONDS + 0.05).timeout
 	pray._input(space)
 	_check(again[0] == 1 and closed[0] == 1, "Space asks for one more pull on a shown result")
-	pray.offer_slots(deck, {})
+	pray.show_deck(deck, {}, "")
+	pray.offer_slots()
 	pray._input(enter)
 	_check(closed[0] == 1 and pray.get_node("%ResultLayer").visible, "Enter does not decline while picking a slot")
 	pray._input(space)
@@ -1275,6 +1278,54 @@ func _run_result_keys() -> void:
 	pray.queue_free()
 
 	MetaProgress.reset_progress()
+
+
+## PRAY の結果の窓でデッキを組み直す（#188）: 入ったカードは押して選ぶかドラッグで別の枠へ動かせ（行き先のカードは捨てる）、
+## × でデッキのカードを外せる。並べ替えはせず、枠を押しても窓は閉じない。
+func _run_deck_edit() -> void:
+	var mining := _start({"meteor": 1, "mspd": 1})
+	mining.ash = Gacha.cost(1) * 40
+	mining.rng.seed = 3
+	for i in 40:
+		_pull(mining)
+		if mining._fresh != "":
+			break
+		mining.pray_window.close_results()
+	var window := mining.pray_window
+	var fresh := mining._fresh
+	var view := window.deck_view
+	_check(mining.deck[2] == fresh and view.deck == mining.deck and view.levels == mining.cards and not window.choosing,
+		"the window shows the deck with the new card in the left empty slot")
+	window.press_slot(0)
+	_check(view.selected == -1, "a card that was already in the deck cannot be picked up (no reordering)")
+	window.press_slot(2)
+	_check(view.selected == 2, "the new card's slot can be picked")
+	window.press_slot(4)
+	_check(mining.deck[4] == fresh and mining.deck[2] == "" and mining.cards.get(fresh) == 1 and view.deck == mining.deck and view.selected == -1
+		and mining.pray_window == window and window.get_node("%ResultLayer").visible, "pressing another slot moves the new card there and keeps the window open")
+	var center := func(slot: int) -> Vector2: return view.slot_rect(slot).get_center()
+	_check(window._drag_from(center.call(1)) == null, "a card that was already in the deck cannot be dragged")
+	var data: Variant = window._drag_from(center.call(4))
+	_check(window._can_drop(center.call(0), data) and not window._can_drop(center.call(4), data), "the new card can be dropped on another slot")
+	window._drop(center.call(0), data)
+	_check(mining.deck[0] == fresh and mining.deck[4] == "" and not mining.cards.has("meteor") and mining._meteor_wait == 0.0,
+		"dropping the new card on a filled slot throws that card away and its effect stops")
+	window._hover_slot(1)
+	_check(window.remove_button.visible and window.remove_button.get_meta("slot") == 1, "hovering a deck card shows the × at its corner")
+	window.remove_button.pressed.emit()
+	_check(mining.deck[1] == "" and not mining.cards.has("mspd") and mining.get_node("%Board").dig_time_rates.size() > 0
+		and mining.pray_window == window and window.get_node("%ResultLayer").visible, "× throws the card away and keeps the window open")
+	window._hover_slot(3)
+	_check(not window.remove_button.visible, "an empty slot shows no ×")
+	window.close_results()
+	var deck_view: DeckView = mining.get_node("%Hud").deck_view
+	_check(deck_view._glow[0] > 0.0 and deck_view._glow[2] == 0.0 and deck_view._glow[4] == 0.0, "only the slot the new card ended in lights up")
+	mining.queue_free()
+	# 外した不死鳥は残りの回数も消える（0120）。
+	mining = _start({"phoenix": 3})
+	mining._remove(0)
+	_check(Cards.revives(mining.cards) == 0 and mining.deck[0] == "", "a phoenix taken out loses its count")
+	mining.queue_free()
 
 
 ## 発動したカードのアイコン（0066）。同じカードは「×N」にまとめ、違うカードは上へ積み、1秒で消える。
@@ -2506,7 +2557,8 @@ func _run_phoenix_count() -> void:
 	mining.queue_free()
 	# 入れ替えで外したら、残りの回数も消える。
 	mining = _start({"phoenix": 3})
-	mining._replace(mining.deck.find("phoenix"), "mspd")
+	mining._pending_id = "mspd"
+	mining._place_pending(mining.deck.find("phoenix"))
 	_check(Cards.revives(mining.cards) == 0, "swapping the phoenix out loses its count")
 	mining.queue_free()
 	# 5 なら抽選から抜け、使って 4 になったらまた出る（0093）。

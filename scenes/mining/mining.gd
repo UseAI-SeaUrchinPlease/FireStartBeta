@@ -3,6 +3,7 @@ extends Node2D
 ## ランの状態（フェーズ・温度・残り時間・スクロール・ランの灰）を持ち、ゲームオーバーで finished を出す。
 ## ラン中の PRAY（#149）: Space か HUD のボタンで灰を払って1回引き、結果の窓を閉じるまでゲームを止める。
 ## 効くのはデッキの枠に入れたカードだけ（#150）。引いたカードは空き枠へ左から入れ、いっぱいなら窓で入れ替える枠を選ばせる。
+## 窓では、引いて入ったカードを別の枠へ動かし、× でデッキのカードを外せる（#188）。
 
 signal finished(result: Dictionary)
 ## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
@@ -140,6 +141,8 @@ var _got_rare := false
 var _glow_slots: Array[int] = []
 ## デッキがいっぱいで、入れ替える枠を選ばせているカード。
 var _pending_id := ""
+## 結果の窓で今の1枚で入ったカード。窓ではこれだけ別の枠へ動かせる（#188）。なければ ""。
+var _fresh := ""
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
@@ -260,7 +263,9 @@ func pray(by_button := false) -> void:
 	pray_window.z_index = 2
 	pray_window.closed.connect(_on_pray_closed)
 	pray_window.again_pressed.connect(_pray_again)
-	pray_window.slot_picked.connect(func(slot: int) -> void: _replace(slot, _pending_id))
+	pray_window.slot_picked.connect(_place_pending)
+	pray_window.moved.connect(_move)
+	pray_window.removed.connect(_remove)
 	$Ui.add_child(pray_window)
 	_draw_card()
 	get_tree().paused = true
@@ -305,33 +310,44 @@ func _draw_card() -> void:
 	seen[draw.id] = true
 	if not picked:
 		card_found.emit(draw.id, draw.level)
+	_fresh = ""
+	_pending_id = ""
 	var slot := deck.find(draw.id)
 	if slot < 0:
 		slot = deck.find("")
 		if slot >= 0:
 			deck[slot] = draw.id
+			_fresh = draw.id
 	if slot >= 0:
 		cards = result.cards
 		_glow_slots.append(slot)
 		_apply_cards(before)
-		_hud.show_deck(deck, cards)
 	_hud.show_ash(ash)
 	pray_window.show_run_results(result, ash_before, ash)
 	pray_window.dim_again(ash < Gacha.cost(1))
+	_show_deck()
 	if slot < 0:
 		_pending_id = draw.id
-		pray_window.offer_slots(deck, cards)
+		pray_window.offer_slots()
+
+
+## HUD と、開いていれば結果の窓のデッキの枠を出し直す。
+func _show_deck() -> void:
+	_hud.show_deck(deck, cards)
+	if is_instance_valid(pray_window):
+		pray_window.show_deck(deck, cards, _fresh)
 
 
 func _on_pray_closed() -> void:
 	pray_window.queue_free()
 	pray_window = null
+	_fresh = ""
 	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
 	Audio.resume_run_music()
-	# 同じ枠に何度入っても1回だけ光らせる。
+	# 同じ枠に何度入っても1回だけ光らせる。あとで外した・動かした枠は光らせない。
 	for slot in deck.size():
-		if _glow_slots.has(slot):
+		if _glow_slots.has(slot) and deck[slot] != "":
 			_hud.deck_view.glow(slot)
 
 
@@ -347,14 +363,40 @@ func _grow_deck() -> void:
 
 
 ## デッキがいっぱいのとき、選んだ枠のカードを外して引いたカードを Lv1 で入れる。外したカードは消える。
-func _replace(slot: int, id: String) -> void:
+## 窓の × で空けた枠を選んだときは、そのまま入れる。入れたカードは窓でまた動かせる（#188）。
+func _place_pending(slot: int) -> void:
 	var before := cards.duplicate()
 	cards.erase(deck[slot])
-	cards[id] = 1
-	deck[slot] = id
+	cards[_pending_id] = 1
+	deck[slot] = _pending_id
+	_fresh = _pending_id
+	_pending_id = ""
 	_glow_slots.append(slot)
 	_apply_cards(before)
-	_hud.show_deck(deck, cards)
+	_show_deck()
+
+
+## 引いて入ったカードを別の枠へ動かす。行き先にあったカードは捨てる（#188）。
+func _move(from: int, to: int) -> void:
+	var before := cards.duplicate()
+	var id := deck[from]
+	cards.erase(deck[to])
+	deck[to] = id
+	deck[from] = ""
+	_glow_slots.append(to)
+	_apply_cards(before)
+	_show_deck()
+
+
+## 結果の窓の × で、デッキの枠のカードを外して捨てる（#188）。効果は入れ替えで外れたときと同じく消える。
+func _remove(slot: int) -> void:
+	var before := cards.duplicate()
+	if deck[slot] == _fresh:
+		_fresh = ""
+	cards.erase(deck[slot])
+	deck[slot] = ""
+	_apply_cards(before)
+	_show_deck()
 
 
 ## 数値設定のデッキの欄で枠を直した（0111）。id が空なら空き枠にする。すぐ効かせ、このランは記録しない印を付ける。
@@ -367,7 +409,7 @@ func _set_slot(slot: int, id: String, level: int) -> void:
 	picked = true
 	_band.picked = true
 	_apply_cards(before)
-	_hud.show_deck(deck, cards)
+	_show_deck()
 
 
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
