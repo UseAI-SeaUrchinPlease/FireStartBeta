@@ -2097,17 +2097,43 @@ func _run_sr() -> void:
 		mining.queue_free()
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
 
-	mining = _start({"combo": 5, "sand": 5})
+	mining = _start({"combo": 5})
 	board = mining.get_node("%Board")
 	board.setup(1)
 	var first := _block_cell(board, 5)
 	var second := _block_cell(board, 6)
 	mining.step(0.25, Vector2.ZERO, first)
-	_check(is_equal_approx(mining.time_left, 10.0 - 0.25 + 1.0), "the sand of time adds time per break")
 	mining.step(0.25, Vector2.ZERO, second)
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(is_equal_approx(mining.heat, 1.3 + 1.5), "combos raise the heat of each break")
 	mining.queue_free()
+
+	# 時の砂（0098）: 残りが警告の秒数以下のときだけ足し、警告の秒数とフェーズの上限で止める。step は時間を減らしてから掘る。
+	Rules.warning_seconds = 10.0
+	mining = _start({"sand": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.time_left = 20.25
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
+	_check(is_equal_approx(mining.time_left, 20.0) and not mining.popups.shown.has("sand"), "the sand of time does nothing above the warning")
+	mining.time_left = 5.25
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 6))
+	_check(is_equal_approx(mining.time_left, 5.5) and mining.popups.shown.has("sand"), "the sand of time adds 0.1 x Lv per break near the end and shows its icon")
+	mining.time_left = 10.0
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 7))
+	_check(is_equal_approx(mining.time_left, 10.0), "the sand of time stops at the warning seconds")
+	mining._sand_added = Cards.sand_budget(mining.cards) - 0.1
+	mining.time_left = 5.25
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 8))
+	var spent := mining.time_left
+	var shown: int = mining.popups.shown["sand"].get_meta("count")
+	mining.step(0.25, Vector2.ZERO, _block_cell(board, 9))
+	_check(is_equal_approx(spent, 5.1) and is_equal_approx(mining.time_left, 4.85)
+		and mining.popups.shown["sand"].get_meta("count") == shown, "the sand of time stops at 3 x Lv seconds a phase and shows no icon after")
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(mining._sand_added == 0.0, "a new phase gives the sand of time its seconds back")
+	mining.queue_free()
+	Rules.warning_seconds = 0.0
 
 	mining = _start({"rain": 1})
 	board = mining.get_node("%Board")

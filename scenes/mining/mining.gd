@@ -37,7 +37,6 @@ const STREAK_RESET_SECONDS := 0.4
 const CHAIN_DEPTH := 12
 ## この秒数のうちに次を壊すとコンボが続く（試作）。
 const COMBO_SECONDS := 1.6
-const SAND_LIMIT := 99.0
 ## ダイヤの雨は左端の列を避ける（試作の +1 列目から）。置き場を探す回数。
 const RAIN_SKIP_COLUMNS := 1
 const RAIN_TRIES := 200
@@ -107,6 +106,8 @@ var _idle := 0.0
 var _chain_depth := 0
 var _combo := 0
 var _combo_left := 0.0
+## このフェーズで時の砂が足した秒数（0098）。
+var _sand_added := 0.0
 var _freeze_wait := 0.0
 var _freeze_left := 0.0
 ## 不死鳥の復活のあとの停止。氷結と違い、画面のブロックの割合では解けない。
@@ -427,6 +428,7 @@ func add_heat(amount: float) -> void:
 			_erupt()
 		_phase_base = Rules.phase_seconds
 		time_left = _phase_seconds()
+		_sand_added = 0.0
 		Audio.play(&"phase_clear")
 		_hud.show_phase(phase)
 		_grow_deck()
@@ -498,7 +500,7 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
 
-## カードが発動した瞬間を知らせる（0066）。壊すたび・一定の間隔で起きるもの（時の砂・祝福・コンボ炎・磁石）は呼ばない。
+## カードが発動した瞬間を知らせる（0066）。壊すたび・一定の間隔で起きるもの（祝福・コンボ炎・磁石）は呼ばない。時の砂は足したときに呼ぶ（0098）。
 func _announce(id: String) -> void:
 	popups.popup(id, Cards.level(cards, id))
 
@@ -662,8 +664,14 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(Shards.of_square(Cards.SPARK_COLOR, from, SPARK_SIDE), Cards.SPARK_HEAT, SPARK_DELAY)
 		_announce("spark")
-	if Cards.sand_seconds(cards) > 0.0:
-		time_left = minf(SAND_LIMIT, time_left + Cards.sand_seconds(cards))
+	# 時の砂（0098）: 残りが警告の秒数以下のときだけ足す。警告の秒数とフェーズの上限は超えない。
+	if time_left <= Rules.warning_seconds:
+		var add := minf(Cards.sand_seconds(cards), minf(Cards.sand_budget(cards) - _sand_added, Rules.warning_seconds - time_left))
+		# 足し続けた誤差で残ったわずかな秒数では、足さずアイコンも出さない。
+		if add >= 0.001:
+			time_left += add
+			_sand_added += add
+			_announce("sand")
 	# 試作どおり、連鎖は掘ったときと連鎖したときだけ、爆裂は掘ったときだけ起きる。
 	if by == Board.By.DIG or by == Board.By.CHAIN:
 		_chain_from(block, cell)
