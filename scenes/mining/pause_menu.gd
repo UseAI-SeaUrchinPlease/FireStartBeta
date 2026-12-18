@@ -52,7 +52,7 @@ func show_abilities(abilities: Array[Dictionary]) -> void:
 		# 発動のアイコン（0066）と同じく、角に小さく LvN。
 		var level := Label.new()
 		level.name = "Level"
-		level.text = "Lv%d" % ability.level
+		level.text = Cards.level_text(ability.id, ability.level)
 		level.position = Vector2(0, 17)
 		level.add_theme_font_size_override("font_size", 10)
 		level.add_theme_color_override("font_color", CardView.ART_TEXT)

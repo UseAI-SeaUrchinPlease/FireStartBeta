@@ -86,7 +86,7 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 	name_label.text = info.name
 	name_label.theme_type_variation = &"Heading"
 	name_label.add_theme_color_override("font_color", color)
-	var level := "MAX" if drawn.level >= Cards.MAX_LEVEL else "Lv.%d" % drawn.level
+	var level := Cards.art_level_text(drawn.id, drawn.level)
 	var rarity := Label.new()
 	rarity.text = "%s　%s" % [info.rarity, level]
 	rarity.add_theme_color_override("font_color", color)

@@ -926,14 +926,14 @@ func _run_run_pray() -> void:
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
-	# ランの途中で入ったカード: 延長は今のフェーズにも足し、時間で発動するカードは待ちを丸ごと待つ。不死鳥は増えた分だけ。
+	# ランの途中で入ったカード: 延長は今のフェーズにも足し、時間で発動するカードは待ちを丸ごと待つ。不死鳥は回数が増える（0120）。
 	mining = _start({"phoenix": 1})
 	time_left = mining.time_left
 	mining.cards = {"phoenix": 2, "time": 2, "meteor": 1}
 	mining._apply_cards({"phoenix": 1})
 	_check(mining.time_left == time_left + 3.0, "a new time card adds its seconds to this phase too")
-	_check(mining._meteor_wait == Cards.meteor_interval(mining.cards) and mining._revives == 2,
-		"a new timed card waits a full interval and a phoenix level adds one revive")
+	_check(mining._meteor_wait == Cards.meteor_interval(mining.cards) and Cards.revives(mining.cards) == 2,
+		"a new timed card waits a full interval and a second phoenix adds one revive")
 	mining.queue_free()
 
 
@@ -2470,15 +2470,71 @@ func _run_ssr() -> void:
 	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
 	_check(_result.is_empty(), "the phoenix saves the player from the scroll")
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the phoenix saves only as many times as its level")
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "the phoenix saves only as many times as its count")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
+	_run_phoenix_count()
 
 	mining = _start({"phoenix": 1})
 	mining.step(10.1, Vector2.ZERO, Mining.NO_CELL)
 	_check(_result.is_empty() and mining.time_left == Mining.REVIVE_SECONDS, "the phoenix gives 15 seconds when the heat falls short")
 	mining.queue_free()
 
+
+
+## 不死鳥は Lv でなく残りの回数（0120）: 復活で1つ減り、0 でデッキから外れて枠が空く。入れ替えで外すと回数も消える。どこでも「×N」で出す。
+func _run_phoenix_count() -> void:
+	var mining := _start({"phoenix": 2, "mspd": 1})
+	var slot := mining.deck.find("phoenix")
+	mining._revive_cold()
+	_check(Cards.revives(mining.cards) == 1 and mining.deck[slot] == "phoenix", "a revive uses one of the phoenix's count")
+	var deck_view: DeckView = mining.get_node("%Hud").deck_view
+	_check(deck_view.levels.get("phoenix") == 1, "the deck slot shows the count left")
+	mining._revive_cold()
+	_check(not mining.cards.has("phoenix") and mining.deck[slot] == "" and not deck_view.deck.has("phoenix")
+		and mining.cards.has("mspd"), "the last revive takes the phoenix out of the deck and frees its slot")
+	_check(mining.get_node("%PauseMenu").get_node("%AbilityList").get_children().all(
+		func(icon: Node) -> bool: return icon.get_meta("id", "") != "phoenix"), "the pause no longer lists a used-up phoenix")
+	mining.time_left = 0.0
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.COLD, "with the count used up the run ends")
+	mining.queue_free()
+	# 入れ替えで外したら、残りの回数も消える。
+	mining = _start({"phoenix": 3})
+	mining._replace(mining.deck.find("phoenix"), "mspd")
+	_check(Cards.revives(mining.cards) == 0, "swapping the phoenix out loses its count")
+	mining.queue_free()
+	# 5 なら抽選から抜け、使って 4 になったらまた出る（0093）。
+	mining = _start({"phoenix": 5})
+	_check(mining._maxed() == ["phoenix"], "a phoenix at 5 leaves the pool")
+	mining._revive_cold()
+	_check(mining._maxed().is_empty(), "a used phoenix comes back into the pool")
+	var icons := mining.get_node("%PauseMenu").get_node("%AbilityList").get_children()
+	_check(icons[0].get_node("Level").text == "×4", "the pause shows the phoenix's count as ×N")
+	mining.queue_free()
+	# 絵・PRAY の札・吹き出し・発動のアイコン。
+	var art := CardView.new().setup(Cards.find("phoenix"), 5)
+	_check(art.level_label.text == "×5", "the card art shows ×5, not MAX")
+	art.free()
+	var pray: Pray = PRAY.instantiate()
+	add_child(pray)
+	var tile := pray._tile({"id": "phoenix", "rarity": "SSR", "level": 2, "new": false})
+	var tags := tile.get_children().filter(func(child: Node) -> bool: return child is Label and child.text == "+1")
+	_check(tags.size() == 1 and tile.level_label.text == "×2", "a second phoenix is tagged +1 with its count")
+	pray.show_info({"id": "phoenix", "rarity": "SSR", "level": 2, "new": false})
+	_check(pray.get_node("%InfoName").text == "不死鳥　SSR ×2", "the result band shows the phoenix's count")
+	tile.free()
+	pray.queue_free()
+	var tip := CardTip.new()
+	add_child(tip)
+	tip.show_card("phoenix", 3, Rect2(0, 0, 10, 10))
+	_check(tip.get_child(0).get_child(0).text == "不死鳥 ×3", "the tip shows the phoenix's count")
+	tip.queue_free()
+	var popups := SkillPopups.new()
+	add_child(popups)
+	popups.popup("phoenix", 2)
+	_check((popups.shown["phoenix"].get_node("Level") as Label).text == "", "the phoenix's popup icon shows no count")
+	popups.queue_free()
 
 func _count_blocks(board: Board) -> int:
 	var count := 0

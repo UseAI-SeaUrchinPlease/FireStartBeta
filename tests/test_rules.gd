@@ -120,6 +120,13 @@ func _init() -> void:
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
 	_check(Cards.sanitize(null) == {}, "an old save has no cards")
+	# 不死鳥は Lv の代わりに残りの回数を「×N」で出す（0120）。
+	_check(Cards.level_text("phoenix", 3) == "×3" and Cards.level_text("mspd", 3) == "Lv3"
+		and Cards.art_level_text("phoenix", 5) == "×5" and Cards.art_level_text("mspd", 5) == "MAX" and Cards.art_level_text("mspd", 2) == "Lv.2",
+		"the phoenix shows its count as xN where other cards show a level")
+	var phoenix_lines := Cards.book_lines(Cards.find("phoenix"), 2)
+	_check(phoenix_lines[0] == "不死鳥　SSR　×2" and phoenix_lines[2].begins_with("▶×2") and phoenix_lines[5].begins_with("　×5"),
+		"the book lists the phoenix by count")
 
 	var pierced := Cards.range_shape({"pierce": 1})
 	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")

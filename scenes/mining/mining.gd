@@ -133,7 +133,6 @@ var _magnet_wait := 0.0
 var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
-var _revives := 0
 ## ランで引いた枚数と、今の10枚のうちに R 以上が出たか（R 以上の保証をランの中で数える）。
 var _pulls := 0
 var _got_rare := false
@@ -210,7 +209,7 @@ func _ready() -> void:
 
 ## カードが変わったら（ランの始めと PRAY のあと）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
 ## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
-## 不死鳥は増えた分だけ復活を足す。盤面の素材の率はこれから作る列から効く。
+## 盤面の素材の率はこれから作る列から効く。
 func _apply_cards(old: Dictionary) -> void:
 	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
 	for block: Rules.Block in Cards.CRUSH_IDS:
@@ -225,7 +224,6 @@ func _apply_cards(old: Dictionary) -> void:
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
 	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
 	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
-	_revives += maxi(0, Cards.revives(cards) - Cards.revives(old))
 	# 入れ替えで外れたら、発動中の効果もその場で消す（#172）。もう落ちている隕石はそのまま落とす。
 	if Cards.level(cards, "golden") == 0:
 		_golden_left = 0.0
@@ -456,12 +454,12 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		if _idle > STREAK_RESET_SECONDS:
 			_streak = 0.0
 	if _player.right_edge() < scroll_x:
-		if _revives > 0:
+		if Cards.revives(cards) > 0:
 			_revive_caught()
 		else:
 			_end(Cause.CAUGHT)
 	elif time_left <= 0.0:
-		if _revives > 0:
+		if Cards.revives(cards) > 0:
 			_revive_cold()
 		else:
 			_end(Cause.COLD)
@@ -708,8 +706,19 @@ func _revive_cold() -> void:
 	_revived()
 
 
+## 不死鳥の残りの回数を1つ使う。0 になったらデッキから外して枠を空ける（0120）。
 func _revived() -> void:
-	_revives -= 1
+	var before := cards.duplicate()
+	var left := Cards.revives(cards) - 1
+	if left > 0:
+		cards["phoenix"] = left
+	else:
+		cards.erase("phoenix")
+		var slot := deck.find("phoenix")
+		if slot >= 0:
+			deck[slot] = ""
+	_apply_cards(before)
+	_hud.show_deck(deck, cards)
 	for i in 3:
 		_effects.ring(_player.position + _board.position, 80.0 + i * 60.0, REVIVE_COLOR, 0.5 + i * 0.15)
 	shake(10.0)
