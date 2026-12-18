@@ -3,7 +3,7 @@ extends Control
 ## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数とその下の減っていくゲージ・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0114）。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
+## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0115）。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。警告の間は残り秒数のゲージも赤い（0113）。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -43,7 +43,7 @@ const PRAY_HEIGHT := 36.0
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
 const DENY_SHAKE := 4.0
-## PRAY のボタンの中のキーの札「Space」（0114）: 値段とのすき間（px）と、枠の色。
+## PRAY のボタンの中のキーの札「Space」（0115）: 値段とのすき間（px）と、枠の色。
 const KEY_GAP := 6.0
 const KEY_BORDER := Color(1, 1, 1, 0.6)
 ## フェーズクリアでもらった灰の「+N」が浮かぶ高さ（px）と秒数。
@@ -67,7 +67,7 @@ var pause_button := Button.new()
 var pray_button := Button.new()
 ## PRAY のボタンの中の、持っているランの灰（0071）。
 var pray_ash := AshCount.new()
-## PRAY のボタンの中のキーの札「Space」（0114）。
+## PRAY のボタンの中のキーの札「Space」（0115）。
 var pray_key := PanelContainer.new()
 var _deny_tween: Tween
 var _pray_width := 0.0
@@ -146,7 +146,7 @@ func _place_deck() -> void:
 	deck_view.position = Vector2(DECK_X, DECK_Y + _band_shift)
 
 
-## 「PRAY [灰]10 / 5 Space」: 持っている灰と1回の値段と、Space でも引けることを示すキーの札（0114）。値段は灰の部品と同じ数の色で出す。
+## 「PRAY [灰]10 / 5 Space」: 持っている灰と1回の値段と、Space でも引けることを示すキーの札（0115）。値段は灰の部品と同じ数の色で出す。
 func _make_pray_button() -> void:
 	pray_button.focus_mode = Control.FOCUS_NONE
 	# 灰が足りないときは断る音だけにするので、引けたときの音は Mining.pray が鳴らす（0099）。

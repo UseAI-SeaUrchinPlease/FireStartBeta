@@ -850,7 +850,7 @@ func _run_run_pray() -> void:
 	var mining := _start(given)
 	var hud: Hud = mining.get_node("%Hud")
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
-	# Space でも引けることを、ボタンの中の値段の右にキーの札で示す（0114）。
+	# Space でも引けることを、ボタンの中の値段の右にキーの札で示す（0115）。
 	await get_tree().process_frame
 	var key_rect := hud.pray_key.get_global_rect()
 	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.x >= hud._pray_price.get_global_rect().end.x
@@ -2159,6 +2159,14 @@ func _run_warning() -> void:
 	gauge = mining.get_node("%TimeGauge")
 	_check(gauge.max_value == Rules.phase_seconds + Cards.extra_seconds({"time": 1}) and gauge.value == gauge.max_value,
 		"the time gauge is full with the extension at the run start")
+	mining.queue_free()
+	# フェーズの途中で入った延長は、次のフェーズのいっぱいに入る。
+	mining = _start({})
+	mining.cards["time"] = 1
+	mining.add_heat(Rules.target_heat(1))
+	mining._refresh()
+	_check(mining.get_node("%TimeGauge").max_value == Rules.phase_seconds + Cards.extra_seconds({"time": 1}),
+		"the time gauge counts an extension from mid-phase at the next phase")
 	mining.queue_free()
 	Rules.warning_seconds = 0.0
 	Rules.warning_edge_seconds = 5.0
