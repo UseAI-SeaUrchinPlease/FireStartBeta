@@ -176,6 +176,8 @@
 
 スマホ操作はやらない（[0054](docs/decisions/0054-スマホ操作はやらない.md)）。
 
+リーダーボード（[#154](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/154)）: 記録を受け取るサーバーは別リポジトリ [FireStartServer](https://github.com/naoto-anzai/FireStartServer) で、Cloudflare Workers と D1 を使って作る。仕様はそちらで決め、ゲーム側は API が決まってから作る（[0112](docs/decisions/0112-リーダーボードのサーバーは別リポジトリFireStartServerで作る.md)）。
+
 ## 5. 技術方針
 
 ### 環境
