@@ -197,7 +197,7 @@ res://
 │   └── core/      rules.gd（仮決めの数値と式）、tuning.gd（数値設定の初期値・保存・書き出し）、cards.gd（カードの定義と効果の式）、gacha.gd（ガチャの抽選）、column_generator.gd（列の生成）。ノード非依存
 ├── assets/      theme.tres（ボタンのテーマ）
 │   ├── fonts/
-│   ├── bgm/       BGM の wav（届いた曲。QOA に圧縮して取り込み、繰り返す）
+│   ├── bgm/       BGM の wav（届いた曲。QOA に圧縮して取り込み、ゲームオーバーの曲のほかは繰り返す）
 │   └── sounds/    効果音の wav（tools/make_sounds.gd で作る）
 ├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd で作る。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る
 ├── art_src/       届いた元の絵（.gdignore で Godot に読ませない）
@@ -226,10 +226,10 @@ res://
 
 - ボタンの音: ボタンを押したときとマウスが乗ったときに鳴らす。`Audio` が木に入ったボタン全部につなぎ、画面ごとには鳴らさない。文字のボタンは「ポロン」（`menu_select`）と小さく高い音（`menu_hover`）、カード（図鑑のタイル・PRAY の結果のカード・デッキの枠・一時停止の能力のアイコン）は「パタッ」（`card_select`）と「シュッ」（`card_hover`）。押しても何も起きないボタンは押した音を鳴らさず、押せないボタンはどちらも鳴らさない。乗った音は前から 0.05秒あける。「II」は Esc と同じ処理で鳴らし、PRAY と結果の窓の「もう一度」は灰が足りなければ低い断る音だけ、引けたら押した音（Space で引いたときはレア度の音だけ）。Esc・PRAY の結果を Enter で閉じるときと、図鑑の幕のクリックで閉じるときも押した音を鳴らす（[0099](docs/decisions/0099-ボタンとカードの押した音と乗った音をAudioが1か所でつなぐ.md)）
 
-- BGM: ラン中は mining。炎が虹の間は miningdopa に 0.5秒で重ねて入れ替え、虹が消えてから 2秒続ける（mining は絞って鳴らし続け、戻ったら続きから）。ガチャの曲は pray と pray2 からランダムに1曲を選ぶ。ラン中の PRAY の結果の窓を開いている間はガチャの曲に入れ替え（止めている間も小さくしない）、閉じたらラン中の曲を続きから戻す（[0091](docs/decisions/0091-ラン中に灰でPRAYを1回ずつ引き結果を見ている間は止める.md)）。タイトルと、タイトルから開いた図鑑は theme を鳴らし、ほかの画面からタイトルに戻ったら頭から鳴らす（[0079](docs/decisions/0079-タイトルとタイトルから開いた図鑑で届いたthemeを鳴らす.md)）。一時停止の間は小さくして鳴らし続け、ゲームオーバーで止める。曲ごとの音量は LUFS でそろえ、効果音より小さくする（音量が初期値のとき）。全体の大きさと秒数は数値設定で直せる（[0060](docs/decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md)）
+- BGM: ラン中は mining。炎が虹の間は miningdopa に 0.5秒で重ねて入れ替え、虹が消えてから 2秒続ける（mining は絞って鳴らし続け、戻ったら続きから）。ガチャの曲は pray と pray2 からランダムに1曲を選ぶ。ラン中の PRAY の結果の窓を開いている間はガチャの曲に入れ替え（止めている間も小さくしない）、閉じたらラン中の曲を続きから戻す（[0091](docs/decisions/0091-ラン中に灰でPRAYを1回ずつ引き結果を見ている間は止める.md)）。タイトルと、タイトルから開いた図鑑は theme を鳴らし、ほかの画面からタイトルに戻ったら頭から鳴らす（[0079](docs/decisions/0079-タイトルとタイトルから開いた図鑑で届いたthemeを鳴らす.md)）。一時停止の間は小さくして鳴らし続け、ゲームオーバーで止める。ゲームオーバーの画面では、効果音 game_over が鳴り終えてから（ラン中の曲を消す秒数のほうが長ければそちらのあと）、gameover を頭から1回だけ鳴らし、鳴り終えたら無音にする。あきらめたときも同じ。待つ間に画面を離れたら鳴らさず、鳴っている途中で離れたら 0.5秒で消して次の曲へ（[0114](docs/decisions/0114-ゲームオーバーの画面で効果音のあとに専用の曲を1回だけ鳴らす.md)）。曲ごとの音量は LUFS でそろえ、効果音より小さくする（音量が初期値のとき）。全体の大きさと秒数は数値設定で直せる（[0060](docs/decisions/0060-BGMはランと虹とガチャで鳴らしタイトルは無音にする.md)）
 - 音量: タイトル右上と一時停止の「設定」で、全体・BGM・効果音を 0〜100% で決める（マウスのドラッグとホイールで 1% 刻み。キーボードでは動かない）。BGM は BGM バス、効果音は SE バスで鳴らし、バスの音量で掛ける。% は振幅に比例し、初期値（全体 100%、BGM・効果音 50%）で今までの大きさ、BGM・効果音の 100% は約 +6dB、0% は無音。動かし終えるたび（ドラッグを離したとき、ホイール・溝のクリックで値が変わったとき）に `user://settings.json` に保存し、データ初期化では消さない。全体と効果音は動かし終えたときにボタンの音を鳴らす（[0073](docs/decisions/0073-全体とBGMと効果音の音量を設定で決めsettings.jsonに残す.md)）
 - 壊す音は素材ごとに違う（[0048](docs/decisions/0048-効果音はwavファイルにし壊す音を素材ごとに変える.md)）
-- BGM は `assets/bgm/` の wav。取り込みは QOA に圧縮し、繰り返し（Forward）にして、頭と終わりの無音は削らない（.import の `compress/mode=2`・`edit/loop_mode=2`・`edit/trim=false`）
+- BGM は `assets/bgm/` の wav。取り込みは QOA に圧縮し、繰り返し（Forward）にして、頭と終わりの無音は削らない（.import の `compress/mode=2`・`edit/loop_mode=2`・`edit/trim=false`）。ゲームオーバーの曲だけは繰り返さない（`edit/loop_mode=1`。[0114](docs/decisions/0114-ゲームオーバーの画面で効果音のあとに専用の曲を1回だけ鳴らす.md)）
 - 効果音は `assets/sounds/` の wav（非圧縮で取り込む）。直すときは `tools/make_sounds.gd` を直して `godot --headless --path . --script res://tools/make_sounds.gd` で書き出し、`godot --headless --path . --import` のあと wav と .import をコミットする
 
 ### テスト（[0017](docs/decisions/0017-テストはheadlessで回しCIでは回さない.md)）

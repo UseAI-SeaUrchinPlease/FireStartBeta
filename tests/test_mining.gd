@@ -1350,8 +1350,10 @@ func _run_zukan_sections() -> void:
 func _run_music() -> void:
 	for track in Audio.MUSIC:
 		var stream := load("res://assets/bgm/%s.wav" % track) as AudioStreamWAV
+		# ゲームオーバーの曲だけは繰り返さないジングル（0114）。
+		var loop := AudioStreamWAV.LOOP_DISABLED if track == Audio.GAME_OVER_MUSIC else AudioStreamWAV.LOOP_FORWARD
 		_check(stream != null and stream.get_length() > 0.0 and stream.format == AudioStreamWAV.FORMAT_QOA
-			and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the music %s is compressed and loops" % track)
+			and stream.loop_mode == loop, "the music %s is compressed and loops only if it should" % track)
 	Audio.set_process(false)
 	# タイトルは theme を頭から鳴らし、図鑑から戻ったときは続ける（0079）。
 	var title: Title = TITLE.instantiate()
@@ -1419,6 +1421,28 @@ func _run_music() -> void:
 	Audio.stop_music()
 	Audio.step(Rules.music_fade_seconds)
 	_check(not Audio.music_playing(&"mining") and not Audio.music_playing(&"miningdopa"), "game over stops the music")
+	# ゲームオーバーの曲（0114）: 効果音が鳴り終えてから、頭からいきなり鳴らす。鳴り終えたら曲なし。
+	var over: GameOver = GAME_OVER.instantiate()
+	add_child(over)
+	var jingle: AudioStreamPlayer = Audio._music_players[Audio.GAME_OVER_MUSIC]
+	_check(Audio.music == &"" and over.music_timer.get_parent() == over and not over.music_timer.is_stopped()
+		and is_equal_approx(over.music_timer.wait_time, maxf(Audio.sound_seconds(&"game_over"), Rules.music_fade_seconds))
+		and Audio.sound_seconds(&"game_over") > 0.5, "the game over song waits for the game over sound")
+	over.music_timer.timeout.emit()
+	_check(Audio.music == Audio.GAME_OVER_MUSIC and jingle.playing and jingle.get_playback_position() < 0.5 and Audio.music_level(Audio.GAME_OVER_MUSIC) == 1.0,
+		"the game over song starts from the top at full level")
+	jingle.finished.emit()
+	_check(Audio.music == &"", "the game over song plays once and leaves no music")
+	Audio.play_game_over_music()
+	Audio.play_title_music()
+	jingle.finished.emit()
+	Audio.step(Rules.music_fade_seconds)
+	_check(Audio.music == &"theme" and not jingle.playing, "leaving during the song fades it out and the end does not stop the next song")
+	# 吹き出しは show_result で画面に入るので、ここでは自分で消す。
+	over.tip.free()
+	over.free()
+	Audio.stop_music()
+	Audio.step(Rules.music_fade_seconds)
 
 	var chosen := {}
 	for i in 20:
