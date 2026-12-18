@@ -3,7 +3,7 @@ extends Control
 ## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数とその下の減っていくゲージ・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
+## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0114）。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。警告の間は残り秒数のゲージも赤い（0113）。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -43,6 +43,9 @@ const PRAY_HEIGHT := 36.0
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
 const DENY_SHAKE := 4.0
+## PRAY のボタンの中のキーの札「Space」（0114）: 値段とのすき間（px）と、枠の色。
+const KEY_GAP := 6.0
+const KEY_BORDER := Color(1, 1, 1, 0.6)
 ## フェーズクリアでもらった灰の「+N」が浮かぶ高さ（px）と秒数。
 const GAIN_RISE := 16.0
 const GAIN_SECONDS := 1.0
@@ -64,6 +67,8 @@ var pause_button := Button.new()
 var pray_button := Button.new()
 ## PRAY のボタンの中の、持っているランの灰（0071）。
 var pray_ash := AshCount.new()
+## PRAY のボタンの中のキーの札「Space」（0114）。
+var pray_key := PanelContainer.new()
 var _deny_tween: Tween
 var _pray_width := 0.0
 var _pray_price := Label.new()
@@ -141,7 +146,7 @@ func _place_deck() -> void:
 	deck_view.position = Vector2(DECK_X, DECK_Y + _band_shift)
 
 
-## 「PRAY [灰]10 / 5」: 持っている灰と1回の値段。値段は灰の部品と同じ数の色で出す。
+## 「PRAY [灰]10 / 5 Space」: 持っている灰と1回の値段と、Space でも引けることを示すキーの札（0114）。値段は灰の部品と同じ数の色で出す。
 func _make_pray_button() -> void:
 	pray_button.focus_mode = Control.FOCUS_NONE
 	# 灰が足りないときは断る音だけにするので、引けたときの音は Mining.pray が鳴らす（0099）。
@@ -159,7 +164,24 @@ func _make_pray_button() -> void:
 	# 幅は灰が3桁でもはみ出さないように測る。
 	row.add_child(pray_ash.setup(999))
 	row.add_child(_pray_price)
-	for child: Control in [row, title, _pray_price]:
+	var gap := Control.new()
+	gap.custom_minimum_size.x = KEY_GAP
+	row.add_child(gap)
+	row.add_child(pray_key)
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color.TRANSPARENT
+	frame.border_color = KEY_BORDER
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(3)
+	frame.content_margin_left = 3
+	frame.content_margin_right = 3
+	pray_key.add_theme_stylebox_override("panel", frame)
+	pray_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var key := Label.new()
+	key.text = "Space"
+	key.theme_type_variation = &"Note"
+	pray_key.add_child(key)
+	for child: Control in [row, title, _pray_price, gap, pray_key, key]:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pray_button.add_child(row)
 	pray_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)

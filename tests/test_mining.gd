@@ -850,6 +850,11 @@ func _run_run_pray() -> void:
 	var mining := _start(given)
 	var hud: Hud = mining.get_node("%Hud")
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
+	# Space でも引けることを、ボタンの中の値段の右にキーの札で示す（0114）。
+	await get_tree().process_frame
+	var key_rect := hud.pray_key.get_global_rect()
+	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.x >= hud._pray_price.get_global_rect().end.x
+		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag right of the price")
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
 	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
 	mining.add_heat(Rules.target_heat(1))
