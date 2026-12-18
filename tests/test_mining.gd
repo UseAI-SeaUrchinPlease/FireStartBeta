@@ -86,12 +86,17 @@ func _run() -> void:
 	_check(is_equal_approx(board.progress_at(left), 0.15), "progress waits before it starts to go back")
 	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(board.progress_at(left), 0.1), "abandoned progress goes back at the base digging speed from the end of the wait")
-	# 戻ってきたフレームはまだ戻る（戻してから掘る）ので、短いフレームで戻ってから続きを掘る。
-	mining.step(0.01, Vector2.ZERO, left)
+	# 掘ったあとに戻すので、戻ってきたフレームはもう戻らない（#175）。
 	mining.step(0.05, Vector2.ZERO, left)
 	_check(is_equal_approx(board.progress_at(left), 0.15), "digging again continues from what is left")
 	mining.step(0.8, Vector2.ZERO, Mining.NO_CELL)
 	_check(board.progress_at(left) == 0.0 and board.block_at(left) != Rules.Block.EMPTY, "an abandoned block goes back to whole")
+	# 戻り始める秒数が 0 でも、掘り続ければ壊れる（#175）。
+	Rules.restore_delay = 0.0
+	for i in 5:
+		mining.step(0.05, Vector2.ZERO, left)
+	_check(board.block_at(left) == Rules.Block.EMPTY, "a block still breaks when the wait before going back is 0")
+	Rules.restore_delay = 0.5
 
 	var player: Player = mining.get_node("%Player")
 	var overlapped := false
@@ -154,6 +159,26 @@ func _run() -> void:
 	MetaProgress.save_to_disk()
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
 	_check(not saved.has("ash") and not saved.has("cards"), "the next save no longer holds cards or ash")
+	# 一時ファイルに書いてから入れ替え、壊れたセーブは別名に移して初期値で始める（#173）。
+	var tmp_path := TEST_SAVE_PATH.get_basename() + ".tmp.json"
+	var broken_path := TEST_SAVE_PATH.get_basename() + ".broken.json"
+	_check(not FileAccess.file_exists(tmp_path), "saving leaves no temporary file behind")
+	DirAccess.rename_absolute(TEST_SAVE_PATH, tmp_path)
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.best_phase == 7 and FileAccess.file_exists(TEST_SAVE_PATH) and not FileAccess.file_exists(tmp_path),
+		"a save left only in the temporary file is read and put back in place")
+	old = FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	old.store_string("{broken")
+	old.close()
+	# 起動したときと同じく、初期値から読む。
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.best_phase == 0 and not FileAccess.file_exists(TEST_SAVE_PATH)
+		and FileAccess.get_file_as_string(broken_path) == "{broken", "a broken save is moved aside and the game starts fresh")
+	MetaProgress.record_run(2)
+	_check(FileAccess.get_file_as_string(broken_path) == "{broken", "saving after that keeps the broken file")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(broken_path))
 	MetaProgress.reset_progress()
 
 	_run_title_reset()
@@ -171,8 +196,71 @@ func _run() -> void:
 	await _run_ash_count()
 	_run_text_tiers()
 	await _run_volume()
+	_run_tuning_next()
+	_run_wide_screen()
 
 	await _run_cards()
+
+
+## 数値設定で「次から効く」値は、今のランやフェーズを変えない。引けるカードがない PRAY は断る（#175）。
+func _run_tuning_next() -> void:
+	var slots := Rules.deck_slots
+	var mining := _start()
+	Rules.deck_slots = slots + 3
+	mining.phase = Rules.deck_slot_every
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(mining.deck.size() == slots + 1, "changing the first slot count mid-run waits for the next run")
+	Rules.deck_slots = slots
+	mining.queue_free()
+
+	mining = _start()
+	mining.add_heat(12.0)
+	var pace := mining.momentum()
+	Rules.phase_seconds = 60.0
+	_check(is_equal_approx(mining.momentum(), pace), "changing the phase length leaves the current phase's fire alone")
+	mining.add_heat(Rules.target_heat(1))
+	_check(mining.time_left == 60.0, "the new phase length starts with the next phase")
+	Rules.phase_seconds = 10.0
+	mining.queue_free()
+
+	var all := {}
+	for card in Cards.ALL:
+		all[card.id] = Cards.MAX_LEVEL
+	mining = _start(all)
+	mining.ash = Gacha.cost(1) * 2
+	_pull(mining)
+	var deny: Tween = mining.get_node("%Hud")._deny_tween
+	_check(deny != null and deny.is_valid() and not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2,
+		"with every card at the cap PRAY is refused with a shake and costs nothing")
+	mining.queue_free()
+
+
+## 横に広い画面では、磁石とダイヤの雨も右側の列まで見る（#174）。
+func _run_wide_screen() -> void:
+	var window := get_tree().root
+	var size := window.size
+	window.size = Vector2i(1280, 360)
+	var mining := _start({"magnet": 5})
+	_check(mining._view_width() > Board.CELL * 30, "the test screen is wide")
+	_wall(mining, [])
+	var board: Board = mining.get_node("%Board")
+	board._columns[30][2] = Rules.Block.STONE
+	mining.step(Cards.magnet_interval({"magnet": 5}), Vector2.ZERO, Mining.NO_CELL)
+	_check(board.block_at(Vector2i(30, 2)) == Rules.Block.EMPTY, "the magnet finds a block on the right of a wide screen")
+	mining.queue_free()
+
+	mining = _start({"rain": 1})
+	_wall(mining, range(21, 40))
+	board = mining.get_node("%Board")
+	mining.rain_diamonds()
+	var diamonds := 0
+	for x in 40:
+		for y in ColumnGenerator.ROWS:
+			if board.block_at(Vector2i(x, y)) == Rules.Block.DIAMOND:
+				diamonds += 1
+	_check(diamonds == Cards.rain_count({"rain": 1}), "the diamond rain reaches the right of a wide screen")
+	mining.queue_free()
+	window.size = size
 
 
 ## 文字の4段と3つの色（0072）。各画面はテーマの型で大きさと色を決め、個別の大きさ指定を持たない。
@@ -375,7 +463,25 @@ func _run_game_over() -> void:
 		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18})
 	cells = screen.get_node("%Stats").get_children()
 	_check(screen.get_node("%CauseLabel").text == "あきらめた" and cells[5].value == 18, "giving up says so and still shows the ash")
+	# 「もう一度」は「タイトルへ」の左に同じ幅で並ぶ（0110）。
+	var retry: Button = screen.get_node("%RetryButton")
+	var back: Button = screen.get_node("%BackButton")
+	_check(retry.get_parent() == back.get_parent() and retry.get_index() < back.get_index() and retry.size.x == back.size.x,
+		"retry sits left of the title button at the same width")
 	screen.queue_free()
+
+	# 「もう一度」を押すと、タイトルを通らずに新しいランが始まる（0110）。
+	MetaProgress.intro_seen = true
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	main._on_run_finished({"cause": Mining.Cause.COLD, "phase": 2, "total_heat": 50.0, "seconds": 40.0,
+		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18})
+	var over: GameOver = main._screen
+	over.get_node("%RetryButton").pressed.emit()
+	_check(main._screen is Mining and main._screen.phase == 1 and main._screen.cards.is_empty(), "retry starts a new run at once")
+	main.queue_free()
+	MetaProgress.reset_progress()
 
 
 ## 焚き火の手応え（0076）: 着くたびの数字と音、勢いの大きさ、金・虹に入った瞬間。
@@ -711,6 +817,18 @@ func _run_deck() -> void:
 	mining.cards = {"magnet": 1}
 	mining._apply_cards(before)
 	_check(mining._meteor_wait == 0.0 and mining._magnet_wait > 0.0, "a timed card taken out stops, the one left keeps waiting")
+	mining.queue_free()
+	# 発動中に外したカードの効果もその場で消える。残したカードは続く（#172）。
+	mining = _start({"golden": 1, "freeze": 1, "drill": 1})
+	mining._golden_left = 5.0
+	mining._freeze_left = 3.0
+	mining._drill_left = 4.0
+	mining._drill_count = 3
+	before = mining.cards.duplicate()
+	mining.cards = {"golden": 1}
+	mining._apply_cards(before)
+	_check(mining._golden_left == 5.0 and mining._freeze_left == 0.0 and mining._drill_left == 0.0 and mining._drill_count == 0,
+		"a running effect stops when its card is taken out, the one left keeps going")
 	mining.queue_free()
 
 	# 自動の Lv アップ（#151）: デッキのカードが出たら Lv が上がり、窓に UP、閉じたら枠が光る。上限のカードは出ない。

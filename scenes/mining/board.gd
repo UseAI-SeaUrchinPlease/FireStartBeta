@@ -49,6 +49,8 @@ var _columns: Array[Array] = []
 var _progress: Dictionary[Vector2i, float] = {}
 ## 掘る途中のマスが最後に掘られてからの秒数。
 var _idle: Dictionary[Vector2i, float] = {}
+## 前の restore のあとに掘ったマス。restore はこれを戻さない（#175）。
+var _dug: Dictionary[Vector2i, bool] = {}
 var _view_left := 0.0
 var _view_width := 640.0
 
@@ -58,6 +60,7 @@ func setup(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 	_columns.clear()
 	_progress.clear()
 	_idle.clear()
+	_dug.clear()
 
 
 ## カード（ダイヤの輝き・黄金の木）の率を変える。もう作った列は変えない。
@@ -106,6 +109,7 @@ func dig(cell: Vector2i, amount: float) -> bool:
 		return false
 	_progress[cell] = _progress.get(cell, 0.0) + amount
 	_idle[cell] = 0.0
+	_dug[cell] = true
 	if _progress[cell] >= dig_seconds(block):
 		break_block(cell)
 	queue_redraw()
@@ -143,9 +147,12 @@ func set_block(cell: Vector2i, block: Rules.Block) -> void:
 	queue_redraw()
 
 
-## 掘るのをやめて Rules.restore_delay 秒たったマスを、1秒で掘る1秒分ずつ戻す。dig の前に呼ぶ。
+## 掘るのをやめて Rules.restore_delay 秒たったマスを、1秒で掘る1秒分ずつ戻す。dig のあとに呼ぶ。
+## そのフレームに掘ったマスは戻さないので、restore_delay が 0 でも掘り続ければ壊れる（#175）。
 func restore(delta: float) -> void:
 	for cell in _progress.keys():
+		if _dug.has(cell):
+			continue
 		_idle[cell] += delta
 		if _idle[cell] <= Rules.restore_delay:
 			continue
@@ -155,6 +162,7 @@ func restore(delta: float) -> void:
 			_progress.erase(cell)
 			_idle.erase(cell)
 		queue_redraw()
+	_dug.clear()
 
 
 ## 掘る途中の進み具合（秒）。掘っていなければ 0。
