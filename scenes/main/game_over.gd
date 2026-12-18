@@ -27,7 +27,7 @@ func _ready() -> void:
 func show_result(result: Dictionary) -> void:
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
-	# デッキの右にホールドの枠を1つ出す（#195）。
+	# デッキの左にホールドの枠を1つ出す（#195、0126）。
 	var held: Dictionary = result.get("held", {})
 	var deck := DeckView.new()
 	deck.with_hold = true

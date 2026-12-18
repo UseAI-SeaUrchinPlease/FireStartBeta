@@ -2,7 +2,7 @@ class_name DeckView
 extends Control
 ## ランのデッキの枠（#150）。横に並べ（ラン中は左上で 1段 COLUMNS 枠ずつ折り返す。0102）、入っているカードはアイコンと枠の下の LvN、空きの枠は点線で出す。
 ## カードが入った・Lv が上がった枠は白く光らせて戻す。時間は HUD と同じく、止めている間は進まない。
-## with_hold なら、1段目の右に少し間を空けてホールドの枠を1つ出す（#195）。ホールドの枠の番号は deck.size()。
+## with_hold なら、左端にホールドの枠を1つ出し、少し間を空けてデッキを並べる（#195）。ホールドの枠の番号は deck.size()。
 
 const SLOT := 34.0
 const GAP := 4.0
@@ -16,7 +16,7 @@ const FILL_COLOR := Color(0, 0, 0, 0.5)
 ## 光らせる秒数と、光った瞬間の白の濃さ。
 const GLOW_SECONDS := 0.6
 const GLOW_ALPHA := 0.7
-## デッキの並びとホールドの枠のあいだ（px）。
+## ホールドの枠とデッキの並びのあいだ（px）。
 const HOLD_GAP := 8.0
 ## ホールドとデッキの入れ替えを使い切ったとき、ホールドの枠に重ねて暗くする色。
 const DIM_COLOR := Color(0, 0, 0, 0.55)
@@ -102,8 +102,7 @@ func show_deck(new_deck: Array[String], cards: Dictionary, hold := "") -> void:
 	var across := mini(deck.size(), columns) if columns > 0 else deck.size()
 	var rows := ceili(float(deck.size()) / maxi(across, 1))
 	custom_minimum_size = Vector2(across * SLOT + maxi(across - 1, 0) * GAP, rows * (SLOT + LEVEL_HEIGHT) + maxi(rows - 1, 0) * GAP)
-	if with_hold:
-		custom_minimum_size.x = slot_rect(deck.size()).end.x
+	custom_minimum_size.x += _deck_left()
 	size = custom_minimum_size
 	queue_redraw()
 
@@ -152,10 +151,14 @@ func _draw() -> void:
 ## i 番目の枠（LvN の行を除く）の、この部品の中の位置。
 func slot_rect(i: int) -> Rect2:
 	if with_hold and i == deck.size():
-		var first_row := mini(deck.size(), columns) if columns > 0 else deck.size()
-		return Rect2(first_row * (SLOT + GAP) - GAP + HOLD_GAP, 0, SLOT, SLOT)
+		return Rect2(0, 0, SLOT, SLOT)
 	var across := columns if columns > 0 else maxi(deck.size(), 1)
-	return Rect2((i % across) * (SLOT + GAP), (i / across) * (SLOT + LEVEL_HEIGHT + GAP), SLOT, SLOT)
+	return Rect2(_deck_left() + (i % across) * (SLOT + GAP), (i / across) * (SLOT + LEVEL_HEIGHT + GAP), SLOT, SLOT)
+
+
+## デッキの1枠目の左端。ホールドの枠があればその右。
+func _deck_left() -> float:
+	return SLOT + HOLD_GAP if with_hold else 0.0
 
 
 func _dashed_rect(rect: Rect2) -> void:

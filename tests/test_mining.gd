@@ -517,12 +517,12 @@ func _run_game_over() -> void:
 	_check(cells[4].text == "獲得灰" and cells[5] is AshCount and cells[5].value == 345, "the ash earned in the run is in the same table")
 	# デッキの枠に重ねると、その枠のカードの吹き出し（0103）。空き枠と枠の外では消す。
 	var view: DeckView = cells[3]
-	view.hover(Vector2(DeckView.SLOT + DeckView.GAP + 5.0, 5.0))
+	view.hover(view.slot_rect(1).position + Vector2(5.0, 5.0))
 	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
 	_check(screen.tip.visible and deck_tip == ["ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
-	view.hover(Vector2(2 * (DeckView.SLOT + DeckView.GAP) + 5.0, 5.0))
+	view.hover(view.slot_rect(2).position + Vector2(5.0, 5.0))
 	_check(not screen.tip.visible, "an empty slot shows no tip")
-	view.hover(Vector2(DeckView.SLOT + 1.0, 5.0))
+	view.hover(view.slot_rect(0).position + Vector2(DeckView.SLOT + 1.0, 5.0))
 	_check(not screen.tip.visible and view.mouse_filter == Control.MOUSE_FILTER_PASS, "the gap between slots shows no tip")
 	_check(not screen.has_node("%HintLabel"), "the game over gives no hints")
 	var lefts := {}
@@ -740,11 +740,14 @@ func _run_center_fire() -> void:
 	ten.fill("")
 	hud.show_deck(ten, {})
 	var view := hud.deck_view
-	# ホールドの枠（#195）は1段目の右。虹の炎（0.75）の左端は、1段目の高さで x 242 あたり（Claude が画面を撮って測った）。
-	var hold := view.slot_rect(10)
-	_check(view.slot_rect(Hud.DECK_COLUMNS).position == Vector2(0, DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP)
-		and hold.position == Vector2(Hud.DECK_COLUMNS * (DeckView.SLOT + DeckView.GAP) - DeckView.GAP + DeckView.HOLD_GAP, 0) and view.size.x == hold.end.x
-		and view.position.x + view.size.x < fire.position.x - 80.0, "ten slots fold after five, the hold sits right of the first row and all stay clear of the fire")
+	# ホールドの枠（#195）は左端で、デッキはその右に1段6枠（0126）。デッキの右端は x 274。
+	# 「+N℃」にはかからない。虹の炎（0.75）の左端は1段目の高さで x 242 あたり（Claude が画面を撮って測った）なので、6枠目には少しかかることがある。
+	var right := view.position.x + view.size.x
+	fire.feed(999.0)
+	_check(view.slot_rect(10) == Rect2(0, 0, DeckView.SLOT, DeckView.SLOT) and view.slot_rect(0).position.x == DeckView.SLOT + DeckView.HOLD_GAP
+		and view.slot_rect(Hud.DECK_COLUMNS).position == Vector2(DeckView.SLOT + DeckView.HOLD_GAP, DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP)
+		and right == Hud.DECK_X + DeckView.SLOT + DeckView.HOLD_GAP + Hud.DECK_COLUMNS * (DeckView.SLOT + DeckView.GAP) - DeckView.GAP
+		and right < fire.pop.get_global_rect().position.x, "the hold sits at the left, ten slots fold after six and the deck stays clear of the +N℃")
 	var row := DeckView.new()
 	row.show_deck(ten, {})
 	_check(row.size.y == DeckView.SLOT + DeckView.LEVEL_HEIGHT, "the game over deck stays in one row")
@@ -1417,7 +1420,7 @@ func _run_hold() -> void:
 	_check(mining._maxed().has("mspd") and mining._cannot_pray(), "a held card at the cap leaves the pool")
 	mining.queue_free()
 
-	# ホールドの不死鳥では復活しない。ゲームオーバーにはデッキの右にホールドを出す。
+	# ホールドの不死鳥では復活しない。ゲームオーバーにはデッキの左にホールドを出す。
 	mining = _start()
 	mining.held = {"phoenix": 2}
 	mining.step(Rules.phase_seconds + 0.1, Vector2.ZERO, Mining.NO_CELL)
