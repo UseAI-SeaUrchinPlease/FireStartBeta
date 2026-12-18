@@ -931,7 +931,7 @@ func _run_run_pray() -> void:
 	time_left = mining.time_left
 	mining.cards = {"phoenix": 2, "time": 2, "meteor": 1}
 	mining._apply_cards({"phoenix": 1})
-	_check(mining.time_left == time_left + 2.0, "a new time card adds its seconds to this phase too")
+	_check(mining.time_left == time_left + 3.0, "a new time card adds its seconds to this phase too")
 	_check(mining._meteor_wait == Cards.meteor_interval(mining.cards) and mining._revives == 2,
 		"a new timed card waits a full interval and a phoenix level adds one revive")
 	mining.queue_free()
@@ -1728,9 +1728,10 @@ func _run_mouse_only(title: Title) -> void:
 
 
 func _run_cards() -> void:
+	# N の延長・軽い足取りは Lv+1 で効く（0119）。
 	var mining := _start({"time": 3, "move": 5, "bless": 2})
-	_check(mining.time_left == 13.0, "extension adds to the phase time")
-	_check(mining.get_node("%Player").speed == Rules.player_speed * 1.5, "light steps speed up the player")
+	_check(mining.time_left == 14.0, "extension adds to the phase time")
+	_check(is_equal_approx(mining.get_node("%Player").speed, Rules.player_speed * 1.6), "light steps speed up the player")
 	# 一時停止は持っている能力のアイコンを R → N の順に並べ、角に Lv。重ねると吹き出しに名前と効果（0077）。
 	var menu: PauseMenu = mining.get_node("%PauseMenu")
 	var icons := mining.get_node("%AbilityList").get_children()
@@ -1753,7 +1754,7 @@ func _run_cards() -> void:
 	menu.hide()
 	get_tree().paused = false
 	mining.add_heat(Rules.target_heat(1))
-	_check(mining.time_left == 13.0, "extension also applies to the next phase")
+	_check(mining.time_left == 14.0, "extension also applies to the next phase")
 	var board: Board = mining.get_node("%Board")
 	board.setup(1)
 	var cell := _block_cell(board, 5)
@@ -1798,7 +1799,7 @@ func _run_cards() -> void:
 	Rules.dig_seconds = {Rules.Block.WOOD: 100.0, Rules.Block.STONE: 100.0, Rules.Block.COPPER: 100.0, Rules.Block.GOLD: 100.0, Rules.Block.DIAMOND: 100.0}
 	mining = _start({"streak": 1, "crush": 5})
 	board = mining.get_node("%Board")
-	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 40.0), "stone crusher shortens stone")
+	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 28.0), "stone crusher shortens stone")
 	var crushed := _start({"crushd": 5})
 	var crushed_board: Board = crushed.get_node("%Board")
 	_check(is_equal_approx(crushed_board.dig_seconds(Rules.Block.DIAMOND), 40.0) and is_equal_approx(crushed_board.dig_seconds(Rules.Block.STONE), 100.0),
@@ -1830,7 +1831,7 @@ func _run_cards() -> void:
 	Rules.base_scroll_speed = 100.0
 	mining = _start({"wind": 5})
 	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
-	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
+	_check(is_equal_approx(mining.scroll_x, 8.2), "tailwind slows the scroll")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
