@@ -37,9 +37,8 @@ const STREAK_RESET_SECONDS := 0.4
 const CHAIN_DEPTH := 12
 ## この秒数のうちに次を壊すとコンボが続く（試作）。
 const COMBO_SECONDS := 1.6
-const SAND_LIMIT := 99.0
-## ダイヤの雨を置く列（画面の左端の列からの数。試作の +1〜14 列を 20 列に写した）と、置き場を探す回数。
-const RAIN_COLUMNS := Vector2i(1, 19)
+## ダイヤの雨は左端の列を避ける（試作の +1 列目から）。置き場を探す回数。
+const RAIN_SKIP_COLUMNS := 1
 const RAIN_TRIES := 200
 ## カード「火の粉」の粒の一辺（px）。3px の片が 3×3 並ぶ。
 const SPARK_SIDE := 9.0
@@ -58,8 +57,6 @@ const ALCHEMY_TOP_HEAT := 15.0
 ## 不死鳥で温度不足から戻ったときの残り時間（試作）。
 const REVIVE_SECONDS := 15.0
 const REVIVE_FREEZE_SECONDS := 2.5
-## 磁石が探す列の数（画面の幅）。
-const MAGNET_COLUMNS := 20
 ## PRAY の結果の窓を閉じてから次を引けるまで（Space の連打で引き直さないように。#133）。
 const PRAY_AGAIN_SECONDS := 0.3
 ## ドリル中にカーソルの通り道を区切る細かさ（マス）。
@@ -114,6 +111,8 @@ var _idle := 0.0
 var _chain_depth := 0
 var _combo := 0
 var _combo_left := 0.0
+## このフェーズで時の砂が足した秒数（0098）。
+var _sand_added := 0.0
 var _freeze_wait := 0.0
 var _freeze_left := 0.0
 ## 不死鳥の復活のあとの停止。氷結と違い、画面のブロックの割合では解けない。
@@ -143,6 +142,9 @@ var _glow_slot := -1
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
+## ランの始めの枠の数と、今のフェーズの長さ（延長を除く）。ラン中に数値設定で変えても、次のラン・次のフェーズから効くように控える（#175）。
+var _first_slots := 0
+var _phase_base := 0.0
 ## 焚き火に入った温度の記録 [経過秒, 温度]（炎の勢い）。フェーズが変わったら空にする。
 var _inflow: Array[Vector2] = []
 var tuning := TuningPanel.new()
@@ -168,12 +170,14 @@ func _ready() -> void:
 	_board.add_child(popups)
 	_player.position = START_CELL * Board.CELL
 	# 延長の秒数は _apply_cards が足す。
-	time_left = Rules.phase_seconds
+	_first_slots = Rules.deck_slots
+	_phase_base = Rules.phase_seconds
+	time_left = _phase_base
 	_apply_cards({})
 	for id: String in cards:
 		deck.append(id)
 		seen[id] = true
-	while deck.size() < Rules.deck_slots:
+	while deck.size() < _first_slots:
 		deck.append("")
 	_hud.show_deck(deck, cards)
 	ash = Rules.run_start_ash
@@ -181,7 +185,7 @@ func _ready() -> void:
 	_hud.show_ash(ash)
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
-	_hud.pray_pressed.connect(pray)
+	_hud.pray_pressed.connect(pray.bind(true))
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
 	var band := TuningBand.new()
 	band.toggled.connect(_hud.shift_for_band)
@@ -216,6 +220,14 @@ func _apply_cards(old: Dictionary) -> void:
 	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
 	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
 	_revives += maxi(0, Cards.revives(cards) - Cards.revives(old))
+	# 入れ替えで外れたら、発動中の効果もその場で消す（#172）。もう落ちている隕石はそのまま落とす。
+	if Cards.level(cards, "golden") == 0:
+		_golden_left = 0.0
+	if Cards.level(cards, "freeze") == 0:
+		_freeze_left = 0.0
+	if Cards.level(cards, "drill") == 0:
+		_drill_left = 0.0
+		_drill_count = 0
 
 
 ## 時間で発動するカードの待ち。入ったら間隔を丸ごと待ち、外れたら 0、入ったままなら今の待ちを続ける。
@@ -227,20 +239,23 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 
 ## 灰を払って1回引き、結果の窓を出してゲームを止める。灰が足りなければボタンを揺らして断る。
 ## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
-func pray() -> void:
+## by_button は HUD の PRAY ボタンで押したとき。引けたらボタンの押した音を鳴らす（Space では鳴らさない。0099）。
+func pray(by_button := false) -> void:
 	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
 		return
-	if ash < Gacha.cost(1):
-		_hud.deny_pray()
-		Audio.play(&"menu_select", 0.7)
-		return
-	var before := cards.duplicate()
-	var ash_before := ash
-	# デッキで上限のカードは出ない（#151）。
+	# デッキで上限のカードは出ない（#151）。全部のカードが上限なら、灰が足りないときと同じく断る（#175）。
 	var maxed: Array[String] = []
 	for id in deck:
 		if id != "" and Cards.level(cards, id) >= Cards.MAX_LEVEL:
 			maxed.append(id)
+	if ash < Gacha.cost(1) or maxed.size() >= Cards.ALL.size():
+		_hud.deny_pray()
+		Audio.play(&"menu_select", 0.7)
+		return
+	if by_button:
+		Audio.play(&"menu_select")
+	var before := cards.duplicate()
+	var ash_before := ash
 	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare, maxed)
 	_pulls += 1
 	_got_rare = result.got_rare
@@ -286,7 +301,7 @@ func _on_pray_closed() -> void:
 ## フェーズが進んで枠が増えるなら、右に空き枠を足して光らせる（#152）。
 func _grow_deck() -> void:
 	var grown := deck.size()
-	while deck.size() < Rules.deck_slots_at(phase):
+	while deck.size() < Rules.deck_slots_at(phase, _first_slots):
 		deck.append("")
 	if deck.size() > grown:
 		_hud.show_deck(deck, cards)
@@ -348,6 +363,8 @@ func _on_pause_pressed() -> void:
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	elapsed += delta
+	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
+	_campfire.position.x = _view_width() / 2.0
 	time_left -= delta
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
@@ -367,8 +384,6 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	popups.step(delta)
 	var dug := false
 	_effects.outline.clear()
-	# 戻してから掘るので、今掘っているマスは戻らない（0082）。
-	_board.restore(delta)
 	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る（0056）。
 	if hovered != NO_CELL and _drill_left > 0.0:
 		dug = _drill(hovered)
@@ -378,6 +393,8 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		for offset in _dig_shape:
 			dug = _board.dig(hovered + offset, amount) or dug
 	_last_hovered = hovered
+	# 掘ったあとに戻すので、このフレームに掘ったマスは戻らない（0082、#175）。
+	_board.restore(delta)
 	_player.swing(dug, delta)
 	if dug:
 		_streak += delta
@@ -423,8 +440,10 @@ func add_heat(amount: float) -> void:
 		heat = over * Cards.erupt_rate(cards)
 		if Cards.erupt_rate(cards) > 0.0:
 			_erupt()
+		_phase_base = Rules.phase_seconds
 		time_left = _phase_seconds()
 		_perfect_done = false
+		_sand_added = 0.0
 		Audio.play(&"phase_clear")
 		_hud.show_phase(phase)
 		_grow_deck()
@@ -448,12 +467,14 @@ func dig_rate() -> float:
 
 ## 見えている列のどこかのブロックをダイヤに変える（カード「ダイヤの雨」）。
 func rain_diamonds() -> void:
-	var left := floori(scroll_x / Board.CELL)
+	# 左端の列を避け、全部見えている右端の列まで（#174）。
+	var left := floori(scroll_x / Board.CELL) + RAIN_SKIP_COLUMNS
+	var right := floori((scroll_x + _view_width()) / Board.CELL) - 1
 	var count := Cards.rain_count(cards)
 	var tries := 0
-	while count > 0 and tries < RAIN_TRIES:
+	while count > 0 and tries < RAIN_TRIES and right >= left:
 		tries += 1
-		var cell := Vector2i(left + rng.randi_range(RAIN_COLUMNS.x, RAIN_COLUMNS.y), rng.randi_range(0, ColumnGenerator.ROWS - 1))
+		var cell := Vector2i(rng.randi_range(left, right), rng.randi_range(0, ColumnGenerator.ROWS - 1))
 		var block := _board.block_at(cell)
 		if block == Rules.Block.EMPTY or block == Rules.Block.DIAMOND:
 			continue
@@ -504,7 +525,7 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
 
-## カードが発動した瞬間を知らせる（0066）。壊すたび・一定の間隔で起きるもの（時の砂・祝福・コンボ炎・磁石）は呼ばない。
+## カードが発動した瞬間を知らせる（0066）。壊すたび・一定の間隔で起きるもの（祝福・コンボ炎・磁石）は呼ばない。時の砂は足したときに呼ぶ（0098）。
 func _announce(id: String) -> void:
 	popups.popup(id, Cards.level(cards, id))
 
@@ -563,8 +584,8 @@ func _meteor_shower() -> void:
 			scroll_x + rng.randf_range(Board.CELL * 3.0, _view_width() - Board.CELL),
 			rng.randf_range(Board.CELL * 0.6, Board.CELL * (ColumnGenerator.ROWS - 0.6)))
 		var cell := _board.cell_of(target)
+		# 着弾の点の飛び散りは Effects が出す（0106）。
 		_effects.meteor(target, i * METEOR_STAGGER, METEOR_SECONDS, func() -> void:
-			_effects.ring(_board.position + target, Board.CELL * 2.2, BLAST_COLOR, 0.4)
 			shake(6.0)
 			Audio.play(&"boom")
 			for x in range(-1, 2):
@@ -572,12 +593,13 @@ func _meteor_shower() -> void:
 					_board.break_block(cell + Vector2i(x, y), Board.By.METEOR))
 
 
-## 画面内でキャラにいちばん近いブロックを1つ焚き火へ送る。
+## 画面内（少しでも見えている列。#174）でキャラにいちばん近いブロックを1つ焚き火へ送る。
 func _magnet() -> void:
 	var left := floori(scroll_x / Board.CELL)
+	var right := ceili((scroll_x + _view_width()) / Board.CELL) - 1
 	var best := NO_CELL
 	var best_distance := INF
-	for x in range(left, left + MAGNET_COLUMNS + 1):
+	for x in range(left, right + 1):
 		for y in ColumnGenerator.ROWS:
 			var cell := Vector2i(x, y)
 			if _board.block_at(cell) == Rules.Block.EMPTY:
@@ -667,8 +689,14 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(Shards.of_square(Cards.SPARK_COLOR, from, SPARK_SIDE), Cards.SPARK_HEAT, SPARK_DELAY)
 		_announce("spark")
-	if Cards.sand_seconds(cards) > 0.0:
-		time_left = minf(SAND_LIMIT, time_left + Cards.sand_seconds(cards))
+	# 時の砂（0098）: 残りが警告の秒数以下のときだけ足す。警告の秒数とフェーズの上限は超えない。
+	if time_left <= Rules.warning_seconds:
+		var add := minf(Cards.sand_seconds(cards), minf(Cards.sand_budget(cards) - _sand_added, Rules.warning_seconds - time_left))
+		# 足し続けた誤差で残ったわずかな秒数では、足さずアイコンも出さない。
+		if add >= 0.001:
+			time_left += add
+			_sand_added += add
+			_announce("sand")
 	# 試作どおり、連鎖は掘ったときと連鎖したときだけ、爆裂は掘ったときだけ起きる。
 	if by == Board.By.DIG or by == Board.By.CHAIN:
 		_chain_from(block, cell)
@@ -799,7 +827,7 @@ func _refresh() -> void:
 
 
 func _phase_seconds() -> float:
-	return Rules.phase_seconds + Cards.extra_seconds(cards)
+	return _phase_base + Cards.extra_seconds(cards)
 
 
 func _scroll_speed() -> float:

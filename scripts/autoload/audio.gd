@@ -6,6 +6,7 @@ const SOUNDS: Array[StringName] = [
 	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
 	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze", &"perfect",
+	&"menu_hover", &"card_select", &"card_hover",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
@@ -40,6 +41,12 @@ const VOLUME_BUSES: Dictionary[String, StringName] = {"master": &"Master", "bgm"
 ## BGM・効果音は 50% が今までの大きさで、100% は約 +6dB（そろえたあとの一番大きい所が −7.5dB 前後なので、1つの音では割れない）。
 const DEFAULT_VOLUMES: Dictionary[String, int] = {"master": 100, "bgm": 50, "se": 50}
 const SETTINGS_PATH := "user://settings.json"
+## カードの押した音・乗った音を鳴らすもの（0099）の group。カードの絵（CardView）、デッキの枠、一時停止の能力のアイコン。
+const CARD_GROUP := &"card_sound"
+## 押した音を自分で鳴らすボタンに付ける meta（0099）。キーと同じ処理を通る「II」と、灰が足りないと断る音だけにする PRAY。
+const OWN_PRESS_SOUND := &"own_press_sound"
+## 乗った音を続けて鳴らしすぎないよう、前に鳴らしてからこの秒数はあける（0099。素材が着く音と同じ）。
+const HOVER_GAP := 0.05
 
 ## 音量（0〜100 の %）。変えるのは set_volume で。
 var volumes: Dictionary[String, int] = DEFAULT_VOLUMES.duplicate()
@@ -60,6 +67,8 @@ var _run_music: StringName = &""
 var _streams: Dictionary[StringName, AudioStream] = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player := 0
+## 前に乗った音を鳴らした時刻（ミリ秒）。テストは戻して続けて鳴らす。
+var hover_at := -1000000
 
 
 func _ready() -> void:
@@ -82,6 +91,33 @@ func _ready() -> void:
 		_music_players[track] = player
 		_levels[track] = 0.0
 	load_settings()
+	# 画面ごとにつなぐと新しいボタンで書き忘れるので、木に入るボタンをここで見る（0099。MouseOnly と同じ）。
+	get_tree().node_added.connect(_on_node_added)
+
+
+func _on_node_added(node: Node) -> void:
+	# 外して入れ直したボタンにも二重につながない。
+	if node is BaseButton and not node.pressed.is_connected(_on_button_pressed):
+		node.pressed.connect(_on_button_pressed.bind(node))
+		node.mouse_entered.connect(hover.bind(node))
+
+
+## ボタンの押した音。押しても何も起きない（押したときの処理がここのほかにつながっていない）ボタンは鳴らさない。
+func _on_button_pressed(button: BaseButton) -> void:
+	if button.disabled or button.has_meta(OWN_PRESS_SOUND) or button.pressed.get_connections().size() <= 1:
+		return
+	play(&"card_select" if button.is_in_group(CARD_GROUP) else &"menu_select")
+
+
+## ボタンやカードに乗った音。押せないボタンでは鳴らさない。ボタンでない物（能力のアイコン）は画面が自分でつなぐ。
+func hover(control: Control) -> void:
+	if control is BaseButton and control.disabled:
+		return
+	var now := Time.get_ticks_msec()
+	if now - hover_at < HOVER_GAP * 1000.0:
+		return
+	hover_at = now
+	play(&"card_hover" if control.is_in_group(CARD_GROUP) else &"menu_hover")
 
 
 ## pitch で高さを変える（素材が着く音は素材で変える。0076）。db で小さくする（タイトルの鉱夫。0089）。
