@@ -1009,7 +1009,6 @@ func _run_deck() -> void:
 	_check(mining.get_node("%PauseMenu").get_node("%AbilityList").get_child_count() == Rules.deck_slots, "the pause shows the deck")
 	# もう一度（0112）: 灰が足りなければ断って、灰も窓もそのまま。足りれば同じ窓で次を引く。
 	mining.ash = Gacha.cost(1) - 1
-	window.dim_again(true)
 	window.get_node("%AgainButton").pressed.emit()
 	_check(mining.pray_window == window and mining.ash == Gacha.cost(1) - 1 and window._deny_tween != null and window._deny_tween.is_valid(),
 		"one more pull without enough ash is refused with a shake")
