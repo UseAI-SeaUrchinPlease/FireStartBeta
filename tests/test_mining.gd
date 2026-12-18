@@ -2167,6 +2167,24 @@ func _run_ssr() -> void:
 	await get_tree().create_timer(Mining.METEOR_SECONDS + 8 * Mining.METEOR_STAGGER + 0.2).timeout
 	_check(_count_blocks(board) < blocks_before, "meteors break blocks where they land")
 	mining.queue_free()
+	# 隕石の見た目（0106）: ドット絵の頭、3px の格子の尾、着弾で 3px の点が飛び散る。
+	var effects := Effects.new()
+	var hits := [0]
+	effects.meteor(Vector2(200, 100), 0.0, 0.5, func() -> void: hits[0] += 1)
+	effects._process(0.6)
+	_check(hits[0] == 1 and effects.bursts.size() == 1 and effects.bursts[0].center == Vector2(200, 100), "a meteor that lands starts a burst of dots")
+	var trail := Effects.trail_dots(Vector2(100, 100))
+	var burst := Effects.burst_dots(Vector2(100, 100), 0.5)
+	var on_grid := func(p: Vector2) -> bool: return fmod(p.x, Effects.DOT) == 0.0 and fmod(p.y, Effects.DOT) == 0.0
+	_check(trail.size() == Effects.TRAIL_COLORS.size() and trail.all(on_grid) and trail[0].x > 100.0 and trail[0].y < 100.0
+		and burst.size() == Effects.BURST_DOTS and burst.all(on_grid), "the trail and the burst are dots on the 3px grid, the trail behind the head")
+	_check(Effects.bracket_center(Vector2(70, 50)) == Vector2(80, 48) and Effects.bracket_center(Vector2(95, 63)) == Vector2(80, 48),
+		"the warning brackets sit on the cell the meteor breaks around, wherever in the cell it lands")
+	_check(trail[0].distance_to(Vector2(100, 100)) > Effects.METEOR.get_size().x * Effects.METEOR_SCALE / 2.0 - Effects.DOT,
+		"the first trail dot is not fully hidden under the sprite")
+	effects._process(Effects.BURST_SECONDS)
+	_check(effects.bursts.is_empty() and Effects.METEOR.get_size() == Vector2(12, 12), "the burst goes away and the meteor is a 12x12 pixel sprite")
+	effects.free()
 
 	mining = _start({"drill": 5})
 	board = mining.get_node("%Board")

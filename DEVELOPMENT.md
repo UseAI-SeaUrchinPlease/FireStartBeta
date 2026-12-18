@@ -141,7 +141,7 @@
 | SR | ダイヤの雨 | ランの始めと各フェーズの始めに、左端の列を除いて全部見えている列のブロックを 3l 個ダイヤにする（[0108](docs/decisions/0108-磁石とダイヤの雨は画面の幅から列を数える.md)） |
 | SR | 氷結 | (11−l)秒ごとにスクロールが 2+0.5(l−1)秒止まる。画面に全部見えている列のブロックが 50% より少なければ保留し、50% 以上になったらすぐ止める（次の周期は止めた時刻から）。止まっている間に 20% より減ったらすぐ解く。保留・解除は知らせない（[0052](docs/decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md)） |
 | SR | ダイヤ砕き | ダイヤの採掘時間 −12l% |
-| SSR | 流星群 | max(6, 16−2l)秒ごとに隕石 3+l 個が画面内に落ち、3×3 を壊す |
+| SSR | 流星群 | max(6, 16−2l)秒ごとに隕石 3+l 個が画面内に落ち、3×3 を壊す。落ちる 3×3 を四隅のかぎで囲んで知らせ、隕石はドット絵（12×12 を 2倍）と 3px の点の尾、着弾で 3px の点が飛び散る（[0106](docs/decisions/0106-流星群の隕石をドット絵と3pxの点で描き直す.md)） |
 | SSR | ドリルラッシュ | max(8, 22−3l) 個壊すたび 5+l 秒、カーソルの通り道を、1点ごとに採掘範囲 Lv(l−1) の形で即座に壊す（Lv1 は1マス）。採掘範囲カードと貫通掘りでは広げない。ドリル中もふつうの採掘は続ける（[0056](docs/decisions/0056-ドリルラッシュの幅は採掘範囲カードで広げない.md)） |
 | SSR | 大噴火 | フェーズクリアで目標を超えた分の min(100, 50l)% を次のフェーズへ持ち越す |
 | SSR | 黄金時代 | max(14, 32−3l)秒ごとに 8+l 秒、全ブロックの温度が最低 10℃ |
@@ -196,7 +196,7 @@ res://
 │   ├── fonts/
 │   ├── bgm/       BGM の wav（届いた曲。QOA に圧縮して取り込み、繰り返す）
 │   └── sounds/    効果音の wav（tools/make_sounds.gd で作る）
-├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd で作る。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る
+├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd で作る。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る
 ├── art_src/       届いた元の絵（.gdignore で Godot に読ませない）
 ├── tests/
 ├── tools/         素材を作るスクリプト（Web の書き出しには入れない）
