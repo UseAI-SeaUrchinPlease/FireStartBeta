@@ -58,10 +58,24 @@ func _run() -> void:
 		cell.y += 1
 	mining.step(0.15, Vector2.ZERO, cell)
 	var miner: Player = mining.get_node("%Player")
-	# 掘っている間はつるはしを振り、やめると持つだけに戻る（0069）。
-	_check(miner.pickaxe_degrees() != Player.REST_DEGREES, "the miner swings the pickaxe while digging")
+	# 掘っている間はつるはしを振り、やめると持つだけに戻る（0069）。0.15秒は打ち下ろしの途中のコマ（0104）。
+	_check(miner._swing > 0.0 and miner.pickaxe_degrees() == Player.swing_degrees(0.15 / Player.SWING_SECONDS), "the miner swings the pickaxe while digging")
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(miner.pickaxe_degrees() == Player.REST_DEGREES, "the pickaxe rests when digging stops")
+	# 振りはコマで切り替える（0104）: 振りかぶって止め、1コマで打ち下ろし、当たった形で止め、1コマで戻る。
+	var poses := []
+	for i in 32:
+		poses.append(Player.swing_degrees(i / 32.0))
+	_check(poses.slice(0, 12).all(func(d: float) -> bool: return d == Player.RAISED_DEGREES)
+		and poses[12] == Player.REST_DEGREES and poses.slice(16, 26).all(func(d: float) -> bool: return d == Player.STRUCK_DEGREES)
+		and poses[26] == Player.REST_DEGREES and poses[31] == Player.REST_DEGREES,
+		"the swing holds the wind-up, strikes in one frame, holds the hit and comes back in one frame")
+	var kinds := {}
+	for d in poses:
+		kinds[d] = true
+	_check(kinds.size() == 3, "the swing uses only fixed poses, no in-between angles")
+	_check(Player.swing_degrees(Player.STRIKE_SHARE) == Player.STRUCK_DEGREES and Player.swing_degrees(Player.STRIKE_SHARE - 0.01) != Player.STRUCK_DEGREES,
+		"the strike lands at STRIKE_SHARE")
 	mining.step(0.1, Vector2.ZERO, cell)
 	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is briefly away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
