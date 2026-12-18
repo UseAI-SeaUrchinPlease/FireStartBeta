@@ -233,10 +233,51 @@ func _init() -> void:
 	for x in [-37.4, -37.5, -37.6, 0.0, -1000.25]:
 		var snapped: float = x + Board.pixel_snap(x)
 		_check(snapped == roundf(snapped) and absf(Board.pixel_snap(x)) <= 0.5, "the grid snaps to a whole pixel at %s" % x)
+	_run_cracks()
 
 	if _failures == 0:
 		print("test_rules: OK")
 	quit(1 if _failures > 0 else 0)
+
+
+## ヒビは素材の絵のドットの上に描き、掘る進みで4段階に伸びる（0090）。
+func _run_cracks() -> void:
+	_check(Board.crack_stage(0.0) == 0, "an untouched block has no crack")
+	_check(Board.crack_stage(0.01) == 1, "the first bit of digging shows the first crack")
+	_check(Board.crack_stage(0.5) == 2 and Board.crack_stage(0.51) == 3, "the stage steps up every quarter")
+	_check(Board.crack_stage(1.0) == 4 and Board.crack_stage(1.5) == 4, "a finished dig stops at the last stage")
+	_check(Board.CRACK_GRID * 8 == int(Board.TEXTURE_REGIONS[Rules.Block.WOOD].size.x), "cracks use the same 16 dots as the block art")
+	var shapes := {}
+	for variant in Board.CRACK_VARIANTS:
+		_check(Board.crack_dots(variant, 0).is_empty(), "variant %d draws nothing before digging" % variant)
+		var before: Array[Vector2i] = []
+		var grows := true
+		for stage in range(1, Board.CRACK_STAGES + 1):
+			var dots := Board.crack_dots(variant, stage)
+			grows = grows and dots.size() > before.size() and before.all(func(dot: Vector2i) -> bool: return dots.has(dot))
+			before = dots
+		_check(grows, "variant %d keeps every crack and adds more at each stage" % variant)
+		var inside := before.all(func(dot: Vector2i) -> bool: return dot.x >= 0 and dot.y >= 0 and dot.x < Board.CRACK_GRID and dot.y < Board.CRACK_GRID)
+		_check(inside, "variant %d stays inside the block" % variant)
+		var square := before.any(func(dot: Vector2i) -> bool:
+			return before.has(dot + Vector2i(1, 0)) and before.has(dot + Vector2i(0, 1)) and before.has(dot + Vector2i(1, 1)))
+		_check(not square, "variant %d has no 2x2 hole" % variant)
+		before.sort()
+		shapes[before] = true
+	_check(shapes.size() == Board.CRACK_VARIANTS, "every variant has its own shape")
+	for block: Rules.Block in Board.TEXTURES:
+		var image := Board.TEXTURES[block].get_image().get_region(Rect2i(Board.TEXTURE_REGIONS[block]))
+		image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var average := image.get_pixel(0, 0)
+		var crack := Board.crack_color(block)
+		_check(crack.v < average.v * 0.6 and crack.s >= average.s - 0.01,
+			"%s cracks are a darker, at least as vivid shade of the block" % Rules.Block.keys()[block])
+	_check(Board.crack_color(Rules.Block.STONE).s < 0.1, "grey stone cracks stay grey")
+	_check(Board.crack_variant(Vector2i(12, 3)) == Board.crack_variant(Vector2i(12, 3)), "a block keeps its crack shape")
+	var used := {}
+	for x in 20:
+		used[Board.crack_variant(Vector2i(x, 0))] = true
+	_check(used.size() > 1, "neighbouring blocks crack differently")
 
 
 ## docs/cards.md が正（0074）。全カードの名前・レア度・アイコン・Lv1 の説明が、ゲームの定義と同じ。
