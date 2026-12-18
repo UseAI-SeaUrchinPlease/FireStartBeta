@@ -29,6 +29,11 @@ static func icon_for(id: String) -> Texture2D:
 	return load("res://images/cards/icon_%s.png" % ICON_STAND_IN.get(id, id))
 
 
+func _init() -> void:
+	# 押した音と乗った音はカードの音（0099）。
+	add_to_group(Audio.CARD_GROUP)
+
+
 static func frame_for(rarity: String) -> Texture2D:
 	return load("res://images/cards/frame_%s.png" % rarity)
 

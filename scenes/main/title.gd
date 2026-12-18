@@ -59,13 +59,14 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if %ResetDialog.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		_close_reset()
 
 
 ## タイトルのロゴを押した。now_ms と shift はテストが渡す。押した回数を返す（確認を出したら 0）。
 ## Shift を押しながらなら数値設定を開き（0059）、初期化の回数には数えない（それまでの回数も変えない）。
 func press_name(now_ms: int, shift := false) -> int:
-	Audio.play(&"menu_select")
 	var name_button: Button = %NameButton
 	name_button.pivot_offset = name_button.size / 2.0
 	name_button.scale = PRESS_SCALE
@@ -87,7 +88,6 @@ func press_name(now_ms: int, shift := false) -> int:
 
 
 func _open_settings() -> void:
-	Audio.play(&"menu_select")
 	%SettingsDialog.show()
 	settings.open()
 
@@ -97,7 +97,6 @@ func _close_settings() -> void:
 
 
 func _close_reset() -> void:
-	Audio.play(&"menu_select")
 	%ResetDialog.hide()
 
 
@@ -126,10 +125,8 @@ func _show_record() -> void:
 
 
 func _on_play() -> void:
-	Audio.play(&"menu_select")
 	play_pressed.emit()
 
 
 func _on_zukan() -> void:
-	Audio.play(&"menu_select")
 	zukan_pressed.emit()

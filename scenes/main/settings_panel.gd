@@ -67,7 +67,6 @@ func open() -> void:
 
 
 func close() -> void:
-	Audio.play(&"menu_select")
 	hide()
 	closed.emit()
 
@@ -75,6 +74,8 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		close()
 
 
