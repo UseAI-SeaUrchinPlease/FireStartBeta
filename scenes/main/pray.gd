@@ -122,6 +122,7 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> vo
 
 
 ## デッキの枠を並べて、入れ替える枠を選ばせる。deck は枠ごとの id、cards はその Lv。
+## 枠は HUD のデッキと同じく、レア度の色の枠と枠の下の LvN で出す（#183）。重ねた枠は白い枠にする。
 func offer_slots(deck: Array[String], cards: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.name = "Slots"
@@ -131,21 +132,16 @@ func offer_slots(deck: Array[String], cards: Dictionary) -> void:
 	label.text = "入れ替える枠"
 	label.theme_type_variation = &"Note"
 	row.add_child(label)
-	for i in deck.size():
-		var draw := {"id": deck[i], "level": int(cards.get(deck[i], 1))}
-		var button := Button.new()
-		button.add_to_group(Audio.CARD_GROUP)
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(DeckView.SLOT, DeckView.SLOT)
-		var icon := TextureRect.new()
-		icon.texture = CardView.icon_for(deck[i])
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(icon)
-		button.mouse_entered.connect(show_info.bind(draw))
-		button.pressed.connect(_on_slot_pressed.bind(i))
-		row.add_child(button)
+	var view := DeckView.new()
+	view.name = "Deck"
+	view.show_deck(deck, cards)
+	# ボタンではないので、カードの乗った音は自分で鳴らす（0099）。
+	view.add_to_group(Audio.CARD_GROUP)
+	view.gui_input.connect(_on_deck_input.bind(view))
+	view.mouse_exited.connect(_hover_slot.bind(view, -1))
+	row.add_child(view)
+	# DeckView は _ready でマウスを受けない設定にするので、木に入れてから受けるようにする。
+	view.mouse_filter = Control.MOUSE_FILTER_STOP
 	# 帯の中に並べると効果の文が狭くなって切れるので、帯の上の行に出す。
 	var column: VBoxContainer = %Bottom.get_parent()
 	column.add_child(row)
@@ -155,7 +151,29 @@ func offer_slots(deck: Array[String], cards: Dictionary) -> void:
 	_choosing = true
 
 
-func _on_slot_pressed(slot: int) -> void:
+func _on_deck_input(event: InputEvent, view: DeckView) -> void:
+	if event is InputEventMouseMotion:
+		_hover_slot(view, view.slot_at(event.position))
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var slot := view.slot_at(event.position)
+		if slot >= 0:
+			Audio.play(&"card_select")
+			press_slot(slot)
+
+
+## 重ねた枠を白い枠にし、入っているカードを下の帯に出す（ボタンだったときと同じ）。
+func _hover_slot(view: DeckView, slot: int) -> void:
+	if slot == view.hovered:
+		return
+	view.hovered = slot
+	view.queue_redraw()
+	if slot >= 0 and view.deck[slot] != "":
+		Audio.hover(view)
+		show_info({"id": view.deck[slot], "level": int(view.levels.get(view.deck[slot], 1))})
+
+
+## 枠を押した（テストは直接呼ぶ）。
+func press_slot(slot: int) -> void:
 	# 演出の途中で押しても入れ替える。窓は開いたまま（0112）。
 	slot_picked.emit(slot)
 	_stop_choosing()

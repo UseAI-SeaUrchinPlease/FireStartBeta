@@ -983,8 +983,13 @@ func _run_deck() -> void:
 			break
 		window.close_results()
 	var slots: HBoxContainer = window.get_node("ResultLayer/Margin/Column/Slots")
-	_check(not mining.deck.has("") and slots.get_child_count() == Rules.deck_slots + 1 and slots.get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "入れない",
+	_check(not mining.deck.has("") and (slots.get_node("Deck") as DeckView).deck == mining.deck and slots.get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "入れない",
 		"with a full deck the window offers the slots and OK means keep the deck")
+	# 入れ替える枠は HUD のデッキと同じ描き方で、重ねた枠は白い枠にして下の帯に出す（#183）。
+	var offered: DeckView = slots.get_node("Deck")
+	window._hover_slot(offered, 1)
+	_check(offered.hovered == 1 and offered.levels == mining.cards and window.get_node("%InfoName").text.begins_with(Cards.find(mining.deck[1]).name),
+		"hovering a slot to replace outlines it and shows its card in the band (#183)")
 	var kept := mining.deck.duplicate()
 	var cards_before := mining.cards.duplicate()
 	_check(not mining.deck.has(last_found[0]) and last_found[1] == 1, "a card left out still counts as found at Lv1")
@@ -1001,7 +1006,7 @@ func _run_deck() -> void:
 		window.close_results()
 	var old: String = mining.deck[2]
 	_check(window.get_node("%AgainButton").disabled, "one more pull waits while a slot is being picked")
-	(window.get_node("ResultLayer/Margin/Column/Slots").get_child(3) as Button).pressed.emit()
+	window.press_slot(2)
 	_check(is_instance_valid(window) and not window.has_node("ResultLayer/Margin/Column/Slots") and not window.get_node("%AgainButton").disabled,
 		"picking a slot keeps the window open (0112)")
 	_check(mining.deck[2] != old and mining.cards.get(mining.deck[2]) == 1 and not mining.cards.has(old) and mining.deck.count(mining.deck[2]) == 1,
