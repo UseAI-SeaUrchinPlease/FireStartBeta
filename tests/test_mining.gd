@@ -213,6 +213,7 @@ func _run() -> void:
 	await _run_deck()
 	_run_deck_edit()
 	_run_hold()
+	await _run_pray_mouse()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -1472,8 +1473,85 @@ func _run_hold() -> void:
 	add_child(over)
 	over.show_result(_result)
 	var shown: DeckView = over.find_children("*", "DeckView", true, false)[0]
-	_check(shown.with_hold and shown.held == "phoenix" and shown.levels.get("phoenix") == 2, "the game over shows the held card right of the deck")
+	_check(shown.with_hold and shown.held == "phoenix" and shown.levels.get("phoenix") == 2, "the game over shows the held card left of the deck")
 	over.queue_free()
+
+
+## 結果の窓のデッキの枠は、本物のマウスの入力で重ねる・押す・選ぶ・動かすができる（#183・#188・#195）。
+## headless では get_global_mouse_position() が (0, 0) のままなので、× から出たときとドラッグで落とすのはここでは確かめない。
+func _run_pray_mouse() -> void:
+	var mining := _start({"meteor": 1, "mspd": 1, "move": 1, "wood": 1, "stoneb": 1})
+	for card in Cards.ALL:
+		mining.seen[card.id] = true
+	var hold := mining.deck.size()
+	mining.ash = Gacha.cost(1) * 60
+	mining.rng.seed = 11
+	var window: Pray
+	for i in 60:
+		_pull(mining)
+		window = mining.pray_window
+		if window.choosing:
+			break
+		window.close_results()
+	window.skip_presentation()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var view := window.deck_view
+	var at := func(slot: int) -> Vector2: return view.get_global_transform_with_canvas() * view.slot_rect(slot).get_center()
+	var move := func(slot: int) -> void:
+		var motion := InputEventMouseMotion.new()
+		motion.position = at.call(slot)
+		motion.global_position = motion.position
+		motion.relative = Vector2(1, 0)
+		get_viewport().push_input(motion, true)
+	var click := func(slot: int) -> void:
+		for pressed in [true, false]:
+			var button := InputEventMouseButton.new()
+			button.button_index = MOUSE_BUTTON_LEFT
+			button.pressed = pressed
+			button.position = at.call(slot)
+			button.global_position = button.position
+			get_viewport().push_input(button, true)
+	var drawn := mining._pending_id
+	var old: String = mining.deck[2]
+	_check(not window.is_presenting() and window.closeup == null and view.mouse_filter == Control.MOUSE_FILTER_STOP, "the deck row takes the mouse")
+	move.call(2)
+	await get_tree().process_frame
+	_check(view.hovered == 2 and window.get_node("%InfoName").text.begins_with(Cards.find(old).name), "moving the mouse over a slot outlines it and shows its card")
+	click.call(2)
+	await get_tree().process_frame
+	_check(mining.deck[2] == drawn and not mining.cards.has(old) and not window.choosing and mining.pray_window == window,
+		"clicking a slot to replace puts the drawn card there and keeps the window open")
+	click.call(2)
+	await get_tree().process_frame
+	_check(view.selected == 2, "clicking the new card picks it")
+	click.call(hold)
+	await get_tree().process_frame
+	_check(mining.held == {drawn: 1} and mining.deck[2] == "" and mining.swaps_left == Rules.hold_swaps, "clicking the hold moves the picked new card there")
+	window.close_results()
+	mining.queue_free()
+
+	# 引いて入ったカードがある窓で入れ替えを使い切っても、ホールドは行き先なので暗くしないが、帯では使い切ったと伝える。
+	mining = _start({"meteor": 1})
+	for card in Cards.ALL:
+		mining.seen[card.id] = true
+	mining.held = {"time": 1}
+	mining.ash = Gacha.cost(1) * 40
+	mining.rng.seed = 5
+	for i in 40:
+		_pull(mining)
+		if mining._fresh != "":
+			break
+		mining.pray_window.close_results()
+	window = mining.pray_window
+	window.press_slot(hold)
+	window.press_slot(mining.deck.find("meteor"))
+	window._hover_slot(hold)
+	_check(mining.swaps_left == 0 and mining._fresh != "" and not window.deck_view.dim_hold
+		and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた"),
+		"after a swap in the same window the hold stays a destination for the new card but the band says the swap is used")
+	window.close_results()
+	mining.queue_free()
 
 
 ## 発動したカードのアイコン（0066）。同じカードは「×N」にまとめ、違うカードは上へ積み、1秒で消える。

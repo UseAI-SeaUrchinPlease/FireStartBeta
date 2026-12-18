@@ -178,8 +178,6 @@ func _make_deck_row() -> void:
 	deck_view.mouse_exited.connect(_on_deck_exited)
 	deck_view.set_drag_forwarding(_drag_from, _can_drop, _drop)
 	row.add_child(deck_view)
-	# DeckView は _ready でマウスを受けない設定にするので、木に入れてから受けるようにする。
-	deck_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	remove_button.text = "×"
 	remove_button.focus_mode = Control.FOCUS_NONE
 	remove_button.add_theme_font_size_override("font_size", 10)
@@ -192,6 +190,8 @@ func _make_deck_row() -> void:
 	var column: VBoxContainer = %Bottom.get_parent()
 	column.add_child(row)
 	column.move_child(row, %Bottom.get_index())
+	# DeckView は木に入ったとき（_ready）にマウスを受けない設定にするので、入れたあとで受けるようにする。
+	deck_view.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 ## 引いたカードがデッキにない・空き枠もないとき、入れ替える枠を選ばせる。
@@ -249,7 +249,7 @@ func _show_slot_info(slot: int) -> void:
 ## 帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
 func _slot_key(slot: int) -> String:
 	var id := _id_at(slot)
-	return "%s|%d|%s" % [id, int(deck_view.levels.get(id, 0)), deck_view.dim_hold]
+	return "%s|%d|%s" % [id, int(deck_view.levels.get(id, 0)), _swaps_left <= 0]
 
 
 ## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。
@@ -260,7 +260,8 @@ func _show_hold_info(id: String) -> void:
 		%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
 	else:
 		%InfoName.text += "　ホールド（効かない）"
-	if deck_view.dim_hold:
+	# 引いて入ったカードがあればホールドは行き先なので暗くしないが、使い切ったことは帯で伝える。
+	if _swaps_left <= 0:
 		%InfoEffect.text = "このフェーズはもう入れ替えた。" + %InfoEffect.text
 
 
