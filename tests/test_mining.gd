@@ -212,6 +212,7 @@ func _run() -> void:
 	await _run_run_pray()
 	await _run_deck()
 	_run_deck_edit()
+	_run_hold()
 	await _run_game_over()
 	await _run_ash_count()
 	_run_text_tiers()
@@ -739,9 +740,11 @@ func _run_center_fire() -> void:
 	ten.fill("")
 	hud.show_deck(ten, {})
 	var view := hud.deck_view
-	_check(view.size.x == Hud.DECK_COLUMNS * DeckView.SLOT + (Hud.DECK_COLUMNS - 1) * DeckView.GAP
-		and view.slot_rect(6).position == Vector2(0, DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP)
-		and view.position.x + view.size.x < fire.position.x - 64.0, "ten slots fold after six and stay clear of the fire")
+	# ホールドの枠（#195）は1段目の右。虹の炎（0.75）の左端は、1段目の高さで x 242 あたり（Claude が画面を撮って測った）。
+	var hold := view.slot_rect(10)
+	_check(view.slot_rect(Hud.DECK_COLUMNS).position == Vector2(0, DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP)
+		and hold.position == Vector2(Hud.DECK_COLUMNS * (DeckView.SLOT + DeckView.GAP) - DeckView.GAP + DeckView.HOLD_GAP, 0) and view.size.x == hold.end.x
+		and view.position.x + view.size.x < fire.position.x - 80.0, "ten slots fold after five, the hold sits right of the first row and all stay clear of the fire")
 	var row := DeckView.new()
 	row.show_deck(ten, {})
 	_check(row.size.y == DeckView.SLOT + DeckView.LEVEL_HEIGHT, "the game over deck stays in one row")
@@ -1268,7 +1271,7 @@ func _run_result_keys() -> void:
 	await get_tree().create_timer(Pray.AGAIN_SECONDS + 0.05).timeout
 	pray._input(space)
 	_check(again[0] == 1 and closed[0] == 1, "Space asks for one more pull on a shown result")
-	pray.show_deck(deck, {}, "")
+	pray.show_deck(deck, {}, "", "", 1)
 	pray.offer_slots()
 	pray._input(enter)
 	_check(closed[0] == 1 and pray.get_node("%ResultLayer").visible, "Enter does not decline while picking a slot")
@@ -1297,14 +1300,15 @@ func _run_deck_edit() -> void:
 	_check(mining.deck[2] == fresh and view.deck == mining.deck and view.levels == mining.cards and not window.choosing,
 		"the window shows the deck with the new card in the left empty slot")
 	window.press_slot(0)
-	_check(view.selected == -1, "a card that was already in the deck cannot be picked up (no reordering)")
+	window.press_slot(1)
+	_check(mining.deck[0] == "meteor" and mining.deck[1] == "mspd", "cards already in the deck do not move between deck slots (no reordering)")
 	window.press_slot(2)
 	_check(view.selected == 2, "the new card's slot can be picked")
 	window.press_slot(4)
 	_check(mining.deck[4] == fresh and mining.deck[2] == "" and mining.cards.get(fresh) == 1 and view.deck == mining.deck and view.selected == -1
 		and mining.pray_window == window and window.get_node("%ResultLayer").visible, "pressing another slot moves the new card there and keeps the window open")
 	var center := func(slot: int) -> Vector2: return view.slot_rect(slot).get_center()
-	_check(window._drag_from(center.call(1)) == null, "a card that was already in the deck cannot be dragged")
+	_check(not window._can_drop(center.call(0), window._drag_from(center.call(1))), "a card already in the deck cannot be dragged onto another deck slot")
 	var data: Variant = window._drag_from(center.call(4))
 	_check(window._can_drop(center.call(0), data) and not window._can_drop(center.call(4), data), "the new card can be dropped on another slot")
 	window._drop(center.call(0), data)
@@ -1326,6 +1330,105 @@ func _run_deck_edit() -> void:
 	mining._remove(0)
 	_check(Cards.revives(mining.cards) == 0 and mining.deck[0] == "", "a phoenix taken out loses its count")
 	mining.queue_free()
+
+
+## ホールド（#195）: 引いたカードを1枚デッキの外に取っておける（効かない）。結果の窓でデッキと入れ替えられ、1フェーズに Rules.hold_swaps 回まで。
+func _run_hold() -> void:
+	var mining := _start({"meteor": 1, "mspd": 1, "move": 1, "wood": 1, "stoneb": 1})
+	var hold := mining.deck.size()
+	mining.ash = Gacha.cost(1) * 60
+	mining.rng.seed = 11
+	var window: Pray
+	for i in 60:
+		_pull(mining)
+		window = mining.pray_window
+		if window.choosing:
+			break
+		window.close_results()
+	var drawn := mining._pending_id
+	window.press_slot(hold)
+	_check(mining.held == {drawn: 1} and not mining.cards.has(drawn) and not window.choosing and mining.swaps_left == Rules.hold_swaps
+		and window.deck_view.held == drawn and mining.get_node("%Hud").deck_view.held == drawn,
+		"a drawn card goes into the hold without using the swap and shows in the window and the HUD")
+	var pause: PauseMenu = mining.get_node("%PauseMenu")
+	_check(pause.held_row.visible and pause.held_row.get_child(1).get_meta("id") == drawn
+		and not pause.get_node("%AbilityList").get_children().any(func(icon: Node) -> bool: return icon.get_meta("id", "") == drawn),
+		"the pause shows the held card apart from the abilities")
+	window.close_results()
+	_check(mining.get_node("%Hud").deck_view._glow[hold] > 0.0, "the hold slot lights up after the window closes")
+	# ホールドとデッキの入れ替え: ホールドを押して選び、デッキの枠を押す。
+	_pull(mining)
+	window = mining.pray_window
+	if window.choosing:
+		window.get_node("%OkButton").pressed.emit()
+	var held_id: String = mining.held.keys()[0]
+	var meteor := mining.deck.find("meteor")
+	window.press_slot(hold)
+	_check(window.deck_view.selected == hold, "the held card can be picked")
+	window.press_slot(meteor)
+	_check(mining.deck[meteor] == held_id and mining.held.has("meteor") and mining.cards.has(held_id) and not mining.cards.has("meteor")
+		and mining._meteor_wait == 0.0 and mining.swaps_left == Rules.hold_swaps - 1 and mining.pray_window == window,
+		"swapping the hold with a deck slot uses this phase's swap, and the card put on hold stops working")
+	var center := func(slot: int) -> Vector2: return window.deck_view.slot_rect(slot).get_center()
+	_check(window.deck_view.dim_hold and not window._can_pick(hold) and not window._can_pick(meteor) and window._drag_from(center.call(hold)) == null,
+		"with the swap used up the hold looks disabled and nothing can be picked or dragged")
+	window._hover_slot(hold)
+	_check(window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた") and window.get_node("%InfoName").text.ends_with("ホールド（効かない）"),
+		"the band says the held card does not work and this phase's swap is used")
+	window._hover_slot(meteor)
+	_check(not window.remove_button.visible or window.remove_button.get_meta("slot") == meteor, "the × only goes on deck slots")
+	window._hover_slot(hold)
+	_check(not window.remove_button.visible, "the hold has no ×")
+	window.close_results()
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(mining.swaps_left == Rules.hold_swaps, "a new phase gives the swap back")
+	# ドラッグでも入れ替える。ホールドから戻したカードはデッキに入ったのと同じく効く（延長はそのたび足す）。
+	mining.held = {"time": 2}
+	_pull(mining)
+	window = mining.pray_window
+	if window.choosing:
+		window.get_node("%OkButton").pressed.emit()
+	var time_left := mining.time_left
+	var level: int = mining.held.get("time", 0)
+	window._drop(center.call(0), window._drag_from(center.call(hold)))
+	_check(mining.deck[0] == "time" and mining.cards.get("time") == level and is_equal_approx(mining.time_left, time_left + Cards.extra_seconds({"time": level})),
+		"dragging the hold onto a deck slot swaps them and the returned card adds its seconds again")
+	window.close_results()
+	mining.queue_free()
+
+	# 同じカードを引いたら、ホールドのカードの Lv が上がる。Lv を数える所はデッキとホールドの両方を見る（0093）。
+	mining = _start()
+	hold = mining.deck.size()
+	for card in Cards.ALL:
+		if card.id != "mspd":
+			mining.cards[card.id] = Cards.MAX_LEVEL
+	mining.held = {"mspd": 1}
+	mining.seen["mspd"] = true
+	var found := [0]
+	mining.card_found.connect(func(_id: String, lv: int) -> void: found[0] = lv)
+	mining.ash = Gacha.cost(1)
+	_pull(mining)
+	var tags := mining.pray_window.get_node("%Results").find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	_check(mining.held == {"mspd": 2} and not mining.deck.has("mspd") and found[0] == 2 and tags.has("UP"),
+		"drawing the held card levels it up in the hold, with UP and the level sent to the book")
+	mining.pray_window.close_results()
+	_check(mining.get_node("%Hud").deck_view._glow[hold] > 0.0, "the hold slot lights up when its card levels up")
+	mining.held = {"mspd": Cards.MAX_LEVEL}
+	_check(mining._maxed().has("mspd") and mining._cannot_pray(), "a held card at the cap leaves the pool")
+	mining.queue_free()
+
+	# ホールドの不死鳥では復活しない。ゲームオーバーにはデッキの右にホールドを出す。
+	mining = _start()
+	mining.held = {"phoenix": 2}
+	mining.step(Rules.phase_seconds + 0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.COLD and _result.get("held") == {"phoenix": 2}, "a held phoenix does not revive")
+	mining.queue_free()
+	var over: GameOver = GAME_OVER.instantiate()
+	add_child(over)
+	over.show_result(_result)
+	var shown: DeckView = over.find_children("*", "DeckView", true, false)[0]
+	_check(shown.with_hold and shown.held == "phoenix" and shown.levels.get("phoenix") == 2, "the game over shows the held card right of the deck")
+	over.queue_free()
 
 
 ## 発動したカードのアイコン（0066）。同じカードは「×N」にまとめ、違うカードは上へ積み、1秒で消える。

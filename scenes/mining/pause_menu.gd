@@ -4,6 +4,7 @@ extends Control
 ## 左に「一時停止」と持っている能力のアイコン、右に「再開 / 設定 / あきらめる」。
 ## 「設定」は窓の中身を音量の設定に切り替え、閉じたら戻す（0073）。
 ## 能力は SSR から順にアイコンを並べ、角に LvN。マウスを重ねると横の吹き出しに名前と効果を出す（0077）。
+## ホールドしているカード（#195）は、持っている能力とは分けて「ホールド（効かない）」の横に出す。
 
 signal gave_up
 ## Shift を押しながら見出し「一時停止」をクリックした（数値設定を開く。0059）。
@@ -16,6 +17,8 @@ const OPEN_SECONDS := 0.1
 var settings := SettingsPanel.new()
 ## 能力の吹き出し。テストが見る。
 var tip := CardTip.new()
+## 「ホールド（効かない）」の見出しとアイコンの行。ホールドが空なら隠す。テストが見る。
+var held_row := HBoxContainer.new()
 @onready var _window: Control = %Window
 
 
@@ -29,6 +32,12 @@ func _ready() -> void:
 	heading.mouse_filter = Control.MOUSE_FILTER_STOP
 	heading.gui_input.connect(_on_heading_input)
 	add_child(tip)
+	var held_label := Label.new()
+	held_label.text = "ホールド（効かない）"
+	held_row.add_theme_constant_override("separation", 8)
+	held_row.add_child(held_label)
+	held_row.hide()
+	%Menu.get_node("Cards").add_child(held_row)
 
 
 func show_abilities(abilities: Array[Dictionary]) -> void:
@@ -40,27 +49,41 @@ func show_abilities(abilities: Array[Dictionary]) -> void:
 		%AbilityList.add_child(none)
 		return
 	for ability in abilities:
-		var slot := TextureRect.new()
-		slot.texture = CardView.icon_for(ability.id)
-		slot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		slot.mouse_entered.connect(func() -> void: tip.show_card(ability.id, ability.level, slot.get_global_rect()))
-		# ボタンではないが、乗るとカードの乗った音を鳴らす（0099）。
-		slot.add_to_group(Audio.CARD_GROUP)
-		slot.mouse_entered.connect(Audio.hover.bind(slot))
-		slot.mouse_exited.connect(tip.hide)
-		slot.set_meta("id", ability.id)
-		# 発動のアイコン（0066）と同じく、角に小さく LvN。
-		var level := Label.new()
-		level.name = "Level"
-		level.text = Cards.level_text(ability.id, ability.level)
-		level.position = Vector2(0, 17)
-		level.add_theme_font_size_override("font_size", 10)
-		level.add_theme_color_override("font_color", CardView.ART_TEXT)
-		level.add_theme_color_override("font_outline_color", Color.BLACK)
-		level.add_theme_constant_override("outline_size", 3)
-		level.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(level)
-		%AbilityList.add_child(slot)
+		%AbilityList.add_child(_icon(ability.id, ability.level))
+
+
+## ホールドしているカード {id: Lv} を出す。空なら行ごと隠す。
+func show_held(held: Dictionary) -> void:
+	held_row.visible = not held.is_empty()
+	for child in held_row.get_children().slice(1):
+		child.free()
+	for id: String in held:
+		held_row.add_child(_icon(id, held[id]))
+
+
+## 能力のアイコン。重ねると吹き出しに名前と効果を出す。
+func _icon(id: String, lv: int) -> TextureRect:
+	var slot := TextureRect.new()
+	slot.texture = CardView.icon_for(id)
+	slot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	slot.mouse_entered.connect(func() -> void: tip.show_card(id, lv, slot.get_global_rect()))
+	# ボタンではないが、乗るとカードの乗った音を鳴らす（0099）。
+	slot.add_to_group(Audio.CARD_GROUP)
+	slot.mouse_entered.connect(Audio.hover.bind(slot))
+	slot.mouse_exited.connect(tip.hide)
+	slot.set_meta("id", id)
+	# 発動のアイコン（0066）と同じく、角に小さく LvN。
+	var level := Label.new()
+	level.name = "Level"
+	level.text = Cards.level_text(id, lv)
+	level.position = Vector2(0, 17)
+	level.add_theme_font_size_override("font_size", 10)
+	level.add_theme_color_override("font_color", CardView.ART_TEXT)
+	level.add_theme_color_override("font_outline_color", Color.BLACK)
+	level.add_theme_constant_override("outline_size", 3)
+	level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(level)
+	return slot
 
 
 func open() -> void:

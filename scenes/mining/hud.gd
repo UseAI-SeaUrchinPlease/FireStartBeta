@@ -3,7 +3,7 @@ extends Control
 ## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
+## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）と、1段目の右にホールドの枠（#195）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -48,8 +48,8 @@ const GAIN_SECONDS := 1.0
 const DECK_Y := 8.0
 ## デッキの枠の左端（0102）。焚き火を真ん中に置いたので、左上に寄せる。
 const DECK_X := 8.0
-## デッキの1段の枠の数。これより多いと下の段へ折り返し、焚き火の炎と「+N℃」にかからないようにする（0102）。
-const DECK_COLUMNS := 6
+## デッキの1段の枠の数。これより多いと下の段へ折り返し、1段目の右のホールドの枠まで焚き火の炎と「+N℃」にかからないようにする（0102、0125）。
+const DECK_COLUMNS := 5
 ## 温度の数え上げ（0102）: 表示の数が本当の温度との差をこの割合で毎秒詰める。弾む大きさと戻る秒数。
 const HEAT_CATCH_UP := 12.0
 const HEAT_BOUNCE := 0.15
@@ -111,6 +111,7 @@ func _ready() -> void:
 	_place_pause_button()
 	_make_pray_button()
 	deck_view.columns = DECK_COLUMNS
+	deck_view.with_hold = true
 	add_child(deck_view)
 	resized.connect(_place_deck)
 	# パーフェクトで画面を白く光らせる板（0101）。ふだんは透明で、押す邪魔をしない。
@@ -121,9 +122,9 @@ func _ready() -> void:
 	get_parent().add_child.call_deferred(flash_rect)
 
 
-## デッキの枠を出し直し、左上に置く。
-func show_deck(deck: Array[String], cards: Dictionary) -> void:
-	deck_view.show_deck(deck, cards)
+## デッキの枠とホールドの枠を出し直し、左上に置く。levels にはホールドのカードの Lv も入れる。
+func show_deck(deck: Array[String], levels: Dictionary, held := "") -> void:
+	deck_view.show_deck(deck, levels, held)
 	_place_deck()
 
 

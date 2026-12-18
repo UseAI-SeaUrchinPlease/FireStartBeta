@@ -10,12 +10,14 @@ extends Control
 ## 窓の下の帯の上にデッキの枠を並べる（#188）。引いて入ったカードは、押して選んで別の枠を押すか、ドラッグで別の枠へ動かせる
 ## （行き先のカードは捨てる）。重ねた枠の右上の × でデッキのカードを外す（捨てる）。枠を押しても窓は閉じない。
 ## デッキがいっぱいのとき（#150）は、入れ替える枠を選ばせる。OK は「入れない」になる。選ばせている間は「もう一度」を押せない。
+## デッキの右にホールドの枠（#195）。引いたカードを入れられ、ホールドとデッキは同じ操作で入れ替える（1フェーズの回数まで）。
 
 ## 結果の窓を閉じた。
 signal closed
 ## デッキがいっぱいのとき、入れ替える枠を押した。
 signal slot_picked(slot: int)
-## 引いて入ったカードを from の枠から to の枠へ動かす（to のカードは捨てる。#188）。
+## from の枠のカードを to の枠へ動かす。引いて入ったカードなら to のカードは捨て（#188）、
+## ほかはホールドとデッキの入れ替え（#195）。ホールドの枠は deck.size()。
 signal moved(from: int, to: int)
 ## × でデッキの枠のカードを外す（捨てる。#188）。
 signal removed(slot: int)
@@ -55,6 +57,8 @@ var _deck_label := Label.new()
 var remove_button := Button.new()
 ## 今の1枚で入ったカードの id。これだけは別の枠へ動かせる。入っていなければ ""。
 var _fresh := ""
+## このフェーズで、あと何回ホールドとデッキを入れ替えられるか（#195）。
+var _swaps_left := 0
 ## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
 var _wait_tween: Tween
 ## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
@@ -132,15 +136,24 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> vo
 	_window_ash.count_to(ash_after)
 
 
-## 窓の下の帯の上にデッキの枠を出す（出し直す）。levels は枠のカードの Lv、fresh は今の1枚で入ったカード（なければ ""）。
+## 窓の下の帯の上にデッキとホールドの枠を出す（出し直す）。levels は枠のカードの Lv（ホールドも）、held はホールドのカード、
+## fresh は今の1枚で入ったカード（なければ ""）、swaps_left はこのフェーズに残るホールドとデッキの入れ替えの回数。
 ## 枠は HUD のデッキと同じく、レア度の色の枠と枠の下の LvN で出す（#183）。重ねた枠は白い枠、選んだ枠は黄色の枠にする。
-func show_deck(deck: Array[String], levels: Dictionary, fresh: String) -> void:
+func show_deck(deck: Array[String], levels: Dictionary, held: String, fresh: String, swaps_left: int) -> void:
 	if not deck_view:
 		_make_deck_row()
 	_fresh = fresh
-	deck_view.show_deck(deck, levels)
+	_swaps_left = swaps_left
+	deck_view.show_deck(deck, levels, held)
 	deck_view.selected = -1
+	_dim_hold()
 	_place_remove(deck_view.hovered)
+
+
+## 入れ替えを使い切り、引いて入ったカードもないときは、ホールドの枠を押せない見た目にする（#195）。
+func _dim_hold() -> void:
+	deck_view.dim_hold = _swaps_left <= 0 and _fresh == "" and not choosing
+	deck_view.queue_redraw()
 
 
 func _make_deck_row() -> void:
@@ -153,6 +166,7 @@ func _make_deck_row() -> void:
 	row.add_child(_deck_label)
 	deck_view = DeckView.new()
 	deck_view.name = "Deck"
+	deck_view.with_hold = true
 	# ボタンではないので、カードの乗った音と押した音は自分で鳴らす（0099）。
 	deck_view.add_to_group(Audio.CARD_GROUP)
 	deck_view.gui_input.connect(_on_deck_input)
@@ -181,6 +195,7 @@ func offer_slots() -> void:
 	%OkButton.text = "入れない"
 	%AgainButton.disabled = true
 	choosing = true
+	_dim_hold()
 
 
 func _on_deck_input(event: InputEvent) -> void:
@@ -210,10 +225,25 @@ func _hover_slot(slot: int) -> void:
 	if id != "":
 		Audio.hover(deck_view)
 		show_info({"id": id, "level": int(deck_view.levels.get(id, 1))})
+	if slot == deck_view.deck.size():
+		_show_hold_info(id)
 
 
+## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。
+func _show_hold_info(id: String) -> void:
+	if id == "":
+		%InfoName.text = "ホールド（効かない）"
+		%InfoName.remove_theme_color_override("font_color")
+		%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
+	else:
+		%InfoName.text += "　ホールド（効かない）"
+	if deck_view.dim_hold:
+		%InfoEffect.text = "このフェーズはもう入れ替えた。" + %InfoEffect.text
+
+
+## × はデッキのカードの枠にだけ出す（ホールドの枠には出さない）。
 func _place_remove(slot: int) -> void:
-	remove_button.visible = _id_at(slot) != ""
+	remove_button.visible = slot < deck_view.deck.size() and _id_at(slot) != ""
 	if remove_button.visible:
 		remove_button.set_meta("slot", slot)
 		remove_button.reset_size()
@@ -222,7 +252,7 @@ func _place_remove(slot: int) -> void:
 
 
 func _id_at(slot: int) -> String:
-	return deck_view.deck[slot] if slot >= 0 and slot < deck_view.deck.size() else ""
+	return deck_view.id_at(slot)
 
 
 ## 枠を押した（テストは直接呼ぶ）。選ばせている間はその枠と入れ替える。
@@ -247,13 +277,17 @@ func press_slot(slot: int) -> void:
 	Audio.play(&"card_select")
 
 
-## 動かせるカードの枠か。動かせるのは今の1枚で入ったカードだけ（並べ替えはしない。#188）。
+## 動かせるカードの枠か。今の1枚で入ったカードと、入れ替えが残っていればホールドとデッキのカード（並べ替えはしない。#188、#195）。
 func _can_pick(slot: int) -> bool:
-	return _id_at(slot) != "" and _id_at(slot) == _fresh
+	return _id_at(slot) != "" and (_id_at(slot) == _fresh or _swaps_left > 0)
 
 
+## 今の1枚で入ったカードはどの枠へも動かせる。ほかはホールドとデッキのあいだだけ。
 func _can_move(from: int, to: int) -> bool:
-	return to >= 0 and to != from and _can_pick(from)
+	if to < 0 or to == from or not _can_pick(from):
+		return false
+	var hold := deck_view.deck.size()
+	return _id_at(from) == _fresh or (from == hold) != (to == hold)
 
 
 ## ドラッグで動かす: 動かせるカードの枠から始め、ほかの枠に落とす。
@@ -292,6 +326,7 @@ func _stop_choosing() -> void:
 	%OkButton.text = "OK [Enter]"
 	%AgainButton.disabled = false
 	choosing = false
+	_dim_hold()
 
 
 ## 灰が足りないときは「もう一度」を薄くする（押せる。押すと断る）。

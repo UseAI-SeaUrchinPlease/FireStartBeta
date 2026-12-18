@@ -18,6 +18,8 @@ static var pray_cost := 5
 static var deck_slots := 5
 static var deck_slot_every := 10
 static var deck_slot_cap := 10
+## 1フェーズにホールドとデッキを入れ替えられる回数（#195）。フェーズの始め（ランの始めを含む）に戻る。
+static var hold_swaps := 1
 ## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
 static var rush_rate := 6.0
 static var rush_ramp_seconds := 0.3

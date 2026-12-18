@@ -23,12 +23,15 @@ func _ready() -> void:
 	%BackButton.pressed.connect(_on_back)
 
 
-## 結果の表: 到達フェーズ・デッキ（空き枠も）・獲得灰（始めの灰を含む）・集めた温度・時間（#153）。
+## 結果の表: 到達フェーズ・デッキ（空き枠とホールドも）・獲得灰（始めの灰を含む）・集めた温度・時間（#153）。
 func show_result(result: Dictionary) -> void:
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
+	# デッキの右にホールドの枠を1つ出す（#195）。
+	var held: Dictionary = result.get("held", {})
 	var deck := DeckView.new()
-	deck.show_deck(result.deck, result.cards)
+	deck.with_hold = true
+	deck.show_deck(result.deck, result.cards.merged(held), "" if held.is_empty() else held.keys()[0])
 	if not tip.is_inside_tree():
 		add_child(tip)
 	deck.show_tips(tip)
