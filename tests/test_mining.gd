@@ -1429,8 +1429,8 @@ func _run_music() -> void:
 		and is_equal_approx(over.music_timer.wait_time, maxf(Audio.sound_seconds(&"game_over"), Rules.music_fade_seconds))
 		and Audio.sound_seconds(&"game_over") > 0.5, "the game over song waits for the game over sound")
 	over.music_timer.timeout.emit()
-	_check(Audio.music == Audio.GAME_OVER_MUSIC and jingle.playing and jingle.get_playback_position() < 0.5 and Audio.music_level(Audio.GAME_OVER_MUSIC) == 1.0,
-		"the game over song starts from the top at full level")
+	_check(Audio.music == Audio.GAME_OVER_MUSIC and jingle.playing and jingle.get_playback_position() < 0.5 and Audio.music_level(Audio.GAME_OVER_MUSIC) == 1.0
+		and is_equal_approx(jingle.volume_db, Audio.gain_db(Audio.GAME_OVER_MUSIC)), "the game over song starts from the top at full level")
 	jingle.finished.emit()
 	_check(Audio.music == &"", "the game over song plays once and leaves no music")
 	Audio.play_game_over_music()
@@ -1438,6 +1438,13 @@ func _run_music() -> void:
 	jingle.finished.emit()
 	Audio.step(Rules.music_fade_seconds)
 	_check(Audio.music == &"theme" and not jingle.playing, "leaving during the song fades it out and the end does not stop the next song")
+	# 離れるボタンを押したら、待ちはその場で止める（画面が消えるのはフレームの終わり）。
+	over.music_timer.start()
+	over.get_node("%RetryButton").pressed.emit()
+	_check(over.music_timer.is_stopped(), "retry stops the wait for the game over song at once")
+	over.music_timer.start()
+	over.get_node("%BackButton").pressed.emit()
+	_check(over.music_timer.is_stopped(), "back to the title stops the wait for the game over song at once")
 	# 吹き出しは show_result で画面に入るので、ここでは自分で消す。
 	over.tip.free()
 	over.free()

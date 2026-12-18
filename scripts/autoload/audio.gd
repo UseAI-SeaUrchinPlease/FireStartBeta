@@ -176,9 +176,13 @@ func stop_music() -> void:
 
 ## ゲームオーバーの画面の曲を頭から鳴らす（0114）。ジングルなので、入れ替えのフェードで頭を弱めない。
 func play_game_over_music() -> void:
-	_music_players[GAME_OVER_MUSIC].stop()
+	var player := _music_players[GAME_OVER_MUSIC]
+	player.stop()
+	music = GAME_OVER_MUSIC
 	_levels[GAME_OVER_MUSIC] = 1.0
-	_fade_to(GAME_OVER_MUSIC)
+	# 鳴らす前に音量を当てる（止まっていた曲は無音にしてあるので、次の step まで待つと頭が消える）。
+	step(0.0)
+	player.play()
 
 
 ## 鳴り終えたら曲なしにする。途中でほかの曲へ替えていたら触らない。

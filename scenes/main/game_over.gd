@@ -69,8 +69,11 @@ func show_result(result: Dictionary) -> void:
 
 
 func _on_retry() -> void:
+	# 画面は消されるのがフレームの終わりなので、待ちを先に止めて次の画面の曲を上書きしない。
+	music_timer.stop()
 	retry_pressed.emit()
 
 
 func _on_back() -> void:
+	music_timer.stop()
 	back_pressed.emit()
