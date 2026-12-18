@@ -137,8 +137,10 @@ var _revives := 0
 ## ランで引いた枚数と、今の10枚のうちに R 以上が出たか（R 以上の保証をランの中で数える）。
 var _pulls := 0
 var _got_rare := false
-## 窓を閉じたら光らせる枠（カードが入った・Lv が上がった）。なければ -1。
-var _glow_slot := -1
+## 窓を閉じたら光らせる枠（窓を開いている間にカードが入った・Lv が上がった枠。0112）。
+var _glow_slots: Array[int] = []
+## デッキがいっぱいで、入れ替える枠を選ばせているカード。
+var _pending_id := ""
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
@@ -247,20 +249,56 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 func pray(by_button := false) -> void:
 	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
 		return
-	# デッキで上限のカードは出ない（#151）。全部のカードが上限なら、灰が足りないときと同じく断る（#175）。
-	var maxed: Array[String] = []
-	for id in deck:
-		if id != "" and Cards.level(cards, id) >= Cards.MAX_LEVEL:
-			maxed.append(id)
-	if ash < Gacha.cost(1) or maxed.size() >= Cards.ALL.size():
+	if _cannot_pray():
 		_hud.deny_pray()
 		Audio.play(&"menu_select", 0.7)
 		return
 	if by_button:
 		Audio.play(&"menu_select")
+	_glow_slots.clear()
+	pray_window = PRAY.instantiate()
+	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
+	pray_window.z_index = 2
+	pray_window.closed.connect(_on_pray_closed)
+	pray_window.again_pressed.connect(_pray_again)
+	pray_window.slot_picked.connect(func(slot: int) -> void: _replace(slot, _pending_id))
+	$Ui.add_child(pray_window)
+	_draw_card()
+	get_tree().paused = true
+	Audio.play_run_pray_music()
+
+
+## 結果の窓の「もう一度」（0112）。閉じずに次の1枚を引き、同じ窓で出し直す。引けなければ窓のボタンを揺らして断る。
+func _pray_again(by_button: bool) -> void:
+	if _cannot_pray():
+		pray_window.deny_again()
+		Audio.play(&"menu_select", 0.7)
+		return
+	if by_button:
+		Audio.play(&"menu_select")
+	_draw_card()
+
+
+## 灰が足りないか、デッキで全部のカードが上限で引けるカードがない（#175）。
+func _cannot_pray() -> bool:
+	return ash < Gacha.cost(1) or _maxed().size() >= Cards.ALL.size()
+
+
+## デッキで上限のカード。抽選から抜く（#151）。
+func _maxed() -> Array[String]:
+	var maxed: Array[String] = []
+	for id in deck:
+		if id != "" and Cards.level(cards, id) >= Cards.MAX_LEVEL:
+			maxed.append(id)
+	return maxed
+
+
+## 灰を払って1枚引き、結果の窓に出す。デッキにあれば Lv が上がる。なければ空き枠の左から入れる。いっぱいなら窓で選ばせる。
+func _draw_card() -> void:
 	var before := cards.duplicate()
 	var ash_before := ash
-	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare, maxed)
+	var result := Gacha.pull(cards, 1, rng, _pulls, _got_rare, _maxed())
 	_pulls += 1
 	_got_rare = result.got_rare
 	ash -= Gacha.cost(1)
@@ -269,29 +307,22 @@ func pray(by_button := false) -> void:
 	seen[draw.id] = true
 	if not picked:
 		card_found.emit(draw.id, draw.level)
-	# デッキにあれば Lv が上がる。なければ空き枠の左から入れる。いっぱいなら窓で選ばせる。
-	_glow_slot = deck.find(draw.id)
-	if _glow_slot < 0:
-		_glow_slot = deck.find("")
-		if _glow_slot >= 0:
-			deck[_glow_slot] = draw.id
-	if _glow_slot >= 0:
+	var slot := deck.find(draw.id)
+	if slot < 0:
+		slot = deck.find("")
+		if slot >= 0:
+			deck[slot] = draw.id
+	if slot >= 0:
 		cards = result.cards
+		_glow_slots.append(slot)
 		_apply_cards(before)
 		_hud.show_deck(deck, cards)
 	_hud.show_ash(ash)
-	pray_window = PRAY.instantiate()
-	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
-	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
-	pray_window.z_index = 2
-	pray_window.closed.connect(_on_pray_closed)
-	$Ui.add_child(pray_window)
 	pray_window.show_run_results(result, ash_before, ash)
-	if _glow_slot < 0:
+	pray_window.dim_again(ash < Gacha.cost(1))
+	if slot < 0:
+		_pending_id = draw.id
 		pray_window.offer_slots(deck, cards)
-		pray_window.slot_picked.connect(_replace.bind(draw.id))
-	get_tree().paused = true
-	Audio.play_run_pray_music()
 
 
 func _on_pray_closed() -> void:
@@ -300,7 +331,10 @@ func _on_pray_closed() -> void:
 	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
 	Audio.resume_run_music()
-	_hud.deck_view.glow(_glow_slot)
+	# 同じ枠に何度入っても1回だけ光らせる。
+	for slot in deck.size():
+		if _glow_slots.has(slot):
+			_hud.deck_view.glow(slot)
 
 
 ## フェーズが進んで枠が増えるなら、右に空き枠を足して光らせる（#152）。
@@ -320,7 +354,7 @@ func _replace(slot: int, id: String) -> void:
 	cards.erase(deck[slot])
 	cards[id] = 1
 	deck[slot] = id
-	_glow_slot = slot
+	_glow_slots.append(slot)
 	_apply_cards(before)
 	_hud.show_deck(deck, cards)
 
