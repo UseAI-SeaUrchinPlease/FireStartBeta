@@ -1190,7 +1190,7 @@ func _run_closeup() -> void:
 	var fake: Array[Dictionary] = [
 		{"id": "mspd", "rarity": "N", "level": 2, "new": false},
 		{"id": "blast", "rarity": "SR", "level": 1, "new": true},
-		{"id": "chain", "rarity": "R", "level": 1, "new": true},
+		{"id": "chain", "rarity": "N", "level": 1, "new": true},
 	]
 	pray._show_tiles(fake)
 	var tiles := pray.get_node("%Results").find_children("*", "CardView", true, false)

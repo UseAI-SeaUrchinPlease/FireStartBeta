@@ -99,6 +99,9 @@ func _init() -> void:
 	_check(crushers_ok, "every material has its own crusher")
 	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
 		"harder materials have rarer crushers")
+	# 採掘範囲は R、連鎖は N（0118）。入れ替えても枚数は N 12・R 7 のまま。
+	_check(Cards.find("range").rarity == "R" and Cards.find("chain").rarity == "N"
+		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 7, "range is R and chain is N, with 12 N and 7 R cards")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")

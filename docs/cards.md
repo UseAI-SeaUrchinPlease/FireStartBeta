@@ -28,10 +28,10 @@
 | 16 | spark | R | 火の粉 | 16_R_spark.png | 掘るたび10%で焚き火に+3℃ |
 | 17 | streak | R | 連続採掘 | 17_R_streak.png | 掘り続けるほど採掘速度UP（最大+50%） |
 | 18 | dia | R | ダイヤの輝き | 18_R_dia.png | ダイヤの出現率 +3% |
-| 19 | chain | R | 連鎖 | 19_R_chain.png | 隣の同じブロックが10%で連鎖して壊れる |
+| 19 | range | R | 採掘範囲 | 19_R_range.png | 一度に掘る範囲 5マス |
 | 20 | ashr | R | 灰の恵み | 20_R_ashr.png | 獲得する灰 +25% |
 | 21 | mspd | N | 採掘速度 | 21_N_mspd.png | 採掘速度 +20% |
-| 22 | range | N | 採掘範囲 | 22_N_range.png | 一度に掘る範囲 5マス |
+| 22 | chain | N | 連鎖 | 22_N_chain.png | 隣の同じブロックが10%で連鎖して壊れる |
 | 23 | move | N | 軽い足取り | 23_N_move.png | 移動速度 +10% |
 | 24 | wood | N | 木の目利き | 24_N_wood.png | 木の温度 2℃ |
 | 25 | stoneb | N | 石の目利き | 25_N_stoneb.png | 石の温度 6℃ |

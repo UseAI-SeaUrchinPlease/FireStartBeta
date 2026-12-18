@@ -26,7 +26,7 @@ const BLOCK_NAMES: Dictionary[Rules.Block, String] = {
 ## 試作の定義順。あとから足したカードは、近いカードの次か各レア度の最後に置く。id はセーブに書くので変えない。
 const ALL: Array[Dictionary] = [
 	{"id": "mspd", "name": "採掘速度", "rarity": "N"},
-	{"id": "range", "name": "採掘範囲", "rarity": "N"},
+	{"id": "chain", "name": "連鎖", "rarity": "N"},
 	{"id": "move", "name": "軽い足取り", "rarity": "N"},
 	{"id": "wood", "name": "木の目利き", "rarity": "N"},
 	{"id": "stoneb", "name": "石の目利き", "rarity": "N"},
@@ -41,7 +41,7 @@ const ALL: Array[Dictionary] = [
 	{"id": "spark", "name": "火の粉", "rarity": "R"},
 	{"id": "streak", "name": "連続採掘", "rarity": "R"},
 	{"id": "dia", "name": "ダイヤの輝き", "rarity": "R"},
-	{"id": "chain", "name": "連鎖", "rarity": "R"},
+	{"id": "range", "name": "採掘範囲", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
 	{"id": "crushg", "name": "金砕き", "rarity": "R"},
 	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
