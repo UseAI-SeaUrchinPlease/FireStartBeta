@@ -50,6 +50,7 @@ func _on_run_finished(result: Dictionary) -> void:
 	MetaProgress.record_run(result.phase)
 	var screen: GameOver = GAME_OVER.instantiate()
 	screen.back_pressed.connect(_show_title)
+	screen.retry_pressed.connect(_start_run)
 	_swap(screen)
 	screen.show_result(result)
 
