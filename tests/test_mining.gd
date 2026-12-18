@@ -216,6 +216,7 @@ func _run() -> void:
 	_run_text_tiers()
 	await _run_volume()
 	_run_tuning_next()
+	_run_tuning_deck()
 	_run_wide_screen()
 
 	await _run_cards()
@@ -252,6 +253,53 @@ func _run_tuning_next() -> void:
 	_check(deny != null and deny.is_valid() and not is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2,
 		"with every card at the cap PRAY is refused with a shake and costs nothing")
 	mining.queue_free()
+
+
+## 数値設定のデッキの欄（0111）: ラン中だけ出し、枠ごとにカードと Lv を直すとすぐ効く。直したランは帯に出し、図鑑と最高フェーズに残さない。
+func _run_tuning_deck() -> void:
+	MetaProgress.intro_seen = true
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	main._start_run()
+	var mining: Mining = main._screen
+	var panel := mining.tuning
+	mining._pause_menu.tuning_requested.emit()
+	var pick: OptionButton = panel._deck_box.find_child("Card0", true, false)
+	var level: SpinBox = panel._deck_box.find_child("Level0", true, false)
+	_check(panel.visible and pick != null and panel._deck_box.find_child("Card%d" % (mining.deck.size() - 1), true, false) != null,
+		"tuning opened in a run lists every deck slot")
+	_check(not level.editable and not mining._band.visible, "an empty slot has no level and nothing is marked yet")
+	var drill := Cards.ALL.map(func(card: Dictionary) -> String: return card.id).find("drill") + 1
+	pick.select(drill)
+	pick.item_selected.emit(drill)
+	level.value = 3
+	_check(mining.deck[0] == "drill" and mining.cards == {"drill": 3} and mining.get_node("%Hud").deck_view.deck[0] == "drill",
+		"picking a card puts it in the slot at the chosen level at once")
+	_check(mining._drill_shape == Cards.drill_shape({"drill": 3}) and mining._drill_shape != Cards.drill_shape({}),
+		"the picked card works at once")
+	var other: OptionButton = panel._deck_box.find_child("Card1", true, false)
+	_check(other.is_item_disabled(drill), "a card already in a slot cannot go in another")
+	level.value = 5
+	_check(mining.cards == {"drill": 5}, "changing the level changes the card's level")
+	mining._band.refresh()
+	_check(mining._band.visible and mining._band._label.text == "カードを選んだラン", "the band says the deck was picked")
+	pick.select(0)
+	pick.item_selected.emit(0)
+	mining._band.refresh()
+	_check(mining.deck[0] == "" and mining.cards.is_empty() and mining._band.visible, "picking 空 empties the slot and the band stays")
+	panel.close()
+	var book := MetaProgress.book.duplicate()
+	var best := MetaProgress.best_phase
+	mining.ash = Gacha.cost(1)
+	_pull(mining)
+	_check(MetaProgress.book == book, "a card drawn in a picked run is not written to the book")
+	mining.pray_window.close_results()
+	mining.phase = best + 5
+	mining._end(Mining.Cause.GAVE_UP)
+	_check(MetaProgress.best_phase == best, "a picked run does not set the best phase")
+	main.queue_free()
+	MetaProgress.reset_progress()
 
 
 ## 横に広い画面では、磁石とダイヤの雨も右側の列まで見る（#174）。
@@ -504,7 +552,7 @@ func _run_game_over() -> void:
 	add_child(main)
 	main.set_script(load("res://scenes/main/main.gd"))
 	main._on_run_finished({"cause": Mining.Cause.COLD, "phase": 2, "total_heat": 50.0, "seconds": 40.0,
-		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18})
+		"deck": deck, "cards": {"mspd": 2, "drill": 5}, "ash_earned": 18, "picked": false})
 	var over: GameOver = main._screen
 	over.get_node("%RetryButton").pressed.emit()
 	_check(main._screen is Mining and main._screen.phase == 1 and main._screen.cards.is_empty(), "retry starts a new run at once")
@@ -1521,6 +1569,7 @@ func _run_tuning(title: Title) -> void:
 	row.reset.pressed.emit()
 	band.refresh()
 	_check(not Tuning.is_changed("player_speed") and not band.shown, "the row resets and the band goes away")
+	_check(title.tuning._deck_box.get_child_count() == 0, "tuning opened from the title has no deck (0111)")
 	title.tuning.close()
 	_check(not title.tuning.visible, "tuning closes")
 
