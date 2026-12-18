@@ -59,6 +59,8 @@ var remove_button := Button.new()
 var _fresh := ""
 ## このフェーズで、あと何回ホールドとデッキを入れ替えられるか（#195）。
 var _swaps_left := 0
+## 重ねている枠について、下の帯に出した中身（_slot_key）。枠の中身が変わったら帯を出し直す。
+var _shown_key := ""
 ## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
 var _wait_tween: Tween
 ## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
@@ -151,9 +153,12 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, fresh: Str
 
 
 ## 入れ替えを使い切り、引いて入ったカードもないときは、ホールドの枠を押せない見た目にする（#195）。
+## 重ねたまま枠の中身や入れ替えの残りが変わったら（入れ替え・動かす・×・ホールド）、帯を出し直す。
 func _dim_hold() -> void:
 	deck_view.dim_hold = _swaps_left <= 0 and _fresh == "" and not choosing
 	deck_view.queue_redraw()
+	if deck_view.hovered >= 0 and _slot_key(deck_view.hovered) != _shown_key:
+		_show_slot_info(deck_view.hovered)
 
 
 func _make_deck_row() -> void:
@@ -221,12 +226,30 @@ func _hover_slot(slot: int) -> void:
 	deck_view.hovered = slot
 	deck_view.queue_redraw()
 	_place_remove(slot)
+	if _id_at(slot) != "":
+		Audio.hover(deck_view)
+	_show_slot_info(slot)
+
+
+## 重ねた枠の帯。カードの入った枠はそのカード、ホールドの枠はホールドの説明、空いたデッキの枠は空にする（外したカードを出したままにしない）。
+func _show_slot_info(slot: int) -> void:
+	if slot < 0:
+		return
+	_shown_key = _slot_key(slot)
 	var id := _id_at(slot)
 	if id != "":
-		Audio.hover(deck_view)
 		show_info({"id": id, "level": int(deck_view.levels.get(id, 1))})
+	elif slot < deck_view.deck.size():
+		%InfoName.text = ""
+		%InfoEffect.text = ""
 	if slot == deck_view.deck.size():
 		_show_hold_info(id)
+
+
+## 帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
+func _slot_key(slot: int) -> String:
+	var id := _id_at(slot)
+	return "%s|%d|%s" % [id, int(deck_view.levels.get(id, 0)), deck_view.dim_hold]
 
 
 ## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。

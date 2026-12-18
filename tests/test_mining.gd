@@ -1320,6 +1320,7 @@ func _run_deck_edit() -> void:
 	window._hover_slot(1)
 	_check(window.remove_button.visible and window.remove_button.get_meta("slot") == 1, "hovering a deck card shows the × at its corner")
 	window.remove_button.pressed.emit()
+	_check(window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "", "the band no longer describes the card taken out under the pointer")
 	_check(mining.deck[1] == "" and not mining.cards.has("mspd") and mining.get_node("%Board").dig_time_rates.size() > 0
 		and mining.pray_window == window and window.get_node("%ResultLayer").visible, "× throws the card away and keeps the window open")
 	window._hover_slot(3)
@@ -1349,7 +1350,10 @@ func _run_hold() -> void:
 			break
 		window.close_results()
 	var drawn := mining._pending_id
+	window._hover_slot(hold)
 	window.press_slot(hold)
+	_check(window.get_node("%InfoName").text.begins_with(Cards.find(drawn).name) and window.get_node("%InfoName").text.ends_with("ホールド（効かない）"),
+		"the band shows the card just put on hold under the pointer")
 	_check(mining.held == {drawn: 1} and not mining.cards.has(drawn) and not window.choosing and mining.swaps_left == Rules.hold_swaps
 		and window.deck_view.held == drawn and mining.get_node("%Hud").deck_view.held == drawn,
 		"a drawn card goes into the hold without using the swap and shows in the window and the HUD")
@@ -1366,12 +1370,16 @@ func _run_hold() -> void:
 		window.get_node("%OkButton").pressed.emit()
 	var held_id: String = mining.held.keys()[0]
 	var meteor := mining.deck.find("meteor")
+	window._hover_slot(-1)
+	window._hover_slot(hold)
 	window.press_slot(hold)
 	_check(window.deck_view.selected == hold, "the held card can be picked")
 	window.press_slot(meteor)
 	_check(mining.deck[meteor] == held_id and mining.held.has("meteor") and mining.cards.has(held_id) and not mining.cards.has("meteor")
 		and mining._meteor_wait == 0.0 and mining.swaps_left == Rules.hold_swaps - 1 and mining.pray_window == window,
 		"swapping the hold with a deck slot uses this phase's swap, and the card put on hold stops working")
+	_check(window.get_node("%InfoName").text.begins_with(Cards.find("meteor").name) and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた"),
+		"the band under the pointer follows the swap and says the swap is used")
 	var center := func(slot: int) -> Vector2: return window.deck_view.slot_rect(slot).get_center()
 	_check(window.deck_view.dim_hold and not window._can_pick(hold) and not window._can_pick(meteor) and window._drag_from(center.call(hold)) == null,
 		"with the swap used up the hold looks disabled and nothing can be picked or dragged")
