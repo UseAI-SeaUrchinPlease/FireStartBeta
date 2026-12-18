@@ -1,13 +1,15 @@
 class_name Hud
 extends Control
-## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
+## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数とその下の減っていくゲージ・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
 ## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰。左上にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
-## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。
+## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。警告の間は残り秒数のゲージも赤い（0113）。
 
 ## 警告の赤（キャラの挟まれと同じ）。
 const WARNING_COLOR := Color("ff4040")
+## 残り秒数のゲージ（0113）: 中身の色は残り秒数の文字と同じ数値の色、警告の間は赤。下地の色。
+const GAUGE_BACK := Color(0, 0, 0, 0.5)
 ## 残り秒数の文字の幅を測る秒数（2桁）。
 const WIDEST_SECONDS := 99
 ## カチカチで赤くなってから白へ戻る秒数。
@@ -70,6 +72,8 @@ var _band_shift := 0.0
 
 @onready var _heat_label: Label = %HeatLabel
 @onready var _time_label: Label = %TimeLabel
+@onready var _time_gauge: ProgressBar = %TimeGauge
+var _gauge_fill := StyleBoxFlat.new()
 @onready var _phase_label: Label = %PhaseLabel
 @onready var _scroll_label: Label = %ScrollLabel
 @onready var _edge: WarningEdge = %WarningEdge
@@ -108,6 +112,12 @@ func _ready() -> void:
 	pause_button.offset_right = _top_right.offset_right - widest - PAUSE_GAP
 	pause_button.offset_left = pause_button.offset_right - PAUSE_SIZE
 	add_child(pause_button)
+	# ゲージは残り秒数の一番長い文字と同じ幅で、右端をそろえる。
+	_time_gauge.custom_minimum_size.x = widest
+	var back := StyleBoxFlat.new()
+	back.bg_color = GAUGE_BACK
+	_time_gauge.add_theme_stylebox_override("background", back)
+	_time_gauge.add_theme_stylebox_override("fill", _gauge_fill)
 	_place_pause_button()
 	_make_pray_button()
 	deck_view.columns = DECK_COLUMNS
@@ -159,7 +169,8 @@ func _make_pray_button() -> void:
 	_place_pray_button()
 
 
-func show_state(heat: float, target: float, time_left: float, phase: int, scroll_rate: float, warning := 0) -> void:
+## time_full はゲージのいっぱい（フェーズの始めの制限時間）。超えた分はいっぱいで止まる（0113）。
+func show_state(heat: float, target: float, time_left: float, time_full: float, phase: int, scroll_rate: float, warning := 0) -> void:
 	# 温度が増えたら弾ませて数え上げ、減ったとき（フェーズクリア）はすぐ合わせる（0102）。
 	if heat > _heat:
 		_bounce = 1.0
@@ -169,6 +180,8 @@ func show_state(heat: float, target: float, time_left: float, phase: int, scroll
 	_heat_target = target
 	_show_heat()
 	_time_label.text = "残り %d秒" % ceili(maxf(time_left, 0.0))
+	_time_gauge.max_value = time_full
+	_time_gauge.value = time_left
 	_phase_label.text = "PHASE %d" % phase
 	_scroll_label.text = "×%.2f" % scroll_rate
 	_warning = warning
@@ -345,6 +358,7 @@ func _show_warning() -> void:
 	var color := Color.WHITE.lerp(WARNING_COLOR, _pulse)
 	_heat_label.modulate = color
 	_time_label.modulate = color
+	_gauge_fill.bg_color = WARNING_COLOR if _warning > 0 else _time_label.get_theme_color(&"font_color")
 	# 温度は焚き火の下で、画面の横の真ん中にそろえる（0102）。ウィンドウが横に広いときも真ん中。
 	_heat_label.position = Vector2(roundf((size.x - _heat_label.size.x) / 2.0), _heat_origin.y)
 	if _warning > 0:
