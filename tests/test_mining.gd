@@ -84,6 +84,8 @@ func _run() -> void:
 	var at := shards.positions()
 	_check(at.size() == Shards.COUNT and at.all(func(p: Vector2) -> bool: return fmod(p.x, Shards.DOT) == 0.0 and fmod(p.y, Shards.DOT) == 0.0),
 		"the broken block becomes 24 shards on the shard grid")
+	_check(Shards.alpha_at(0.0) == 0.7 and Shards.alpha_at(0.5) == 0.7 and is_equal_approx(Shards.alpha_at(0.75), 0.45)
+		and is_equal_approx(Shards.alpha_at(1.0), 0.2), "the shards start at 0.7 and fade to 0.2 over the second half of the flight")
 	_check(mining.heat == 0.0, "heat waits until the piece reaches the fire")
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
