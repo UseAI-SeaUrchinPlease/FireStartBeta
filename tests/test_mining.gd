@@ -207,6 +207,7 @@ func _run() -> void:
 	await _run_fire_feel()
 	await _run_how_to_play()
 	_run_banners()
+	await _run_perfect()
 	_run_center_fire()
 	await _run_run_pray()
 	await _run_deck()
@@ -706,6 +707,42 @@ func _run_center_fire() -> void:
 		"the heat counts up to the new number and stops bouncing")
 	hud.show_state(5.0, 125.0, 20.0, 2, 1.0)
 	_check(hud.shown_heat == 5.0 and heat.text == "5 / 125℃", "a drop at phase clear shows at once")
+	mining.queue_free()
+
+
+## パーフェクト（0101）: 残っていた画面のブロックが全部なくなった瞬間に、金の文字・白い光・金の輪を出す。1フェーズ1回。
+func _run_perfect() -> void:
+	var mining := _start()
+	var board: Board = mining.get_node("%Board")
+	var hud: Hud = mining.get_node("%Hud")
+	# 空のマスには置けないので、ブロックを戻すときは盤面を作り直す。
+	var clear := func() -> void:
+		for x in range(0, 40):
+			for y in ColumnGenerator.ROWS:
+				board.set_block(Vector2i(x, y), Rules.Block.EMPTY)
+	board.setup(1)
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(not is_instance_valid(hud.perfect_banner), "no perfect while blocks remain")
+	clear.call()
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	var first := hud.perfect_banner
+	_check(is_instance_valid(first) and (first.get_child(0) as Label).text == "PERFECT!" and hud.flash_rect.color.a > 0.0,
+		"clearing every block on screen shows PERFECT! and flashes")
+	await get_tree().process_frame
+	_check(hud.flash_rect.get_global_rect() == mining.get_viewport_rect(), "the flash covers the whole screen, the board too: %s" % hud.flash_rect.get_global_rect())
+	board.setup(1)
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	clear.call()
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(hud.perfect_banner == first, "a second clear in the same phase shows nothing")
+	mining.add_heat(Rules.target_heat(mining.phase))
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(hud.perfect_banner == first, "a screen that stays empty into the next phase is not a perfect")
+	board.setup(1)
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	clear.call()
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_instance_valid(hud.perfect_banner) and hud.perfect_banner != first, "the next phase can be a perfect again")
 	mining.queue_free()
 
 

@@ -30,6 +30,11 @@ const PHASE_OUT := 0.25
 const CARD_SECONDS := 1.6
 ## カードの発動が重なったときにずらす高さ（px）と段の数。2段とも流れていたら、いちばん前を行く文字の段に入る。
 const STACK_STEP := 28.0
+## パーフェクト（0101）: 金の大きな文字の高さ（PHASE と同時に出ても重ならない 1段下）と色、画面を白く光らせる濃さと秒数。
+const PERFECT_Y := BANNER_Y + 40.0
+const PERFECT_COLOR := Color("ffe27a")
+const FLASH_ALPHA := 0.6
+const FLASH_SECONDS := 0.25
 const STACK_ROWS := 2
 ## PRAY のボタンの高さと、右上の文字とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
 const PRAY_HEIGHT := 36.0
@@ -80,6 +85,8 @@ var _bounce := 0.0
 ## 流れている大きな文字。テストが見る。
 var phase_banner: Control
 var card_banners: Array[Control] = []
+var perfect_banner: Control
+var flash_rect := ColorRect.new()
 var _warning := 0
 var _pulse := 0.0
 
@@ -106,6 +113,12 @@ func _ready() -> void:
 	deck_view.columns = DECK_COLUMNS
 	add_child(deck_view)
 	resized.connect(_place_deck)
+	# パーフェクトで画面を白く光らせる板（0101）。ふだんは透明で、押す邪魔をしない。
+	flash_rect.color = Color(1, 1, 1, 0)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# HUD は盤面より上の帯なので、光る板は上の CanvasLayer に置いて画面全体を覆う。親を組み立て中なので後で足す。
+	get_parent().add_child.call_deferred(flash_rect)
 
 
 ## デッキの枠を出し直し、左上に置く。
@@ -230,16 +243,36 @@ func float_ash(gain: int) -> void:
 func show_phase(phase: int) -> void:
 	if is_instance_valid(phase_banner):
 		phase_banner.queue_free()
-	phase_banner = _make_banner("PHASE %d" % phase, "", &"BigHeading")
-	phase_banner.z_index = 1
-	phase_banner.position.y = BANNER_Y
+	phase_banner = _stop_in_middle("PHASE %d" % phase, BANNER_Y)
+
+
+## 画面に見えているブロックを全部掘りきった（0101）。PHASE と同じ流れ方で、金の文字を1段下に出す。
+func show_perfect() -> void:
+	if is_instance_valid(perfect_banner):
+		perfect_banner.queue_free()
+	perfect_banner = _stop_in_middle("PERFECT!", PERFECT_Y)
+	perfect_banner.get_child(0).add_theme_color_override("font_color", PERFECT_COLOR)
+
+
+## 画面を一瞬白く光らせる（0101）。
+func flash() -> void:
+	flash_rect.color.a = FLASH_ALPHA
+	flash_rect.create_tween().tween_property(flash_rect, "color:a", 0.0, FLASH_SECONDS)
+
+
+## 一番大きい文字を右の外から入れ、真ん中で止め、左の外へ流す（0075）。
+func _stop_in_middle(title: String, y: float) -> Control:
+	var banner := _make_banner(title, "", &"BigHeading")
+	banner.z_index = 1
+	banner.position.y = y
 	var width := size.x
-	var tween := phase_banner.create_tween()
-	tween.tween_property(phase_banner, "position:x", (width - phase_banner.size.x) / 2.0, PHASE_IN).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var tween := banner.create_tween()
+	tween.tween_property(banner, "position:x", (width - banner.size.x) / 2.0, PHASE_IN).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(PHASE_HOLD)
-	tween.tween_property(phase_banner, "position:x", -phase_banner.size.x, PHASE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_callback(phase_banner.queue_free)
-	phase_banner.set_meta("tween", tween)
+	tween.tween_property(banner, "position:x", -banner.size.x, PHASE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(banner.queue_free)
+	banner.set_meta("tween", tween)
+	return banner
 
 
 ## カードの発動。前を消さず、空いている段に入れる（1つ目は元の高さ、2つ目は1段下、3つ目は元の高さ）。

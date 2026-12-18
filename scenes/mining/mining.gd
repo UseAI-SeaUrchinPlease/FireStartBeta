@@ -65,6 +65,11 @@ const DRILL_STEP := 0.5
 const MOMENTUM_SECONDS := 2.0
 const CLEAR_COLOR := Color("fffaeb")
 const NO_CELL := Vector2i(-1, -1)
+## パーフェクト（0101）の金の輪の色・半径・秒数と、画面の揺れ。
+const PERFECT_COLOR := Color("ffe27a")
+const PERFECT_RING := 180.0
+const PERFECT_RING_SECONDS := 0.7
+const PERFECT_SHAKE := 6.0
 ## 左の空き列の行の真ん中（マス単位）。通り道の補助が効くように行の境目にしない。
 const START_CELL := Vector2(2.5, 2.5)
 
@@ -114,6 +119,9 @@ var _freeze_left := 0.0
 var _hold_left := 0.0
 ## 今の急スクロールの倍率（1 から Rules.rush_rate のあいだをなめらかに動く）。
 var _rush := 1.0
+## パーフェクト（0101）: このフェーズでもう出したか、前のフレームの画面のブロックの割合。
+var _perfect_done := false
+var _last_ratio := 0.0
 var _shake := 0.0
 var _feed_sound_at := -1.0
 var _gold_armed := true
@@ -361,6 +369,10 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
 	var ratio := _board.visible_block_ratio()
+	# 残っていた画面のブロックが全部なくなった瞬間だけ数える（空のまま次のフェーズに入っても出さない）。
+	if ratio == 0.0 and _last_ratio > 0.0 and not _perfect_done:
+		_perfect()
+	_last_ratio = ratio
 	_step_timers(delta, ratio)
 	# 止まっている間は急スクロールを上げず、明けてから上げる。
 	var rush_target := Rules.rush_rate if ratio == 0.0 and _scroll_speed() > 0.0 else 1.0
@@ -430,6 +442,7 @@ func add_heat(amount: float) -> void:
 			_erupt()
 		_phase_base = Rules.phase_seconds
 		time_left = _phase_seconds()
+		_perfect_done = false
 		_sand_added = 0.0
 		Audio.play(&"phase_clear")
 		_hud.show_phase(phase)
@@ -495,6 +508,16 @@ func _check_blaze(pace: float) -> void:
 		shake(GOLD_SHAKE)
 		_campfire.blaze()
 		Audio.play(&"blaze")
+
+
+## 画面に見えているブロックを全部掘りきった（0101）。演出だけで、ご褒美はない。
+func _perfect() -> void:
+	_perfect_done = true
+	_hud.show_perfect()
+	_hud.flash()
+	_effects.ring(Vector2(_view_width() / 2.0, BOARD_TOP + 96.0), PERFECT_RING, PERFECT_COLOR, PERFECT_RING_SECONDS)
+	Audio.play(&"perfect")
+	shake(PERFECT_SHAKE)
 
 
 ## 画面を揺らす。強さはピクセル。
