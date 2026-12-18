@@ -439,11 +439,16 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る（0056）。
 	if hovered != NO_CELL and _drill_left > 0.0:
 		dug = _drill(hovered)
+	# 採掘範囲の線（#189）は盤面の上下の外を切った形で囲む。HUD の上（NO_CELL）では出さない。
+	var range_cells: Array[Vector2i] = []
 	if hovered != NO_CELL:
 		var amount := delta * dig_rate()
 		# 範囲の各マスがそれぞれ1マス分の速さで進む。カーソルが空きマスでも範囲のブロックは掘る。
 		for offset in _dig_shape:
 			dug = _board.dig(hovered + offset, amount) or dug
+			if hovered.y + offset.y >= 0 and hovered.y + offset.y < ColumnGenerator.ROWS:
+				range_cells.append(hovered + offset)
+	_effects.range_outline = Effects.perimeter(range_cells)
 	_last_hovered = hovered
 	# 掘ったあとに戻すので、このフレームに掘ったマスは戻らない（0082、#175）。
 	_board.restore(delta)

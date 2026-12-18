@@ -1820,6 +1820,7 @@ func _run_cards() -> void:
 	_run_slide()
 	_run_push()
 	_run_rush()
+	_run_range_outline()
 	_run_freeze()
 	_run_warning()
 	_run_autopause()
@@ -1833,6 +1834,77 @@ func _run_cards() -> void:
 	_check(is_equal_approx(mining.scroll_x, 8.5), "tailwind slows the scroll")
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
+
+
+## カーソルの周りの採掘範囲を外周の線1本で囲む（#189）。
+func _run_range_outline() -> void:
+	var at := Vector2i(10, 2)
+	_check(_band_matches(Effects.perimeter([at]), [at]), "one cell is framed on its four sides")
+	var cross: Array[Vector2i] = []
+	for offset in Cards.range_shape({"range": 1}):
+		cross.append(at + offset)
+	_check(_band_matches(Effects.perimeter(cross), cross), "the cross is framed only on its outer edges, corners filled, nothing drawn twice")
+	var pierced: Array[Vector2i] = []
+	for offset in Cards.range_shape({"range": 2, "pierce": 1}):
+		pierced.append(at + offset)
+	_check(_band_matches(Effects.perimeter(pierced), pierced), "pierce stretches the frame to the right")
+
+	var mining := _start()
+	var effects: Effects = mining.get_node("%Effects")
+	mining.step(0.01, Vector2.ZERO, at)
+	_check(effects.range_outline == Effects.perimeter([at]), "with no cards the cursor's one cell is framed")
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(effects.range_outline.is_empty(), "no frame while the cursor is over the HUD")
+	mining.queue_free()
+
+	mining = _start({"range": 2, "pierce": 1})
+	effects = mining.get_node("%Effects")
+	mining.step(0.01, Vector2.ZERO, at)
+	_check(effects.range_outline == Effects.perimeter(pierced), "range and pierce widen the frame")
+	# 上の端の行では、盤面の外にかかる行を切って囲む。
+	var top := Vector2i(10, 0)
+	var clipped: Array[Vector2i] = []
+	for offset in Cards.range_shape({"range": 2, "pierce": 1}):
+		if offset.y >= 0:
+			clipped.append(top + offset)
+	mining.step(0.01, Vector2.ZERO, top)
+	_check(effects.range_outline == Effects.perimeter(clipped), "the frame is cut at the top of the board")
+	var bottom := Vector2i(10, ColumnGenerator.ROWS - 1)
+	clipped.clear()
+	for offset in Cards.range_shape({"range": 2, "pierce": 1}):
+		if offset.y <= 0:
+			clipped.append(bottom + offset)
+	mining.step(0.01, Vector2.ZERO, bottom)
+	_check(effects.range_outline == Effects.perimeter(clipped), "the frame is cut at the bottom of the board")
+	mining.queue_free()
+
+	# ドリルラッシュ中は水色の枠と白い線の両方を出す。
+	mining = _start({"drill": 1})
+	effects = mining.get_node("%Effects")
+	mining._drill_left = 4.0
+	mining.step(0.01, Vector2.ZERO, at)
+	_check(not effects.outline.is_empty() and effects.range_outline == Effects.perimeter([at]), "during a drill rush both frames show")
+	mining.queue_free()
+
+
+## rects が cells の形の内側の太さ RANGE_WIDTH の帯をちょうど1回ずつ塗るか（外周の辺だけで、重なりも穴もない）。
+func _band_matches(rects: Array[Rect2], cells: Array[Vector2i]) -> bool:
+	var width := int(Effects.RANGE_WIDTH)
+	var box := Rect2i(cells[0] * Board.CELL, Vector2i.ZERO)
+	for cell in cells:
+		box = box.merge(Rect2i(cell * Board.CELL, Vector2i(Board.CELL, Board.CELL)))
+	for x in range(box.position.x - 1, box.end.x + 1):
+		for y in range(box.position.y - 1, box.end.y + 1):
+			var band := false
+			# 形の中の点で、width 以内の近さに形の外の点があれば帯。
+			if cells.has(Vector2i((Vector2(x, y) / Board.CELL).floor())):
+				for i in range(-width, width + 1):
+					for j in range(-width, width + 1):
+						band = band or not cells.has(Vector2i((Vector2(x + i, y + j) / Board.CELL).floor()))
+			var hits := rects.filter(func(rect: Rect2) -> bool: return rect.has_point(Vector2(x, y) + Vector2(0.5, 0.5))).size()
+			if hits != (1 if band else 0):
+				return false
+	return true
 
 
 ## 画面の左端がキャラを押す（0050）。盤面は始めの3列のあとを空けるか、壁を置いて確かめる。

@@ -1,6 +1,6 @@
 class_name Effects
 extends Node2D
-## 広がって消える光の輪（爆裂・フェーズクリアなど）、流星、ドリル中の範囲の枠。輪の位置は Mining のローカル座標。
+## 広がって消える光の輪（爆裂・フェーズクリアなど）、流星、ドリル中の範囲の枠、カーソルの周りの採掘範囲の線。輪の位置は Mining のローカル座標。
 ## 流星と枠は盤面のローカル座標で持ち、origin（盤面の位置）を足して描く。
 
 const WIDTH := 3.0
@@ -25,10 +25,15 @@ const BURST_REACH := 48.0
 const BURST_SECONDS := 0.35
 const BURST_COLORS: Array[Color] = [Color("fff4d0"), Color("ffd26a"), Color("ff8a2a")]
 const OUTLINE_COLOR := Color("7df9ff")
+## 採掘範囲の線（#189）。ドリルの水色と見分けられる半透明の白と、太さ（px）。
+const RANGE_COLOR := Color(1, 1, 1, 0.5)
+const RANGE_WIDTH := 2.0
 
 var origin := Vector2.ZERO
 ## ドリル中に囲むマス（盤面のローカル座標の四角）。
 var outline: Array[Rect2] = []
+## カーソルの周りの採掘範囲の外周の線（盤面のローカル座標の四角。perimeter で作る）。
+var range_outline: Array[Rect2] = []
 var _rings: Array[Dictionary] = []
 var _meteors: Array[Dictionary] = []
 ## 着弾の点の飛び散り {center, t}（盤面のローカル座標）。
@@ -91,6 +96,34 @@ func _draw() -> void:
 			draw_rect(Rect2(dots[i], Vector2(DOT, DOT)), color)
 	for rect in outline:
 		draw_rect(Rect2(origin + rect.position, rect.size), OUTLINE_COLOR, false, 2.0)
+	for rect in range_outline:
+		draw_rect(Rect2(origin + rect.position, rect.size), RANGE_COLOR)
+
+
+## cells の形の外周の辺だけを、形の内側に RANGE_WIDTH の太さの四角で囲む（#189）。
+## 半透明でも濃いところが出ないよう、四角どうしは重ねない（縦の辺は横の辺の分だけ縮め、内へ曲がる角は小さな四角で埋める）。
+static func perimeter(cells: Array[Vector2i]) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	var side := float(Board.CELL)
+	var width := RANGE_WIDTH
+	for cell in cells:
+		var at := Vector2(cell) * side
+		var up := not cells.has(cell + Vector2i.UP)
+		var down := not cells.has(cell + Vector2i.DOWN)
+		if up:
+			rects.append(Rect2(at, Vector2(side, width)))
+		if down:
+			rects.append(Rect2(at + Vector2(0, side - width), Vector2(side, width)))
+		var top := width if up else 0.0
+		var height := side - top - (width if down else 0.0)
+		if not cells.has(cell + Vector2i.LEFT):
+			rects.append(Rect2(at + Vector2(0, top), Vector2(width, height)))
+		if not cells.has(cell + Vector2i.RIGHT):
+			rects.append(Rect2(at + Vector2(side - width, top), Vector2(width, height)))
+		for corner: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+			if cells.has(cell + Vector2i(corner.x, 0)) and cells.has(cell + Vector2i(0, corner.y)) and not cells.has(cell + corner):
+				rects.append(Rect2(at + Vector2(0.0 if corner.x < 0 else side - width, 0.0 if corner.y < 0 else side - width), Vector2(width, width)))
+	return rects
 
 
 ## 頭の後ろ（来た方向）に並ぶ尾の点の左上。3px の格子にそろえる。
