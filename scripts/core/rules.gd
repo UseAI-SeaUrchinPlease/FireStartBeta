@@ -57,8 +57,9 @@ static var heat: Dictionary[Block, float] = {
 
 
 ## そのフェーズのデッキの枠の数。フェーズ 11・21… に入るたびに1つ増える（every 10 のとき）。
-static func deck_slots_at(phase: int) -> int:
-	return mini(deck_slot_cap, deck_slots + (phase - 1) / deck_slot_every)
+## first はランの始めの枠の数（ラン中に数値設定で deck_slots を変えても、次のランから効くように Mining が控えた値。#175）。
+static func deck_slots_at(phase: int, first: int) -> int:
+	return mini(deck_slot_cap, first + (phase - 1) / deck_slot_every)
 
 
 static func target_heat(phase: int) -> float:

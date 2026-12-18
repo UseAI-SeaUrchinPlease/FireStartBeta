@@ -8,6 +8,8 @@ extends Control
 
 ## 警告の赤（キャラの挟まれと同じ）。
 const WARNING_COLOR := Color("ff4040")
+## 残り秒数の文字の幅を測る秒数（2桁）。
+const WIDEST_SECONDS := 99
 ## カチカチで赤くなってから白へ戻る秒数。
 const PULSE_SECONDS := 0.3
 ## 温度の文字の揺れ幅（px）。
@@ -85,14 +87,16 @@ var _pulse := 0.0
 func _ready() -> void:
 	pause_button.text = "II"
 	pause_button.focus_mode = Control.FOCUS_NONE
+	# Esc と同じ処理（Mining._on_pause_pressed）で鳴らすので、Audio には鳴らさせない（0099）。
+	pause_button.set_meta(Audio.OWN_PRESS_SOUND, true)
 	pause_button.modulate.a = PAUSE_ALPHA
 	pause_button.add_theme_constant_override("h_separation", 0)
 	pause_button.pressed.connect(pause_pressed.emit)
 	pause_button.mouse_entered.connect(func() -> void: pause_button.modulate.a = 1.0)
 	pause_button.mouse_exited.connect(func() -> void: pause_button.modulate.a = PAUSE_ALPHA)
-	# 桁で動かないよう、残り秒数の一番長い文字（砂時計の上限）の左に置く。
+	# 桁で動かないよう、残り秒数の一番長い文字（2桁）の左に置く。
 	var font := _time_label.get_theme_font(&"font")
-	var widest := font.get_string_size("残り %d秒" % ceili(Mining.SAND_LIMIT), HORIZONTAL_ALIGNMENT_LEFT, -1, _time_label.get_theme_font_size(&"font_size")).x
+	var widest := font.get_string_size("残り %d秒" % WIDEST_SECONDS, HORIZONTAL_ALIGNMENT_LEFT, -1, _time_label.get_theme_font_size(&"font_size")).x
 	pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	pause_button.offset_right = _top_right.offset_right - widest - PAUSE_GAP
 	pause_button.offset_left = pause_button.offset_right - PAUSE_SIZE
@@ -117,6 +121,8 @@ func _place_deck() -> void:
 ## 「PRAY [灰]10 / 5」: 持っている灰と1回の値段。値段は灰の部品と同じ数の色で出す。
 func _make_pray_button() -> void:
 	pray_button.focus_mode = Control.FOCUS_NONE
+	# 灰が足りないときは断る音だけにするので、引けたときの音は Mining.pray が鳴らす（0099）。
+	pray_button.set_meta(Audio.OWN_PRESS_SOUND, true)
 	pray_button.pressed.connect(pray_pressed.emit)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

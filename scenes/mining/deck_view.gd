@@ -24,10 +24,44 @@ var levels: Dictionary = {}
 var _glow: Array[float] = []
 ## 枠のアイコン {id: テクスチャ}。描くときだけ読み込むと、ほかに持つノードがないアイコンは描く前に手放されて白くなるので持っておく。
 var _icons: Dictionary = {}
+## 枠に重ねたときの吹き出し（0103）。ゲームオーバーの画面だけ渡す（ラン中はマウスで掘るので出さない）。
+var _tip: CardTip
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS if _tip else Control.MOUSE_FILTER_IGNORE
+
+
+## 枠に重ねたら、入っているカードの吹き出しを出す。
+func show_tips(tip: CardTip) -> void:
+	_tip = tip
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	if not gui_input.is_connected(_on_tip_input):
+		gui_input.connect(_on_tip_input)
+		mouse_exited.connect(tip.hide)
+
+
+## local の位置にある枠の番号。枠の外なら -1。
+func slot_at(local: Vector2) -> int:
+	var slot := floori(local.x / (SLOT + GAP))
+	if local.y < 0.0 or local.y >= SLOT or slot < 0 or slot >= deck.size() or local.x - slot * (SLOT + GAP) >= SLOT:
+		return -1
+	return slot
+
+
+func _on_tip_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		hover(event.position)
+
+
+## local の位置に重ねた（テストは直接呼ぶ）。カードの入った枠なら吹き出しを出し、ほかは消す。
+func hover(local: Vector2) -> void:
+	var slot := slot_at(local)
+	if slot < 0 or deck[slot] == "":
+		_tip.hide()
+		return
+	var id := deck[slot]
+	_tip.show_card(id, levels.get(id, 1), Rect2(global_position + Vector2(slot * (SLOT + GAP), 0), Vector2(SLOT, SLOT)))
 
 
 func show_deck(new_deck: Array[String], cards: Dictionary) -> void:

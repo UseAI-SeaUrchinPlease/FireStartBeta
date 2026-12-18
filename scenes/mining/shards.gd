@@ -14,6 +14,11 @@ const STAGGER := 0.018
 const LIFT_MIN := 40.0
 const LIFT_MAX := 80.0
 const LAST_SECONDS := FLY_SECONDS + (COUNT - 1) * STAGGER
+## 片の濃さ（#140）: 出たときの不透明度、飛ぶ時間のこの割合から薄くし始め、着くときの不透明度。
+## 不透明な片が格子で重なるとモザイクに見えるので、薄くして流れが見えるようにする。
+const START_ALPHA := 0.7
+const FADE_FROM := 0.5
+const END_ALPHA := 0.2
 ## 素材の絵を縮めた格子（32px のマスに 3px の片が並ぶ数。割り切れない分は四方の端の 1px で、片を出さない）。
 const GRID := int(Board.CELL / DOT)
 
@@ -108,10 +113,18 @@ func positions() -> Array[Vector2]:
 	return out
 
 
+## 飛ぶ道のり u（0〜1、時間の割合）での片の不透明度。
+static func alpha_at(u: float) -> float:
+	return lerpf(START_ALPHA, END_ALPHA, clampf((u - FADE_FROM) / (1.0 - FADE_FROM), 0.0, 1.0))
+
+
 func _draw() -> void:
 	var at := positions()
 	var i := 0
 	for dot in _dots:
-		if elapsed - float(dot.wait) < FLY_SECONDS:
-			draw_rect(Rect2(at[i], Vector2(DOT, DOT)), dot.color)
+		var u := (elapsed - float(dot.wait)) / FLY_SECONDS
+		if u < 1.0:
+			var color: Color = dot.color
+			color.a *= alpha_at(u)
+			draw_rect(Rect2(at[i], Vector2(DOT, DOT)), color)
 			i += 1
