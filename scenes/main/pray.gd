@@ -76,6 +76,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		if not _choosing:
+			# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+			Audio.play(&"menu_select")
 			close_results()
 
 
@@ -85,6 +87,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		# 大写しの間は Esc で閉じない（0084）。
 		if not closeup:
+			# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+			Audio.play(&"menu_select")
 			close_results()
 
 
@@ -108,6 +112,7 @@ func offer_slots(deck: Array[String], cards: Dictionary) -> void:
 	for i in deck.size():
 		var draw := {"id": deck[i], "level": int(cards.get(deck[i], 1))}
 		var button := Button.new()
+		button.add_to_group(Audio.CARD_GROUP)
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(DeckView.SLOT, DeckView.SLOT)
 		var icon := TextureRect.new()
@@ -147,7 +152,6 @@ func show_results(result: Dictionary) -> void:
 
 
 func close_results() -> void:
-	Audio.play(&"menu_select")
 	_run += 1
 	skip_presentation()
 	%ResultLayer.hide()

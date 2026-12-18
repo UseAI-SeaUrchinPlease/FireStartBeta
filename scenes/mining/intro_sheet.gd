@@ -49,7 +49,6 @@ func _init() -> void:
 
 
 func close() -> void:
-	Audio.play(&"menu_select")
 	closed.emit()
 	queue_free()
 
@@ -58,4 +57,6 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		close()
