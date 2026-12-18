@@ -47,7 +47,9 @@ func _on_intro_closed() -> void:
 
 
 func _on_run_finished(result: Dictionary) -> void:
-	MetaProgress.record_run(result.phase)
+	# 数値設定でデッキを直したランは、最高フェーズを残さない（0111）。
+	if not result.picked:
+		MetaProgress.record_run(result.phase)
 	var screen: GameOver = GAME_OVER.instantiate()
 	screen.back_pressed.connect(_show_title)
 	screen.retry_pressed.connect(_start_run)

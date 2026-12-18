@@ -148,6 +148,9 @@ var _phase_base := 0.0
 ## 焚き火に入った温度の記録 [経過秒, 温度]（炎の勢い）。フェーズが変わったら空にする。
 var _inflow: Array[Vector2] = []
 var tuning := TuningPanel.new()
+## 数値設定でデッキを直したラン（0111）。直した時点から、引いたカードと最高フェーズを記録しない。
+var picked := false
+var _band := TuningBand.new()
 
 @onready var _board: Board = %Board
 @onready var _player: Player = %Player
@@ -187,11 +190,12 @@ func _ready() -> void:
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.pray_pressed.connect(pray.bind(true))
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
-	var band := TuningBand.new()
-	band.toggled.connect(_hud.shift_for_band)
-	add_child(band)
+	_band.toggled.connect(_hud.shift_for_band)
+	add_child(_band)
 	add_child(tuning)
-	_pause_menu.tuning_requested.connect(tuning.open)
+	# ラン中はデッキの欄も出す（0111）。
+	_pause_menu.tuning_requested.connect(func() -> void: tuning.open(deck, cards))
+	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
 	rain_diamonds()
@@ -263,7 +267,8 @@ func pray(by_button := false) -> void:
 	var draw: Dictionary = result.draws[0]
 	draw.new = not seen.has(draw.id)
 	seen[draw.id] = true
-	card_found.emit(draw.id, draw.level)
+	if not picked:
+		card_found.emit(draw.id, draw.level)
 	# デッキにあれば Lv が上がる。なければ空き枠の左から入れる。いっぱいなら窓で選ばせる。
 	_glow_slot = deck.find(draw.id)
 	if _glow_slot < 0:
@@ -316,6 +321,19 @@ func _replace(slot: int, id: String) -> void:
 	cards[id] = 1
 	deck[slot] = id
 	_glow_slot = slot
+	_apply_cards(before)
+	_hud.show_deck(deck, cards)
+
+
+## 数値設定のデッキの欄で枠を直した（0111）。id が空なら空き枠にする。すぐ効かせ、このランは記録しない印を付ける。
+func _set_slot(slot: int, id: String, level: int) -> void:
+	var before := cards.duplicate()
+	cards.erase(deck[slot])
+	deck[slot] = id
+	if id != "":
+		cards[id] = level
+	picked = true
+	_band.picked = true
 	_apply_cards(before)
 	_hud.show_deck(deck, cards)
 
@@ -796,6 +814,7 @@ func _end(cause: Cause) -> void:
 		"deck": deck.duplicate(),
 		"cards": cards.duplicate(),
 		"ash_earned": ash_earned,
+		"picked": picked,
 	})
 
 
