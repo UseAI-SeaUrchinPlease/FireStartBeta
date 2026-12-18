@@ -12,15 +12,10 @@ signal tuning_requested
 ## 開くときに、この大きさから元の大きさへふくらませる。
 const OPEN_SCALE := 0.9
 const OPEN_SECONDS := 0.1
-## 吹き出しの効果の文の幅（px）と、アイコンとの間（px）。
-const TIP_WIDTH := 200.0
-const TIP_GAP := 4.0
 
 var settings := SettingsPanel.new()
 ## 能力の吹き出し。テストが見る。
-var tip := PanelContainer.new()
-var _tip_name := Label.new()
-var _tip_effect := Label.new()
+var tip := CardTip.new()
 @onready var _window: Control = %Window
 
 
@@ -33,7 +28,7 @@ func _ready() -> void:
 	var heading: Label = %Menu.get_node("Cards/Title")
 	heading.mouse_filter = Control.MOUSE_FILTER_STOP
 	heading.gui_input.connect(_on_heading_input)
-	_build_tip()
+	add_child(tip)
 
 
 func show_abilities(abilities: Array[Dictionary]) -> void:
@@ -48,7 +43,7 @@ func show_abilities(abilities: Array[Dictionary]) -> void:
 		var slot := TextureRect.new()
 		slot.texture = CardView.icon_for(ability.id)
 		slot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		slot.mouse_entered.connect(_show_tip.bind(slot, ability))
+		slot.mouse_entered.connect(func() -> void: tip.show_card(ability.id, ability.level, slot.get_global_rect()))
 		# ボタンではないが、乗るとカードの乗った音を鳴らす（0099）。
 		slot.add_to_group(Audio.CARD_GROUP)
 		slot.mouse_entered.connect(Audio.hover.bind(slot))
@@ -100,41 +95,6 @@ func _open_settings() -> void:
 
 func _close_settings() -> void:
 	%Menu.show()
-
-
-## 吹き出し: 名前 LvN（レア度の色）と効果（補足の文字）。窓の板と同じ形で、マウスの邪魔をしない。
-func _build_tip() -> void:
-	tip.theme_type_variation = &"Dialog"
-	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tip.z_index = 1
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 0)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tip.add_child(column)
-	_tip_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(_tip_name)
-	_tip_effect.theme_type_variation = &"Note"
-	_tip_effect.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_tip_effect.custom_minimum_size = Vector2(TIP_WIDTH, 0)
-	_tip_effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(_tip_effect)
-	tip.hide()
-	add_child(tip)
-
-
-## アイコンの右に出す。画面の右からはみ出すなら左に出す。
-func _show_tip(slot: Control, ability: Dictionary) -> void:
-	_tip_name.text = "%s Lv%d" % [ability.name, ability.level]
-	_tip_name.add_theme_color_override("font_color", Pray.RARITY_COLORS[ability.rarity])
-	_tip_effect.text = ability.effect
-	tip.reset_size()
-	tip.show()
-	var rect := slot.get_global_rect()
-	var at := Vector2(rect.end.x + TIP_GAP, rect.position.y)
-	if at.x + tip.size.x > get_viewport_rect().size.x:
-		at.x = rect.position.x - TIP_GAP - tip.size.x
-	at.y = minf(at.y, get_viewport_rect().size.y - tip.size.y)
-	tip.global_position = at
 
 
 func _on_heading_input(event: InputEvent) -> void:

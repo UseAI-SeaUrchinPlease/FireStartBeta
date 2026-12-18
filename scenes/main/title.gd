@@ -2,6 +2,7 @@ class_name Title
 extends Control
 ## PLAY でランを始め、図鑑でカード図鑑へ行く。最高フェーズを出す。
 ## タイトルのロゴを続けて押すと、データ初期化の確認を出す。右上の「設定」で音量の小窓を開く（0073）。
+## 左上に、公開した版のコミットの短いハッシュを出す（0097）。
 
 signal play_pressed
 signal zukan_pressed
@@ -21,12 +22,15 @@ var settings := SettingsPanel.new()
 @onready var _top: Control = $Top
 @onready var _top_offsets := Vector2(_top.offset_top, _top.offset_bottom)
 @onready var _settings_offsets := Vector2(%SettingsButton.offset_top, %SettingsButton.offset_bottom)
+@onready var _version_offsets := Vector2(%VersionLabel.offset_top, %VersionLabel.offset_bottom)
 
 
 func _ready() -> void:
 	# タイトルの曲（0079）。図鑑との行き来では途切れない。
 	Audio.play_title_music()
 	_show_record()
+	# 公開のワークフローが書き出す前に書き込む（0097）。手元で動かしたときは空なので何も出ない。
+	%VersionLabel.text = ProjectSettings.get_setting("application/config/version", "")
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
 	%Panel.add_child(settings)
@@ -105,13 +109,15 @@ func _on_confirm_reset() -> void:
 	# 数え直しで消えないように、押した回数は 0 のままにする。
 
 
-## 数値設定の赤い帯が出ている間は、ロゴの上と設定のボタンを帯に隠されないように下げる（0059）。
+## 数値設定の赤い帯が出ている間は、ロゴの上と設定のボタンと版を帯に隠されないように下げる（0059）。
 func _on_band_toggled(shown: bool) -> void:
 	var shift := TuningBand.HEIGHT if shown else 0.0
 	_top.offset_top = _top_offsets.x + shift
 	_top.offset_bottom = _top_offsets.y + shift
 	%SettingsButton.offset_top = _settings_offsets.x + shift
 	%SettingsButton.offset_bottom = _settings_offsets.y + shift
+	%VersionLabel.offset_top = _version_offsets.x + shift
+	%VersionLabel.offset_bottom = _version_offsets.y + shift
 
 
 func _show_record() -> void:

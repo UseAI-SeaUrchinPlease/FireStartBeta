@@ -1,8 +1,13 @@
 class_name GameOver
 extends Control
-## ランの結果を出し、ボタンでタイトルへ戻る。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。ヒントは出さない（#153）。
+## ランの結果を出し、「もう一度」で新しいランを始め、「タイトルへ」でタイトルへ戻る（0110）。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。ヒントは出さない（#153）。
 
 signal back_pressed
+## 「もう一度」を押した。main.gd がタイトルを通らずに新しいランを始める（0110）。
+signal retry_pressed
+
+## デッキの枠に重ねたときの吹き出し（0103）。テストが見る。
+var tip := CardTip.new()
 
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "温度が目標に届かなかった",
@@ -14,6 +19,7 @@ const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 func _ready() -> void:
 	# ゲームオーバーの画面は効果音だけ（0060）。
 	Audio.stop_music()
+	%RetryButton.pressed.connect(_on_retry)
 	%BackButton.pressed.connect(_on_back)
 
 
@@ -23,6 +29,9 @@ func show_result(result: Dictionary) -> void:
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
 	var deck := DeckView.new()
 	deck.show_deck(result.deck, result.cards)
+	if not tip.is_inside_tree():
+		add_child(tip)
+	deck.show_tips(tip)
 	var rows := [
 		["到達フェーズ", str(result.phase)],
 		["デッキ", deck],
@@ -49,6 +58,10 @@ func show_result(result: Dictionary) -> void:
 		value.theme_type_variation = &"Number"
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		%Stats.add_child(value)
+
+
+func _on_retry() -> void:
+	retry_pressed.emit()
 
 
 func _on_back() -> void:

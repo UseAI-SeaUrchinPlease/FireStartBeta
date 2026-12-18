@@ -18,13 +18,17 @@ const PICKAXE := preload("res://images/pickaxe.png")
 const PICKAXE_GRIP := Vector2(1.5, 11.5)
 ## 手の位置（体の中心から）。
 const HAND := Vector2(5, 3)
-## 持っているだけのときの角度と、振り上げ・振り下ろしの角度（度。時計回りが正）。
+## 持っているだけのときの角度と、振りかぶり・打ち下ろしの角度（度。時計回りが正）。
 const REST_DEGREES := 30.0
 const RAISED_DEGREES := -35.0
 const STRUCK_DEGREES := 95.0
-## 1回振る秒数。はじめの STRIKE_SHARE で振り下ろし、残りで振り上げる。
+## 1回振る秒数。補間せず、決まった角度のコマを切り替える（0104）。
 const SWING_SECONDS := 0.32
-const STRIKE_SHARE := 0.35
+## 振りのコマ [始まる割合, 角度]: 振りかぶって止める → 途中の1コマ → 当たった形で止める → 戻る途中の1コマ。
+const SWING_FRAMES: Array[Vector2] = [
+	Vector2(0.0, RAISED_DEGREES), Vector2(0.375, REST_DEGREES), Vector2(0.5, STRUCK_DEGREES), Vector2(0.8125, REST_DEGREES)]
+## 打ち下ろして当たる瞬間（当たった形のコマが始まる割合）。タイトルの鉱夫はここでヒビを足す。
+const STRIKE_SHARE := 0.5
 ## 押しきったとみなす差（px）。
 const PUSH_TOLERANCE := 0.01
 ## 1刻みで動く最大の距離（px）。半マスより短くして、フレームが跳んでも壁を飛び越えないようにする。
@@ -146,9 +150,11 @@ func pickaxe_degrees() -> float:
 static func swing_degrees(swing: float) -> float:
 	if swing < 0.0:
 		return REST_DEGREES
-	if swing < STRIKE_SHARE:
-		return lerpf(RAISED_DEGREES, STRUCK_DEGREES, ease(swing / STRIKE_SHARE, 2.0))
-	return lerpf(STRUCK_DEGREES, RAISED_DEGREES, (swing - STRIKE_SHARE) / (1.0 - STRIKE_SHARE))
+	var degrees := SWING_FRAMES[0].y
+	for frame in SWING_FRAMES:
+		if swing >= frame.x:
+			degrees = frame.y
+	return degrees
 
 
 func _draw() -> void:
