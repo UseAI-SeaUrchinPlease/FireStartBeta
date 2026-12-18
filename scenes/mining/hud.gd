@@ -74,6 +74,8 @@ var _pulse := 0.0
 func _ready() -> void:
 	pause_button.text = "II"
 	pause_button.focus_mode = Control.FOCUS_NONE
+	# Esc と同じ処理（Mining._on_pause_pressed）で鳴らすので、Audio には鳴らさせない（0099）。
+	pause_button.set_meta(Audio.OWN_PRESS_SOUND, true)
 	pause_button.modulate.a = PAUSE_ALPHA
 	pause_button.add_theme_constant_override("h_separation", 0)
 	pause_button.pressed.connect(pause_pressed.emit)
@@ -105,6 +107,8 @@ func _place_deck() -> void:
 ## 「PRAY [灰]10 / 5」: 持っている灰と1回の値段。値段は灰の部品と同じ数の色で出す。
 func _make_pray_button() -> void:
 	pray_button.focus_mode = Control.FOCUS_NONE
+	# 灰が足りないときは断る音だけにするので、引けたときの音は Mining.pray が鳴らす（0099）。
+	pray_button.set_meta(Audio.OWN_PRESS_SOUND, true)
 	pray_button.pressed.connect(pray_pressed.emit)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

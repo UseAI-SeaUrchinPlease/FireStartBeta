@@ -6,6 +6,9 @@ signal back_pressed
 ## 「もう一度」を押した。main.gd がタイトルを通らずに新しいランを始める（0110）。
 signal retry_pressed
 
+## デッキの枠に重ねたときの吹き出し（0103）。テストが見る。
+var tip := CardTip.new()
+
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "温度が目標に届かなかった",
 	Mining.Cause.CAUGHT: "スクロールに追いつかれた",
@@ -26,6 +29,9 @@ func show_result(result: Dictionary) -> void:
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
 	var deck := DeckView.new()
 	deck.show_deck(result.deck, result.cards)
+	if not tip.is_inside_tree():
+		add_child(tip)
+	deck.show_tips(tip)
 	var rows := [
 		["到達フェーズ", str(result.phase)],
 		["デッキ", deck],
@@ -55,10 +61,8 @@ func show_result(result: Dictionary) -> void:
 
 
 func _on_retry() -> void:
-	Audio.play(&"menu_select")
 	retry_pressed.emit()
 
 
 func _on_back() -> void:
-	Audio.play(&"menu_select")
 	back_pressed.emit()

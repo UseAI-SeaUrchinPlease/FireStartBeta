@@ -2,6 +2,7 @@ class_name Title
 extends Control
 ## PLAY でランを始め、図鑑でカード図鑑へ行く。最高フェーズを出す。
 ## タイトルのロゴを続けて押すと、データ初期化の確認を出す。右上の「設定」で音量の小窓を開く（0073）。
+## 左上に、公開した版のコミットの短いハッシュを出す（0097）。
 
 signal play_pressed
 signal zukan_pressed
@@ -21,12 +22,15 @@ var settings := SettingsPanel.new()
 @onready var _top: Control = $Top
 @onready var _top_offsets := Vector2(_top.offset_top, _top.offset_bottom)
 @onready var _settings_offsets := Vector2(%SettingsButton.offset_top, %SettingsButton.offset_bottom)
+@onready var _version_offsets := Vector2(%VersionLabel.offset_top, %VersionLabel.offset_bottom)
 
 
 func _ready() -> void:
 	# タイトルの曲（0079）。図鑑との行き来では途切れない。
 	Audio.play_title_music()
 	_show_record()
+	# 公開のワークフローが書き出す前に書き込む（0097）。手元で動かしたときは空なので何も出ない。
+	%VersionLabel.text = ProjectSettings.get_setting("application/config/version", "")
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。
 	%NameSlot.custom_minimum_size = %NameButton.get_combined_minimum_size()
 	%Panel.add_child(settings)
@@ -55,13 +59,14 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if %ResetDialog.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		_close_reset()
 
 
 ## タイトルのロゴを押した。now_ms と shift はテストが渡す。押した回数を返す（確認を出したら 0）。
 ## Shift を押しながらなら数値設定を開き（0059）、初期化の回数には数えない（それまでの回数も変えない）。
 func press_name(now_ms: int, shift := false) -> int:
-	Audio.play(&"menu_select")
 	var name_button: Button = %NameButton
 	name_button.pivot_offset = name_button.size / 2.0
 	name_button.scale = PRESS_SCALE
@@ -83,7 +88,6 @@ func press_name(now_ms: int, shift := false) -> int:
 
 
 func _open_settings() -> void:
-	Audio.play(&"menu_select")
 	%SettingsDialog.show()
 	settings.open()
 
@@ -93,7 +97,6 @@ func _close_settings() -> void:
 
 
 func _close_reset() -> void:
-	Audio.play(&"menu_select")
 	%ResetDialog.hide()
 
 
@@ -106,13 +109,15 @@ func _on_confirm_reset() -> void:
 	# 数え直しで消えないように、押した回数は 0 のままにする。
 
 
-## 数値設定の赤い帯が出ている間は、ロゴの上と設定のボタンを帯に隠されないように下げる（0059）。
+## 数値設定の赤い帯が出ている間は、ロゴの上と設定のボタンと版を帯に隠されないように下げる（0059）。
 func _on_band_toggled(shown: bool) -> void:
 	var shift := TuningBand.HEIGHT if shown else 0.0
 	_top.offset_top = _top_offsets.x + shift
 	_top.offset_bottom = _top_offsets.y + shift
 	%SettingsButton.offset_top = _settings_offsets.x + shift
 	%SettingsButton.offset_bottom = _settings_offsets.y + shift
+	%VersionLabel.offset_top = _version_offsets.x + shift
+	%VersionLabel.offset_bottom = _version_offsets.y + shift
 
 
 func _show_record() -> void:
@@ -120,10 +125,8 @@ func _show_record() -> void:
 
 
 func _on_play() -> void:
-	Audio.play(&"menu_select")
 	play_pressed.emit()
 
 
 func _on_zukan() -> void:
-	Audio.play(&"menu_select")
 	zukan_pressed.emit()

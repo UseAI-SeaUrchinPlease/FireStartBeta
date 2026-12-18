@@ -58,10 +58,24 @@ func _run() -> void:
 		cell.y += 1
 	mining.step(0.15, Vector2.ZERO, cell)
 	var miner: Player = mining.get_node("%Player")
-	# 掘っている間はつるはしを振り、やめると持つだけに戻る（0069）。
-	_check(miner.pickaxe_degrees() != Player.REST_DEGREES, "the miner swings the pickaxe while digging")
+	# 掘っている間はつるはしを振り、やめると持つだけに戻る（0069）。0.15秒は打ち下ろしの途中のコマ（0104）。
+	_check(miner._swing > 0.0 and miner.pickaxe_degrees() == Player.swing_degrees(0.15 / Player.SWING_SECONDS), "the miner swings the pickaxe while digging")
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(miner.pickaxe_degrees() == Player.REST_DEGREES, "the pickaxe rests when digging stops")
+	# 振りはコマで切り替える（0104）: 振りかぶって止め、1コマで打ち下ろし、当たった形で止め、1コマで戻る。
+	var poses := []
+	for i in 32:
+		poses.append(Player.swing_degrees(i / 32.0))
+	_check(poses.slice(0, 12).all(func(d: float) -> bool: return d == Player.RAISED_DEGREES)
+		and poses[12] == Player.REST_DEGREES and poses.slice(16, 26).all(func(d: float) -> bool: return d == Player.STRUCK_DEGREES)
+		and poses[26] == Player.REST_DEGREES and poses[31] == Player.REST_DEGREES,
+		"the swing holds the wind-up, strikes in one frame, holds the hit and comes back in one frame")
+	var kinds := {}
+	for d in poses:
+		kinds[d] = true
+	_check(kinds.size() == 3, "the swing uses only fixed poses, no in-between angles")
+	_check(Player.swing_degrees(Player.STRIKE_SHARE) == Player.STRUCK_DEGREES and Player.swing_degrees(Player.STRIKE_SHARE - 0.01) != Player.STRUCK_DEGREES,
+		"the strike lands at STRIKE_SHARE")
 	mining.step(0.1, Vector2.ZERO, cell)
 	_check(board.block_at(cell) == Rules.Block.EMPTY, "digging progress stays on the block while the cursor is briefly away")
 	_check(mining.get_node("%Flying").get_child_count() == 1, "the broken block flies to the fire")
@@ -70,6 +84,8 @@ func _run() -> void:
 	var at := shards.positions()
 	_check(at.size() == Shards.COUNT and at.all(func(p: Vector2) -> bool: return fmod(p.x, Shards.DOT) == 0.0 and fmod(p.y, Shards.DOT) == 0.0),
 		"the broken block becomes 24 shards on the shard grid")
+	_check(Shards.alpha_at(0.0) == 0.7 and Shards.alpha_at(0.5) == 0.7 and is_equal_approx(Shards.alpha_at(0.75), 0.45)
+		and is_equal_approx(Shards.alpha_at(1.0), 0.2), "the shards start at 0.7 and fade to 0.2 over the second half of the flight")
 	_check(mining.heat == 0.0, "heat waits until the piece reaches the fire")
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(mining.heat == 1.0, "heat rises when the piece arrives")
@@ -183,6 +199,7 @@ func _run() -> void:
 
 	_run_title_reset()
 	_run_sounds()
+	_run_button_sounds()
 	_run_music()
 	await _run_card_art()
 	_run_skill_popups()
@@ -446,6 +463,15 @@ func _run_game_over() -> void:
 	_check(cells[2].text == "デッキ" and cells[3] is DeckView and cells[3].deck == deck and cells[3].levels == {"mspd": 2, "drill": 5},
 		"the deck row shows the slots at the end, empty ones too")
 	_check(cells[4].text == "獲得灰" and cells[5] is AshCount and cells[5].value == 345, "the ash earned in the run is in the same table")
+	# デッキの枠に重ねると、その枠のカードの吹き出し（0103）。空き枠と枠の外では消す。
+	var view: DeckView = cells[3]
+	view.hover(Vector2(DeckView.SLOT + DeckView.GAP + 5.0, 5.0))
+	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	_check(screen.tip.visible and deck_tip == ["ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
+	view.hover(Vector2(2 * (DeckView.SLOT + DeckView.GAP) + 5.0, 5.0))
+	_check(not screen.tip.visible, "an empty slot shows no tip")
+	view.hover(Vector2(DeckView.SLOT + 1.0, 5.0))
+	_check(not screen.tip.visible and view.mouse_filter == Control.MOUSE_FILTER_PASS, "the gap between slots shows no tip")
 	_check(not screen.has_node("%HintLabel"), "the game over gives no hints")
 	var lefts := {}
 	var rights := {}
@@ -629,8 +655,20 @@ func _run_how_to_play() -> void:
 		and title.get_node("%BestLabel").text == "最高フェーズ 4", "the title has no PRAY or ash and shows the best phase")
 	_check(title.get_node("%ZukanButton").global_position.y == title.get_node("%PlayButton").global_position.y,
 		"the book button lines up with PLAY")
+	_check(title.get_node("%VersionLabel").text == "", "the title shows no version when the build has none")
 	title.queue_free()
 	MetaProgress.reset_progress()
+
+	# 版（0097）: 公開のワークフローが書いた短いハッシュを左上に出す。
+	ProjectSettings.set_setting("application/config/version", "3f2a1c9")
+	title = TITLE.instantiate()
+	add_child(title)
+	await get_tree().process_frame
+	var version: Label = title.get_node("%VersionLabel")
+	_check(version.text == "3f2a1c9" and version.get_global_rect().position.x < 40.0 and version.get_global_rect().position.y < 40.0,
+		"the title shows the build's short hash in the top left")
+	ProjectSettings.set_setting("application/config/version", null)
+	title.queue_free()
 
 ## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
 func _run_banners() -> void:
@@ -727,9 +765,30 @@ func _run_run_pray() -> void:
 	mining.pray()
 	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
 	mining.pray_window.skip_presentation()
+	var at := Audio._next_player
 	await _press_key(KEY_SPACE)
 	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and mining.ash == Gacha.cost(1) * 2,
 		"Space closes a shown result without pulling again")
+	# 閉じたあとはランが動き、ほかの音も鳴るので、押した音の数だけを数える。
+	var presses := 0
+	var i := at
+	while i != Audio._next_player:
+		presses += int(Audio._players[i].stream == Audio._streams[&"menu_select"])
+		i = (i + 1) % Audio.POOL_SIZE
+	_check(presses == 1, "closing the result with Space plays the press sound once (%d)" % presses)
+	# PRAY ボタンの押した音は Mining が鳴らす（0099）: 灰が足りなければ低い断る音だけ、引けたら押した音。
+	await get_tree().create_timer(Mining.PRAY_AGAIN_SECONDS).timeout
+	mining.ash = Gacha.cost(1) - 1
+	at = Audio._next_player
+	hud.pray_button.pressed.emit()
+	_check(Audio._next_player == (at + 1) % Audio.POOL_SIZE and _last_player().stream == Audio._streams[&"menu_select"]
+		and is_equal_approx(_last_player().pitch_scale, 0.7), "without enough ash the PRAY button only plays the low no")
+	mining.ash = Gacha.cost(1)
+	at = Audio._next_player
+	hud.pray_button.pressed.emit()
+	_check(Audio._players[at].stream == Audio._streams[&"menu_select"] and is_equal_approx(Audio._players[at].pitch_scale, 1.0),
+		"pulling with the PRAY button plays the press sound")
+	mining.pray_window.close_results()
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
@@ -1100,6 +1159,28 @@ func _run_zukan_sections() -> void:
 		"a section holds only its rarity")
 	_check(ssr.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE) and get_viewport().gui_get_focus_owner() == null,
 		"the book chooses no card with the keyboard (0083)")
+	# 吹き出し（0103）: 見つけたカードに重ねると、届いた最高 Lv の名前と効果。見つけていないカードは出さない。
+	tiles["drill"].mouse_entered.emit()
+	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	_check(zukan.tip.visible and tip_text == ["ドリルラッシュ Lv2", Cards.describe("drill", 2)], "a found card shows its best level in a tip")
+	_check(zukan.tip.get_global_rect().end.x <= zukan.get_viewport_rect().size.x and zukan.tip.get_global_rect().end.y <= zukan.get_viewport_rect().size.y,
+		"the tip stays on the screen")
+	tiles["drill"].mouse_exited.emit()
+	_check(not zukan.tip.visible, "the tip goes away with the mouse")
+	# 上の端で一部だけ見えているタイルでも、吹き出しは画面の上からはみ出さない。スクロールしたら消す。
+	zukan.tip.show_card("drill", 2, Rect2(Vector2(100, -40), Vector2(80, 136)))
+	_check(zukan.tip.global_position.y >= 0.0, "a tip for a tile cut off at the top stays on the screen")
+	var scroll: ScrollContainer = zukan.get_node("Margin/Column/Scroll")
+	scroll.get_v_scroll_bar().value = 40.0
+	_check(not zukan.tip.visible, "scrolling the book hides the tip")
+	var unknown: CardView = tiles["phoenix"]
+	# 乗った音（0099）はつながるので、重ねて吹き出しが出ないことを見る。
+	unknown.mouse_entered.emit()
+	Audio.hover_at = -1000000
+	_check(not zukan.tip.visible, "a card not found yet shows no tip")
+	tiles["freeze"].mouse_entered.emit()
+	tiles["freeze"].pressed.emit()
+	_check(not zukan.tip.visible and zukan.get_node("%Detail").visible, "pressing a card still opens the levels window, without the tip")
 	zukan.queue_free()
 	MetaProgress.reset_progress()
 
@@ -1212,6 +1293,63 @@ func _run_sounds() -> void:
 	_check(break_sounds.size() == Rules.Block.size() - 1, "each material breaks with its own sound")
 
 
+## ボタンの押した音と乗った音（0099）: Audio が木に入ったボタンへつなぐ。
+func _run_button_sounds() -> void:
+	var played := func(sound: StringName, from: int) -> bool:
+		return Audio._next_player == (from + 1) % Audio.POOL_SIZE and _last_player().stream == Audio._streams[sound]
+	var root := Control.new()
+	add_child(root)
+	var button := Button.new()
+	button.pressed.connect(func() -> void: pass)
+	root.add_child(button)
+	var at := Audio._next_player
+	button.pressed.emit()
+	_check(played.call(&"menu_select", at), "pressing a button plays the press sound")
+	Audio.hover_at = -1000000
+	at = Audio._next_player
+	button.mouse_entered.emit()
+	_check(played.call(&"menu_hover", at), "hovering a button plays the hover sound")
+	at = Audio._next_player
+	button.mouse_entered.emit()
+	_check(Audio._next_player == at, "the hover sound waits a moment before playing again")
+	root.remove_child(button)
+	root.add_child(button)
+	at = Audio._next_player
+	button.pressed.emit()
+	_check(played.call(&"menu_select", at), "a button put back in the tree plays once")
+	button.disabled = true
+	Audio.hover_at = -1000000
+	at = Audio._next_player
+	button.mouse_entered.emit()
+	button.pressed.emit()
+	_check(Audio._next_player == at, "a disabled button stays quiet")
+	var idle := Button.new()
+	root.add_child(idle)
+	var own := Button.new()
+	own.set_meta(Audio.OWN_PRESS_SOUND, true)
+	own.pressed.connect(func() -> void: pass)
+	root.add_child(own)
+	at = Audio._next_player
+	idle.pressed.emit()
+	own.pressed.emit()
+	_check(Audio._next_player == at, "a button that does nothing, or plays its own sound, gets no press sound")
+	var card := CardView.new().setup(Cards.ALL[0], 1)
+	card.pressed.connect(func() -> void: pass)
+	root.add_child(card)
+	at = Audio._next_player
+	card.pressed.emit()
+	_check(played.call(&"card_select", at), "pressing a card plays the card sound")
+	Audio.hover_at = -1000000
+	at = Audio._next_player
+	card.mouse_entered.emit()
+	_check(played.call(&"card_hover", at), "hovering a card plays the card hover sound")
+	root.queue_free()
+
+
+func _last_player() -> AudioStreamPlayer:
+	return Audio._players[(Audio._next_player - 1 + Audio.POOL_SIZE) % Audio.POOL_SIZE]
+
+
 func _run_title_reset() -> void:
 	MetaProgress.best_phase = 9
 	MetaProgress.book = {"bless": 3}
@@ -1302,7 +1440,8 @@ func _run_tuning(title: Title) -> void:
 	_check(Tuning.is_changed("player_speed") and not row.reset.disabled, "the screen changes Rules")
 	var band: TuningBand = title._band
 	band.refresh()
-	_check(band.shown and title.get_node("Top").offset_top > 10.0, "the red band shows and the title moves below it")
+	_check(band.shown and title.get_node("Top").offset_top > 10.0 and title.get_node("%VersionLabel").offset_top == 10.0 + TuningBand.HEIGHT,
+		"the red band shows and the title and its version move below it")
 	row.reset.pressed.emit()
 	band.refresh()
 	_check(not Tuning.is_changed("player_speed") and not band.shown, "the row resets and the band goes away")
