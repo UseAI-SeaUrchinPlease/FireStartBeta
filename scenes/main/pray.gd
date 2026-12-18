@@ -1,17 +1,21 @@
 class_name Pray
 extends Control
-## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK か Esc、出し終えたあとの Space・Enter で閉じて closed を出す（#133）。
+## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK・Esc・出し終えたあとの Enter で閉じて closed を出す。
+## 「もう一度」か、出し終えて 0.3秒たったあとの Space で、閉じずに次の1枚を引く（again_pressed。0112）。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
 ## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
 ## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 ## デッキがいっぱいのとき（#150）は、窓の下の帯の上にデッキの枠を並べ、押した枠と入れ替える。OK は「入れない」になる。
+## 枠を押すか「入れない」で、枠の列を消して窓は開いたまま（0112）。選ばせている間は「もう一度」を押せない。
 
 ## 結果の窓を閉じた。
 signal closed
 ## デッキがいっぱいのとき、入れ替える枠を押した。
 signal slot_picked(slot: int)
+## 「もう一度」を押した（by_button はボタン、でなければ Space）。引けるかは Mining が決める（0112）。
+signal again_pressed(by_button: bool)
 
 const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
@@ -31,6 +35,8 @@ const SHAKE_PX := 4.0
 ## NEW の札の明滅（不透明度の下限と、1往復の秒数）。
 const NEW_DIM := 0.45
 const NEW_BLINK_SECONDS := 0.9
+## 出し終えてから、Space の「もう一度」を受けるまでの秒数（連打で灰を使い切らないように。0112）。
+const AGAIN_SECONDS := 0.3
 
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _presenting: Array[Tween] = []
@@ -47,13 +53,25 @@ var closeup: CardCloseup
 var _effects: Array[Node] = []
 ## 結果の窓の中の残りの灰（0071）。
 var _window_ash := AshCount.new()
+## Space の「もう一度」を受けるまでの残り秒数。見せている間は AGAIN_SECONDS に戻す。
+var _again_wait := AGAIN_SECONDS
+var _deny_tween: Tween
+## 揺らす前の「もう一度」の位置。揺れの途中でまた断っても、ここへ戻す。
+var _again_x := 0.0
 
 
 func _ready() -> void:
-	%OkButton.pressed.connect(close_results)
+	%OkButton.pressed.connect(_on_ok)
+	%AgainButton.pressed.connect(again_pressed.emit.bind(true))
+	# 灰が足りないときは断る音だけにするので、引けたときの押した音は Mining が鳴らす（0099 の PRAY と同じ）。
+	%AgainButton.set_meta(Audio.OWN_PRESS_SOUND, true)
 	%Bottom.add_child(_window_ash.setup(0, true))
 	_window_ash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	%Bottom.move_child(_window_ash, %OkButton.get_index())
+	%Bottom.move_child(_window_ash, %AgainButton.get_index())
+
+
+func _process(delta: float) -> void:
+	_again_wait = AGAIN_SECONDS if is_presenting() or closeup else maxf(_again_wait - delta, 0.0)
 
 
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
@@ -71,9 +89,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			skip_presentation()
 		return
-	# 出し終えたら Space・Enter で閉じる。Space を Mining の PRAY に渡さない。
-	# 枠を選ばせているときは、押し間違いで「入れない」にならないよう何もしない（#133）。
-	if event.is_action_pressed("ui_accept"):
+	# 出し終えたら Space で「もう一度」、Enter で閉じる（0112）。Space を Mining の PRAY に渡さない。
+	# 枠を選ばせているときは、押し間違いで引いたカードを失わないよう何もしない（#133）。
+	if event.is_action_pressed("pray") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		if not _choosing and _again_wait <= 0.0:
+			again_pressed.emit(false)
+	elif event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		if not _choosing:
 			# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
@@ -129,17 +151,58 @@ func offer_slots(deck: Array[String], cards: Dictionary) -> void:
 	column.add_child(row)
 	column.move_child(row, %Bottom.get_index())
 	%OkButton.text = "入れない"
+	%AgainButton.disabled = true
 	_choosing = true
 
 
 func _on_slot_pressed(slot: int) -> void:
-	# 演出の途中で押しても、入れ替えてから閉じる。
+	# 演出の途中で押しても入れ替える。窓は開いたまま（0112）。
 	slot_picked.emit(slot)
-	close_results()
+	_stop_choosing()
+
+
+## 選ばせている間の OK は「入れない」: 引いたカードは捨てて、窓は開いたまま（0112）。
+func _on_ok() -> void:
+	if _choosing:
+		_stop_choosing()
+	else:
+		close_results()
+
+
+## 枠の列を消し、OK と「もう一度」を戻す。
+func _stop_choosing() -> void:
+	var slots := %Bottom.get_parent().get_node_or_null("Slots")
+	if slots:
+		# 押した枠のボタンの pressed の途中なので、外してからあとで消す。
+		slots.get_parent().remove_child(slots)
+		slots.queue_free()
+	%OkButton.text = "OK [Enter]"
+	%AgainButton.disabled = false
+	_choosing = false
+
+
+## 灰が足りないときは「もう一度」を薄くする（押せる。押すと断る）。
+func dim_again(dim: bool) -> void:
+	%AgainButton.modulate.a = Hud.PRAY_DIM if dim else 1.0
+
+
+## 引けないときの「もう一度」: 左右に揺れて断る（HUD の PRAY と同じ）。
+func deny_again() -> void:
+	var button: Button = %AgainButton
+	if _deny_tween and _deny_tween.is_valid():
+		_deny_tween.kill()
+	else:
+		_again_x = button.position.x
+	_deny_tween = button.create_tween()
+	for offset: float in [Hud.DENY_SHAKE, -Hud.DENY_SHAKE, Hud.DENY_SHAKE / 2.0, 0.0]:
+		_deny_tween.tween_property(button, "position:x", _again_x + offset, 0.05)
 
 
 func show_results(result: Dictionary) -> void:
 	skip_presentation()
+	# 「もう一度」で出し直すとき、前の並べる続きを止める。
+	_run += 1
+	_again_wait = AGAIN_SECONDS
 	for child in %Results.get_children():
 		child.queue_free()
 	%InfoName.text = ""

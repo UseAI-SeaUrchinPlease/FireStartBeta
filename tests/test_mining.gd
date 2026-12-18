@@ -889,17 +889,27 @@ func _run_run_pray() -> void:
 	mining.pray()
 	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
 	mining.pray_window.skip_presentation()
-	var at := Audio._next_player
+	var window := mining.pray_window
+	# 出し終えて 0.3秒は、連打の Space でもう一度を引かない（0112）。
 	await _press_key(KEY_SPACE)
-	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and mining.ash == Gacha.cost(1) * 2,
-		"Space closes a shown result without pulling again")
+	_check(mining.pray_window == window and mining.ash == Gacha.cost(1) * 2, "Space right after the result shows does not pull again")
+	await get_tree().create_timer(Pray.AGAIN_SECONDS + 0.05).timeout
+	var music := Audio.music
+	await _press_key(KEY_SPACE)
+	_check(mining.pray_window == window and get_tree().paused and mining.ash == Gacha.cost(1) and Audio.music == music,
+		"Space on a shown result pulls once more in the same window")
+	window.skip_presentation()
+	var at := Audio._next_player
+	await _press_key(KEY_ENTER)
+	_check(not is_instance_valid(mining.pray_window) and not get_tree().paused and mining.ash == Gacha.cost(1),
+		"Enter closes a shown result without pulling again")
 	# 閉じたあとはランが動き、ほかの音も鳴るので、押した音の数だけを数える。
 	var presses := 0
 	var i := at
 	while i != Audio._next_player:
 		presses += int(Audio._players[i].stream == Audio._streams[&"menu_select"])
 		i = (i + 1) % Audio.POOL_SIZE
-	_check(presses == 1, "closing the result with Space plays the press sound once (%d)" % presses)
+	_check(presses == 1, "closing the result with Enter plays the press sound once (%d)" % presses)
 	# PRAY ボタンの押した音は Mining が鳴らす（0099）: 灰が足りなければ低い断る音だけ、引けたら押した音。
 	await get_tree().create_timer(Mining.PRAY_AGAIN_SECONDS).timeout
 	mining.ash = Gacha.cost(1) - 1
@@ -978,8 +988,11 @@ func _run_deck() -> void:
 	var kept := mining.deck.duplicate()
 	var cards_before := mining.cards.duplicate()
 	_check(not mining.deck.has(last_found[0]) and last_found[1] == 1, "a card left out still counts as found at Lv1")
-	window.close_results()
+	window.get_node("%OkButton").pressed.emit()
 	_check(mining.deck == kept and mining.cards == cards_before, "declining leaves the deck as it was")
+	_check(is_instance_valid(window) and not window.has_node("ResultLayer/Margin/Column/Slots") and window.get_node("%OkButton").text == "OK [Enter]"
+		and not window.get_node("%AgainButton").disabled, "declining keeps the window open for one more pull (0112)")
+	window.close_results()
 	for i in 40:
 		_pull(mining)
 		window = mining.pray_window
@@ -987,11 +1000,25 @@ func _run_deck() -> void:
 			break
 		window.close_results()
 	var old: String = mining.deck[2]
+	_check(window.get_node("%AgainButton").disabled, "one more pull waits while a slot is being picked")
 	(window.get_node("ResultLayer/Margin/Column/Slots").get_child(3) as Button).pressed.emit()
-	_check(not is_instance_valid(window) or window.is_queued_for_deletion(), "picking a slot closes the window")
+	_check(is_instance_valid(window) and not window.has_node("ResultLayer/Margin/Column/Slots") and not window.get_node("%AgainButton").disabled,
+		"picking a slot keeps the window open (0112)")
 	_check(mining.deck[2] != old and mining.cards.get(mining.deck[2]) == 1 and not mining.cards.has(old) and mining.deck.count(mining.deck[2]) == 1,
 		"the picked slot gets the new card at Lv1 and the old card is gone")
 	_check(mining.get_node("%PauseMenu").get_node("%AbilityList").get_child_count() == Rules.deck_slots, "the pause shows the deck")
+	# もう一度（0112）: 灰が足りなければ断って、灰も窓もそのまま。足りれば同じ窓で次を引く。
+	mining.ash = Gacha.cost(1) - 1
+	window.get_node("%AgainButton").pressed.emit()
+	_check(mining.pray_window == window and mining.ash == Gacha.cost(1) - 1 and window._deny_tween != null and window._deny_tween.is_valid(),
+		"one more pull without enough ash is refused with a shake")
+	mining.ash = Gacha.cost(1)
+	var pulls := mining._pulls
+	window.get_node("%AgainButton").pressed.emit()
+	_check(mining.pray_window == window and mining._pulls == pulls + 1 and mining.ash == 0 and window.get_node("%AgainButton").modulate.a < 1.0,
+		"one more pull draws in the same window and dims the button when the ash runs out")
+	window.close_results()
+	_check(mining.get_node("%Hud").deck_view._glow[2] > 0.0, "slots filled while the window was open light up after it closes")
 	mining.queue_free()
 
 	# 入れ替えで外れた時間で発動するカードは、もう発動しない。
@@ -1207,7 +1234,7 @@ func _run_closeup() -> void:
 	await _run_result_keys()
 
 
-## 結果の窓は、出し終えたら Space・Enter で閉じる。入れ替える枠を選ばせているときは閉じない（#133）。
+## 結果の窓は、出し終えたら Enter で閉じ、Space でもう一度（0112）。入れ替える枠を選ばせているときはどちらもしない（#133）。
 func _run_result_keys() -> void:
 	var pray: Pray = PRAY.instantiate()
 	add_child(pray)
@@ -1226,9 +1253,19 @@ func _run_result_keys() -> void:
 	await get_tree().create_timer(Pray.POP_SECONDS + 0.05).timeout
 	_check(not pray.is_presenting(), "a plain card is shown within the pop time")
 	var deck: Array[String] = ["drill", "blast", "chain", "freeze", "time"]
+	var again := [0]
+	pray.again_pressed.connect(func(_by_button: bool) -> void: again[0] += 1)
+	var space := InputEventAction.new()
+	space.action = "pray"
+	space.pressed = true
+	await get_tree().create_timer(Pray.AGAIN_SECONDS + 0.05).timeout
+	pray._input(space)
+	_check(again[0] == 1 and closed[0] == 1, "Space asks for one more pull on a shown result")
 	pray.offer_slots(deck, {})
 	pray._input(enter)
 	_check(closed[0] == 1 and pray.get_node("%ResultLayer").visible, "Enter does not decline while picking a slot")
+	pray._input(space)
+	_check(again[0] == 1, "Space does not pull again while picking a slot")
 	pray.close_results()
 	pray.queue_free()
 

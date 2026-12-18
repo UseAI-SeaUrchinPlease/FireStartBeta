@@ -80,8 +80,14 @@ theme_type_variation = &"Note"
 autowrap_mode = 3
 max_lines_visible = 2
 
+[node name="AgainButton" type="Button" parent="ResultLayer/Margin/Column/Bottom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+text = "もう一度 [Space]"
+
 [node name="OkButton" type="Button" parent="ResultLayer/Margin/Column/Bottom"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 0)
 layout_mode = 2
-text = "OK"
+text = "OK [Enter]"
