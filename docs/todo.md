@@ -69,5 +69,6 @@
 
 | 内容 | 分かっていること |
 |---|---|
+| リーダーボードの仕様（API の形・守り方・ログイン・順位・名前・登録できるラン・見る場所） | サーバーは [FireStartServer](https://github.com/naoto-anzai/FireStartServer) で作り、仕様もそちらで決める（[0112](decisions/0112-リーダーボードのサーバーは別リポジトリFireStartServerで作る.md)）。ゲーム側は API が決まってから [#154](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/154) で作る |
 | 数値設定を正式公開の前に外すか | 今はチームの調整用に、公開版でも隠しコマンドで開ける（[0059](decisions/0059-数値設定は隠しコマンドで開きRulesの数値を遊びながら直す.md)）。外すなら、開く入口を消すか、開発版だけに出す仕組みが要る |
 | 横スクロール版を FireStartAlpha の仕様にするかどうか | 今は案の段階（[0001](decisions/0001-横スクロール版の案を別リポジトリFireStartBetaで試す.md)） |
