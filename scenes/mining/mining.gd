@@ -857,7 +857,6 @@ func _end(cause: Cause) -> void:
 	set_process(false)
 	for piece in _flying.get_children():
 		piece.queue_free()
-	Audio.play(&"game_over")
 	finished.emit({
 		"cause": cause,
 		"phase": phase,

@@ -25,6 +25,7 @@ const MUSIC: Dictionary[StringName, float] = {
 	&"pray": -21.5,
 	&"pray2": -26.4,
 	&"theme": -20.3,
+	&"gameover": -16.6,
 }
 ## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
 const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
@@ -32,6 +33,8 @@ const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
 const TITLE_MUSIC := &"theme"
 ## ガチャの曲。開くたびにどちらかを選ぶ。
 const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
+## ゲームオーバーの画面の曲（0114）。繰り返さないジングルで、鳴り終えたら曲なしにする。
+const GAME_OVER_MUSIC := &"gameover"
 ## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
 const PAUSE_FADE_SECONDS := 0.2
 const SILENT_DB := -80.0
@@ -90,6 +93,7 @@ func _ready() -> void:
 		add_child(player)
 		_music_players[track] = player
 		_levels[track] = 0.0
+	_music_players[GAME_OVER_MUSIC].finished.connect(_on_game_over_music_finished)
 	load_settings()
 	# 画面ごとにつなぐと新しいボタンで書き忘れるので、木に入るボタンをここで見る（0099。MouseOnly と同じ）。
 	get_tree().node_added.connect(_on_node_added)
@@ -168,6 +172,28 @@ func play_title_music() -> void:
 
 func stop_music() -> void:
 	music = &""
+
+
+## ゲームオーバーの画面の曲を頭から鳴らす（0114）。ジングルなので、入れ替えのフェードで頭を弱めない。
+func play_game_over_music() -> void:
+	var player := _music_players[GAME_OVER_MUSIC]
+	player.stop()
+	music = GAME_OVER_MUSIC
+	_levels[GAME_OVER_MUSIC] = 1.0
+	# 鳴らす前に音量を当てる（止まっていた曲は無音にしてあるので、次の step まで待つと頭が消える）。
+	step(0.0)
+	player.play()
+
+
+## 鳴り終えたら曲なしにする。途中でほかの曲へ替えていたら触らない。
+func _on_game_over_music_finished() -> void:
+	if music == GAME_OVER_MUSIC:
+		music = &""
+
+
+## 効果音の長さ（秒）。ゲームオーバーの曲を効果音のあとに鳴らすのに使う。
+func sound_seconds(sound: StringName) -> float:
+	return _streams[sound].get_length()
 
 
 ## ラン中、ゲームの時間で毎フレーム呼ぶ。虹の間と、消えてから 2秒は dopa にする。
