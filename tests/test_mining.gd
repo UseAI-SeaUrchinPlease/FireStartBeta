@@ -1501,7 +1501,7 @@ func _mouse_drag(from: Vector2, to: Vector2) -> void:
 	await _mouse_button(to, false)
 
 
-## ホールド（#195）: 効かない、HUD・一時停止・ゲームオーバーに出す、同じカードを引けば Lv が上がる。
+## ホールド（#195）: ランに効かない、HUD・一時停止・ゲームオーバーに出す、同じカードを引けば Lv が上がる。
 func _run_hold() -> void:
 	var mining := _start({"meteor": 1})
 	var hold := mining.deck.size()
@@ -1509,7 +1509,7 @@ func _run_hold() -> void:
 	mining._show_deck()
 	_check(mining.get_node("%Hud").deck_view.held == "bless" and Cards.level(mining.cards, "bless") == 0, "the HUD shows the held card and it does not work")
 	var pause: PauseMenu = mining.get_node("%PauseMenu")
-	_check(pause.held_row.visible and pause.held_row.get_child(1).get_meta("id") == "bless"
+	_check(pause.held_row.visible and pause.held_row.get_child(0).text == "ホールド" and pause.held_row.get_child(1).get_meta("id") == "bless"
 		and not pause.get_node("%AbilityList").get_children().any(func(icon: Node) -> bool: return icon.get_meta("id", "") == "bless"),
 		"the pause shows the held card apart from the abilities")
 	mining.add_heat(Rules.target_heat(mining.phase))

@@ -268,10 +268,10 @@ func _slot_key(slot: int) -> String:
 ## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。
 func _show_hold_info(id: String) -> void:
 	if id == "":
-		%InfoName.text = "ホールド（効かない）"
+		%InfoName.text = "ホールド"
 		%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
 	else:
-		%InfoName.text += "　ホールド（効かない）"
+		%InfoName.text += "　ホールド"
 	# 引いて入ったカードがあればホールドは暗くしないが、使い切ったことは帯で伝える。
 	if _swaps_left <= 0:
 		%InfoEffect.text = "このフェーズはもう入れ替えた。" + %InfoEffect.text

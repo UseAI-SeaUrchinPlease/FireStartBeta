@@ -20,6 +20,8 @@ const GLOW_ALPHA := 0.7
 const HOLD_GAP := 8.0
 ## 暗く出す枠（入れ替えを使い切った結果の窓のホールド）に重ねる色。
 const DIM_COLOR := Color(0, 0, 0, 0.55)
+## 空いたホールドの点線の下に出す文字（HUD とゲームオーバー）。
+const HOLD_TEXT := "HOLD"
 
 ## 枠ごとのカードの id（空きは ""）と、カードの Lv。
 var deck: Array[String] = []
@@ -128,6 +130,9 @@ func _draw() -> void:
 		var id := id_at(i)
 		if id == "":
 			_dashed_rect(rect.grow(-LINE / 2.0))
+			# 空いたホールドの点線の下に「HOLD」（LvN と同じ位置。#204 のレビュー）。
+			if with_hold and i == deck.size():
+				_draw_under(font, rect, HOLD_TEXT)
 		else:
 			var card := Cards.find(id)
 			draw_rect(rect, FILL_COLOR)
@@ -135,10 +140,7 @@ func _draw() -> void:
 			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0)
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。
-			var at := Vector2(rect.position.x, rect.position.y + SLOT + LEVEL_HEIGHT - 1)
-			var text := Cards.level_text(id, levels.get(id, 1))
-			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
-			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
+			_draw_under(font, rect, Cards.level_text(id, levels.get(id, 1)))
 		# 入れ替えを使い切ったホールドは、押せないボタンのように暗くする。
 		if dimmed:
 			draw_rect(Rect2(rect.position, Vector2(SLOT, SLOT + LEVEL_HEIGHT)), DIM_COLOR)
@@ -146,6 +148,13 @@ func _draw() -> void:
 			draw_rect(rect.grow(-LINE / 2.0), Color.WHITE, false, LINE)
 		if _glow.size() > i and _glow[i] > 0.0:
 			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
+
+
+## 枠の下の真ん中に小さい文字（LvN・HOLD）。
+func _draw_under(font: Font, rect: Rect2, text: String) -> void:
+	var at := Vector2(rect.position.x, rect.position.y + SLOT + LEVEL_HEIGHT - 1)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
 
 
 ## i 番目の枠（LvN の行を除く）の、この部品の中の位置。
