@@ -298,6 +298,8 @@ func _run_tuning_deck() -> void:
 	mining.phase = best + 5
 	mining._end(Mining.Cause.GAVE_UP)
 	_check(MetaProgress.best_phase == best, "a picked run does not set the best phase")
+	_check(not Audio._players.any(func(player: AudioStreamPlayer) -> bool: return player.playing and player.stream == Audio._streams[&"game_over"]),
+		"the run ends without the game over sound, so the end does not come twice (0114)")
 	main.queue_free()
 	MetaProgress.reset_progress()
 
@@ -1421,13 +1423,12 @@ func _run_music() -> void:
 	Audio.stop_music()
 	Audio.step(Rules.music_fade_seconds)
 	_check(not Audio.music_playing(&"mining") and not Audio.music_playing(&"miningdopa"), "game over stops the music")
-	# ゲームオーバーの曲（0114）: 効果音が鳴り終えてから、頭からいきなり鳴らす。鳴り終えたら曲なし。
+	# ゲームオーバーの曲（0114）: ラン中の曲が消えきってから、頭からいきなり鳴らす。鳴り終えたら曲なし。効果音 game_over は鳴らさない。
 	var over: GameOver = GAME_OVER.instantiate()
 	add_child(over)
 	var jingle: AudioStreamPlayer = Audio._music_players[Audio.GAME_OVER_MUSIC]
 	_check(Audio.music == &"" and over.music_timer.get_parent() == over and not over.music_timer.is_stopped()
-		and is_equal_approx(over.music_timer.wait_time, maxf(Audio.sound_seconds(&"game_over"), Rules.music_fade_seconds))
-		and Audio.sound_seconds(&"game_over") > 0.5, "the game over song waits for the game over sound")
+		and is_equal_approx(over.music_timer.wait_time, Rules.music_fade_seconds), "the game over song waits only for the run music to fade")
 	over.music_timer.timeout.emit()
 	_check(Audio.music == Audio.GAME_OVER_MUSIC and jingle.playing and jingle.get_playback_position() < 0.5 and Audio.music_level(Audio.GAME_OVER_MUSIC) == 1.0
 		and is_equal_approx(jingle.volume_db, Audio.gain_db(Audio.GAME_OVER_MUSIC)), "the game over song starts from the top at full level")

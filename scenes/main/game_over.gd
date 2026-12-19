@@ -8,7 +8,7 @@ signal retry_pressed
 
 ## デッキの枠に重ねたときの吹き出し（0103）。テストが見る。
 var tip := CardTip.new()
-## 効果音のあとに曲を鳴らすまでの待ち（0114）。テストが見る。
+## ラン中の曲が消えてから曲を鳴らすまでの待ち（0114）。テストが見る。
 var music_timer := Timer.new()
 
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
@@ -19,11 +19,11 @@ const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 
 
 func _ready() -> void:
-	# ラン中の曲を消し、効果音 game_over が鳴り終えてから専用の曲を鳴らす（0114）。
+	# ラン中の曲を消し、消えきってから専用の曲を鳴らす（0114。効果音 game_over は鳴らさない）。
 	# ラン中の曲が消えきる前にも重ねない。待つ間に画面を離れたら、Timer ごと消えて鳴らさない。
 	Audio.stop_music()
 	music_timer.one_shot = true
-	music_timer.wait_time = maxf(Audio.sound_seconds(&"game_over"), Rules.music_fade_seconds)
+	music_timer.wait_time = Rules.music_fade_seconds
 	music_timer.timeout.connect(Audio.play_game_over_music)
 	add_child(music_timer)
 	music_timer.start()
