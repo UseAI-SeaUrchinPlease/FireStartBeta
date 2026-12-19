@@ -18,7 +18,7 @@ const GLOW_SECONDS := 0.6
 const GLOW_ALPHA := 0.7
 ## ホールドの枠とデッキの並びのあいだ（px）。
 const HOLD_GAP := 8.0
-## ホールドとデッキの入れ替えを使い切ったとき、ホールドの枠に重ねて暗くする色。
+## 暗く出す枠（入れ替えを使い切った結果の窓のホールド）に重ねる色。
 const DIM_COLOR := Color(0, 0, 0, 0.55)
 
 ## 枠ごとのカードの id（空きは ""）と、カードの Lv。
@@ -31,13 +31,13 @@ var _glow: Array[float] = []
 var _icons: Dictionary = {}
 ## 枠に重ねたときの吹き出し（0103）。ゲームオーバーの画面だけ渡す（ラン中はマウスで掘るので出さない）。
 var _tip: CardTip
-## マウスを重ねている枠と、押して選んだ枠（PRAY の結果の窓）。白い枠と黄色の枠で描く。なければ -1。
+## マウスを重ねている枠（PRAY の結果の窓）。白い枠で描く。なければ -1。
 var hovered := -1
-var selected := -1
-## ホールドの枠を出すか、ホールドしているカードの id（空きは ""）、ホールドの枠を薄く出すか（入れ替えを使い切った窓）。
+## ホールドの枠を出すか、ホールドしているカードの id（空きは ""）。
 var with_hold := false
 var held := ""
-var dim_hold := false
+## 全部の枠を暗く出す（PRAY の結果の窓で、入れ替えを使い切ったホールドの枠）。
+var dimmed := false
 
 
 func _ready() -> void:
@@ -140,10 +140,10 @@ func _draw() -> void:
 			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
 			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
 		# 入れ替えを使い切ったホールドは、押せないボタンのように暗くする。
-		if dim_hold and i == deck.size():
+		if dimmed:
 			draw_rect(Rect2(rect.position, Vector2(SLOT, SLOT + LEVEL_HEIGHT)), DIM_COLOR)
-		if i == selected or i == hovered:
-			draw_rect(rect.grow(-LINE / 2.0), Pray.TAG_COLOR if i == selected else Color.WHITE, false, LINE)
+		if i == hovered:
+			draw_rect(rect.grow(-LINE / 2.0), Color.WHITE, false, LINE)
 		if _glow.size() > i and _glow[i] > 0.0:
 			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
 

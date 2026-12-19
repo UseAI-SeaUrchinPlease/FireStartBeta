@@ -2,9 +2,9 @@ class_name Mining
 extends Node2D
 ## ランの状態（フェーズ・温度・残り時間・スクロール・ランの灰）を持ち、ゲームオーバーで finished を出す。
 ## ラン中の PRAY（#149）: Space か HUD のボタンで灰を払って1回引き、結果の窓を閉じるまでゲームを止める。
-## 効くのはデッキの枠に入れたカードだけ（#150）。引いたカードは空き枠へ左から入れ、いっぱいなら窓で入れ替える枠を選ばせる。
-## 窓では、引いて入ったカードを別の枠へ動かし、× でデッキのカードを外せる（#188）。
-## デッキの外にカードを1枚ホールドでき（効かない）、窓でデッキと入れ替えられる（1フェーズ Rules.hold_swaps 回まで。#195）。
+## 効くのはデッキの枠に入れたカードだけ（#150）。引いたカードは空き枠へ左から入れ、いっぱいなら窓の捨てる枠に置く（0127）。
+## デッキの外にカードを1枚ホールドできる（効かない。#195）。窓ではホールド・デッキ・捨てる枠のあいだをドラッグで動かす。
+## 窓の中の変更がランに効くのは、窓を閉じたとき（0127）。
 
 signal finished(result: Dictionary)
 ## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
@@ -90,8 +90,10 @@ var cards: Dictionary = {}
 var deck: Array[String] = []
 ## ホールドしているカード {id: レベル}（1枚まで。#195）。ランには効かないが、同じカードを引けば Lv が上がる。
 var held: Dictionary = {}
-## このフェーズで、あと何回ホールドとデッキを入れ替えられるか（#195）。フェーズの始めに Rules.hold_swaps に戻る。
+## このフェーズで、あと何回ホールドのカードとデッキのカードを入れ替えられるか（#195、0127）。フェーズの始めに Rules.hold_swaps に戻る。
 var swaps_left := 0
+## 結果の窓の捨てる枠のカード {id: レベル}（1枚まで。0127）。窓を閉じるか「もう一度」で捨てる。
+var discard: Dictionary = {}
 ## 見つけたことのあるカード（main.gd が図鑑の記録を入れる）。ここにないカードを引くと「NEW」と大写しになる。
 var seen: Dictionary = {}
 ## ランの灰（#149）。始めは Rules.run_start_ash、フェーズクリアでもらい、PRAY で払う。
@@ -146,12 +148,10 @@ var _pulls := 0
 var _got_rare := false
 ## 窓を閉じたら光らせる枠（窓を開いている間にカードが入った・Lv が上がった枠。0112）。
 var _glow_slots: Array[int] = []
-## デッキがいっぱいで、入れ替える枠を選ばせているカード。
-var _pending_id := ""
-## 結果の窓で今の1枚で入ったカード。窓ではこれだけ別の枠へ動かせる（#188）。なければ ""。
+## 結果の窓で今の1枚で入ったカード（空き枠か捨てる枠に入った新しいカード）。これが関わる入れ替えは回数を使わない（0127）。なければ ""。
 var _fresh := ""
-## 今の1枚で入ったカードが、もうデッキに入ったか。デッキに入ったときの効き（延長の秒数）は1枚につき1回だけ。
-var _fresh_entered := false
+## 結果の窓を初めて開いたときのデッキのカード。窓を閉じたとき、これと比べて効果を当て直す（0127）。
+var _window_cards: Dictionary = {}
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
 var _tick_wait := 0.0
 var _ticks := 0
@@ -221,10 +221,10 @@ func _ready() -> void:
 		$Ui.add_child(intro)
 
 
-## カードが変わったら（ランの始めと PRAY のあと）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
-## 延長は今のフェーズの残りにも足す（add_seconds が false なら足さない）。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
+## カードが変わったら（ランの始めと PRAY の結果の窓を閉じたとき）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
+## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
 ## 盤面の素材の率はこれから作る列から効く。
-func _apply_cards(old: Dictionary, add_seconds := true) -> void:
+func _apply_cards(old: Dictionary) -> void:
 	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
 	for block: Rules.Block in Cards.CRUSH_IDS:
 		_board.dig_time_rates[block] = Cards.dig_time_rate(cards, block)
@@ -232,8 +232,7 @@ func _apply_cards(old: Dictionary, add_seconds := true) -> void:
 	_dig_shape = Cards.range_shape(cards)
 	_drill_shape = Cards.drill_shape(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
-	if add_seconds:
-		time_left += maxf(0.0, Cards.extra_seconds(cards) - Cards.extra_seconds(old))
+	time_left += maxf(0.0, Cards.extra_seconds(cards) - Cards.extra_seconds(old))
 	# 入れ替えで外れたら待ちを 0 にして、もう発動させない。
 	_freeze_wait = _new_wait(_freeze_wait, Cards.freeze_interval(old), Cards.freeze_interval(cards))
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
@@ -275,10 +274,9 @@ func pray(by_button := false) -> void:
 	pray_window.z_index = 2
 	pray_window.closed.connect(_on_pray_closed)
 	pray_window.again_pressed.connect(_pray_again)
-	pray_window.slot_picked.connect(_place_pending)
 	pray_window.moved.connect(_move)
-	pray_window.removed.connect(_remove)
 	$Ui.add_child(pray_window)
+	_window_cards = cards.duplicate()
 	_draw_card()
 	get_tree().paused = true
 	Audio.play_run_pray_music()
@@ -292,6 +290,8 @@ func _pray_again(by_button: bool) -> void:
 		return
 	if by_button:
 		Audio.play(&"menu_select")
+	# 捨てる枠に残したカードは、次を引く前に捨てる（0127）。効果を当て直すのは窓を閉じたとき。
+	discard.clear()
 	_draw_card()
 
 
@@ -310,9 +310,9 @@ func _maxed() -> Array[String]:
 	return maxed
 
 
-## 灰を払って1枚引き、結果の窓に出す。デッキかホールドにあれば Lv が上がる。なければ空き枠の左から入れる。いっぱいなら窓で選ばせる。
+## 灰を払って1枚引き、結果の窓に出す。デッキかホールドにあれば Lv が上がる。なければ空き枠の左から入れ、いっぱいなら捨てる枠に置く。
+## ランに効かせるのは窓を閉じたとき（0127）。
 func _draw_card() -> void:
-	var before := cards.duplicate()
 	var ash_before := ash
 	var result := Gacha.pull(cards.merged(held), 1, rng, _pulls, _got_rare, _maxed())
 	_pulls += 1
@@ -324,28 +324,24 @@ func _draw_card() -> void:
 	if not picked:
 		card_found.emit(draw.id, draw.level)
 	_fresh = ""
-	_pending_id = ""
 	var slot := deck.size() if held.has(draw.id) else deck.find(draw.id)
 	if slot < 0:
+		_fresh = draw.id
 		slot = deck.find("")
 		if slot >= 0:
 			deck[slot] = draw.id
-			_fresh = draw.id
-			_fresh_entered = true
-	if slot == deck.size():
+	if slot < 0:
+		discard = {draw.id: draw.level}
+	elif slot == deck.size():
 		held[draw.id] = draw.level
 		_glow_slots.append(slot)
-	elif slot >= 0:
+	else:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
-		_apply_cards(before)
 	_hud.show_ash(ash)
 	pray_window.show_run_results(result, ash_before, ash)
 	pray_window.dim_again(ash < Gacha.cost(1))
 	_show_deck()
-	if slot < 0:
-		_pending_id = draw.id
-		pray_window.offer_slots()
 
 
 ## HUD・一時停止と、開いていれば結果の窓のデッキとホールドの枠を出し直す。
@@ -354,13 +350,15 @@ func _show_deck() -> void:
 	_hud.show_deck(deck, levels, _id_at(deck.size()))
 	_pause_menu.show_held(held)
 	if is_instance_valid(pray_window):
-		pray_window.show_deck(deck, levels, _id_at(deck.size()), _fresh, swaps_left)
+		levels.merge(discard)
+		pray_window.show_deck(deck, levels, _id_at(deck.size()), _id_at(deck.size() + 1), _fresh, swaps_left)
 
 
-## その枠のカードの id。ホールドの枠は deck.size()。空きは ""。
+## その枠のカードの id。ホールドの枠は deck.size()、捨てる枠は deck.size() + 1。空きは ""。
 func _id_at(slot: int) -> String:
-	if slot == deck.size():
-		return "" if held.is_empty() else held.keys()[0]
+	if slot >= deck.size():
+		var box := held if slot == deck.size() else discard
+		return "" if box.is_empty() else box.keys()[0]
 	return deck[slot]
 
 
@@ -368,6 +366,9 @@ func _on_pray_closed() -> void:
 	pray_window.queue_free()
 	pray_window = null
 	_fresh = ""
+	# 捨てる枠に残ったカードを捨て、窓を開いたときのデッキと比べて効果を当て直す（0127）。
+	discard.clear()
+	_apply_cards(_window_cards)
 	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
 	Audio.resume_run_music()
@@ -388,48 +389,38 @@ func _grow_deck() -> void:
 			_hud.deck_view.glow(slot)
 
 
-## デッキがいっぱいのとき、選んだ枠（ホールドの枠も。#195）のカードを外して引いたカードを Lv1 で入れる。外したカードは消える。
-## 窓の × で空けた枠を選んだときは、そのまま入れる。入れたカードは窓でまた動かせる（#188）。
-func _place_pending(slot: int) -> void:
-	var before := cards.duplicate()
-	_take(slot)
-	_put(slot, [_pending_id, 1])
-	_fresh = _pending_id
-	_fresh_entered = slot != deck.size()
-	_pending_id = ""
-	_glow_slots.append(slot)
-	_apply_cards(before)
-	_show_deck()
-
-
-## 結果の窓でカードを動かす。引いて入ったカードなら、行き先（ホールドも）にあったカードは捨てる（#188）。
-## ほかはホールドとデッキの入れ替えで、このフェーズの回数を1つ使う（#195）。ホールドから戻したカードは、デッキに入ったのと同じに効く。
-## 引いて入ったカードをホールドとデッキのあいだで動かしても、延長の秒数は1回しか足さない。
+## 結果の窓で from の枠のカードを to の枠に落とした（0127）。カードの入った枠なら入れ替わり、空いた枠ならそこへ動く。
+## 回数を使うのは、ホールドのカードとデッキのカードが入れ替わるときだけ（今の1枚で引いたカードが関わるときは使わない）。
+## 使い切っていたら動かさず、窓の帯で知らせる。ランに効かせるのは窓を閉じたとき。
 func _move(from: int, to: int) -> void:
-	var swap := _id_at(from) != _fresh
-	if swap and swaps_left <= 0:
+	var a := _id_at(from)
+	var b := _id_at(to)
+	if from == to or a == "":
 		return
-	var before := cards.duplicate()
+	var hold := deck.size()
+	var counted := b != "" and a != _fresh and b != _fresh and ((from == hold and to < hold) or (to == hold and from < hold))
+	if counted and swaps_left <= 0:
+		if is_instance_valid(pray_window):
+			pray_window.refuse_swap()
+		return
 	var card := _take(from)
 	var other := _take(to)
 	_put(to, card)
-	if swap:
-		_put(from, other)
+	_put(from, other)
+	if counted:
 		swaps_left -= 1
-		_glow_slots.append(from)
-	_glow_slots.append(to)
-	_apply_cards(before, swap or not _fresh_entered)
-	if _fresh != "" and _id_at(deck.size()) != _fresh:
-		_fresh_entered = true
+	_glow_slots.append_array([from, to])
 	_show_deck()
 
 
 ## その枠のカードを取り出して枠を空ける。[id, Lv]（空きは ["", 0]）。
 func _take(slot: int) -> Array:
 	var id := _id_at(slot)
-	var level: int = cards.merged(held).get(id, 0)
+	var level: int = cards.merged(held).merged(discard).get(id, 0)
 	if slot == deck.size():
 		held.clear()
+	elif slot > deck.size():
+		discard.clear()
 	else:
 		cards.erase(id)
 		deck[slot] = ""
@@ -441,20 +432,11 @@ func _put(slot: int, card: Array) -> void:
 		return
 	if slot == deck.size():
 		held = {card[0]: card[1]}
+	elif slot > deck.size():
+		discard = {card[0]: card[1]}
 	else:
 		deck[slot] = card[0]
 		cards[card[0]] = card[1]
-
-
-## 結果の窓の × で、デッキの枠のカードを外して捨てる（#188）。効果は入れ替えで外れたときと同じく消える。
-func _remove(slot: int) -> void:
-	var before := cards.duplicate()
-	if deck[slot] == _fresh:
-		_fresh = ""
-	cards.erase(deck[slot])
-	deck[slot] = ""
-	_apply_cards(before)
-	_show_deck()
 
 
 ## 数値設定のデッキの欄で枠を直した（0111）。id が空なら空き枠にする。すぐ効かせ、このランは記録しない印を付ける。
