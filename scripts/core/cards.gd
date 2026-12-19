@@ -26,7 +26,7 @@ const BLOCK_NAMES: Dictionary[Rules.Block, String] = {
 ## 試作の定義順。あとから足したカードは、近いカードの次か各レア度の最後に置く。id はセーブに書くので変えない。
 const ALL: Array[Dictionary] = [
 	{"id": "mspd", "name": "採掘速度", "rarity": "N"},
-	{"id": "range", "name": "採掘範囲", "rarity": "N"},
+	{"id": "chain", "name": "連鎖", "rarity": "N"},
 	{"id": "move", "name": "軽い足取り", "rarity": "N"},
 	{"id": "wood", "name": "木の目利き", "rarity": "N"},
 	{"id": "stoneb", "name": "石の目利き", "rarity": "N"},
@@ -41,7 +41,7 @@ const ALL: Array[Dictionary] = [
 	{"id": "spark", "name": "火の粉", "rarity": "R"},
 	{"id": "streak", "name": "連続採掘", "rarity": "R"},
 	{"id": "dia", "name": "ダイヤの輝き", "rarity": "R"},
-	{"id": "chain", "name": "連鎖", "rarity": "R"},
+	{"id": "range", "name": "採掘範囲", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
 	{"id": "crushg", "name": "金砕き", "rarity": "R"},
 	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
@@ -83,8 +83,27 @@ static func level(cards: Dictionary, id: String) -> int:
 	return cards.get(id, 0)
 
 
+## 不死鳥は Lv の代わりに残りの回数を持つ（0120）。数は {id: レベル} の辞書にそのまま入れ、出すときだけ「×N」にする。
+## デッキの枠・一時停止・吹き出し・図鑑の小窓の「LvN」。
+static func level_text(id: String, lv: int) -> String:
+	return "×%d" % lv if id == "phoenix" else "Lv%d" % lv
+
+
+## カードの絵と PRAY の「Lv.n」。上限は「MAX」。不死鳥は ×5 も「×5」のまま。
+static func art_level_text(id: String, lv: int) -> String:
+	if id == "phoenix":
+		return level_text(id, lv)
+	return "MAX" if lv >= MAX_LEVEL else "Lv.%d" % lv
+
+
+## N の11枚（連鎖のほかの N）の式に入れる Lv（0119）。持っていれば Lv+1（Lv1 で前の Lv2 の値）、なければ 0。
+static func n_level(cards: Dictionary, id: String) -> int:
+	var lv := level(cards, id)
+	return lv + 1 if lv > 0 else 0
+
+
 static func dig_speed(cards: Dictionary) -> float:
-	return 1.0 + 0.2 * level(cards, "mspd")
+	return 1.0 + 0.2 * n_level(cards, "mspd")
 
 
 static func range_shape(cards: Dictionary) -> Array[Vector2i]:
@@ -111,35 +130,36 @@ static func _steps_shape(steps: int) -> Array[Vector2i]:
 
 
 static func move_speed(cards: Dictionary) -> float:
-	return 1.0 + 0.1 * level(cards, "move")
+	return 1.0 + 0.1 * n_level(cards, "move")
 
 
 static func heat_bonus(cards: Dictionary, block: Rules.Block) -> float:
 	match block:
 		Rules.Block.WOOD:
-			return level(cards, "wood")
+			return n_level(cards, "wood")
 		Rules.Block.STONE:
-			return level(cards, "stoneb")
+			return n_level(cards, "stoneb")
 		Rules.Block.COPPER:
-			return level(cards, "copperb")
+			return n_level(cards, "copperb")
 	return 0.0
 
 
 static func extra_seconds(cards: Dictionary) -> float:
-	return level(cards, "time")
+	return n_level(cards, "time")
 
 
 static func scroll_rate(cards: Dictionary) -> float:
-	return maxf(0.5, 1.0 - 0.03 * level(cards, "wind"))
+	return maxf(0.5, 1.0 - 0.03 * n_level(cards, "wind"))
 
 
 static func ash_multiplier(cards: Dictionary) -> float:
-	return 1.0 + 0.1 * level(cards, "ash") + 0.25 * level(cards, "ashr")
+	return 1.0 + 0.1 * n_level(cards, "ash") + 0.25 * level(cards, "ashr")
 
 
-## その素材の採掘時間に掛ける倍率（砕きのカード）。
+## その素材の採掘時間に掛ける倍率（砕きのカード）。N の砕き（木・石・銅）だけ n_level を使う（0119）。
 static func dig_time_rate(cards: Dictionary, block: Rules.Block) -> float:
-	return 1.0 - 0.12 * level(cards, CRUSH_IDS.get(block, ""))
+	var id: String = CRUSH_IDS.get(block, "")
+	return 1.0 - 0.12 * (n_level(cards, id) if find(id).get("rarity") == "N" else level(cards, id))
 
 
 static func pieces(cards: Dictionary) -> int:
@@ -266,9 +286,9 @@ static func abilities(cards: Dictionary) -> Array[Dictionary]:
 static func book_lines(card: Dictionary, lv: int) -> PackedStringArray:
 	if lv <= 0:
 		return PackedStringArray(["%s　%s　未発見" % [card.rarity, HIDDEN]])
-	var result := PackedStringArray(["%s　%s　Lv%d" % [card.name, card.rarity, lv]])
+	var result := PackedStringArray(["%s　%s　%s" % [card.name, card.rarity, level_text(card.id, lv)]])
 	for i in range(1, MAX_LEVEL + 1):
-		result.append("%sLv%d　%s" % ["▶" if i == lv else "　", i, describe(card.id, i) if i <= lv else HIDDEN])
+		result.append("%s%s　%s" % ["▶" if i == lv else "　", level_text(card.id, i), describe(card.id, i) if i <= lv else HIDDEN])
 	return result
 
 
@@ -279,11 +299,11 @@ static func describe(id: String, lv: int) -> String:
 		return "%sの採掘時間 -%d%%" % [BLOCK_NAMES[crushed], roundi(100.0 * (1.0 - dig_time_rate(only, crushed)))]
 	match id:
 		"mspd":
-			return "採掘速度 +%d%%" % (20 * lv)
+			return "採掘速度 +%d%%" % roundi(100.0 * (dig_speed(only) - 1.0))
 		"range":
 			return "一度に掘る範囲 %dマス" % range_shape(only).size()
 		"move":
-			return "移動速度 +%d%%" % (10 * lv)
+			return "移動速度 +%d%%" % roundi(100.0 * (move_speed(only) - 1.0))
 		"wood":
 			return "木の温度 %d℃" % roundi(Rules.heat[Rules.Block.WOOD] + heat_bonus(only, Rules.Block.WOOD))
 		"stoneb":
@@ -291,11 +311,11 @@ static func describe(id: String, lv: int) -> String:
 		"copperb":
 			return "銅の温度 %d℃" % roundi(Rules.heat[Rules.Block.COPPER] + heat_bonus(only, Rules.Block.COPPER))
 		"time":
-			return "制限時間 +%d秒" % lv
+			return "制限時間 +%d秒" % roundi(extra_seconds(only))
 		"wind":
 			return "スクロール速度 -%d%%" % roundi(100.0 * (1.0 - scroll_rate(only)))
 		"ash":
-			return "獲得する灰 +%d%%" % (10 * lv)
+			return "獲得する灰 +%d%%" % (10 * n_level(only, id))
 		"bless":
 			return "1ブロックで%d個ドロップ" % pieces(only)
 		"spark":

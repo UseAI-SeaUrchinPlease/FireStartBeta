@@ -89,21 +89,29 @@ func _init() -> void:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
 			described = described and Cards.describe(card.id, lv) != ""
 	_check(described, "every card describes every level")
-	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.4), "stone crusher Lv5 cuts 60%")
+	# N の11枚は Lv1 で前の Lv2 の値、Lv5 で前の Lv6 の値。持っていなければ効かない（0119）。
+	_check(is_equal_approx(Cards.dig_speed({"mspd": 1}), 1.4) and is_equal_approx(Cards.dig_speed({"mspd": 5}), 2.2) and Cards.dig_speed({}) == 1.0,
+		"dig speed Lv1 is the old Lv2 and Lv5 the old Lv6")
+	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.28), "stone crusher Lv5 cuts 72%")
 	_check(Cards.dig_time_rate({"crush": 5}, Rules.Block.COPPER) == 1.0, "stone crusher leaves copper alone")
 	var crushers := {"crushw": Rules.Block.WOOD, "crush": Rules.Block.STONE, "crushc": Rules.Block.COPPER,
 		"crushg": Rules.Block.GOLD, "crushd": Rules.Block.DIAMOND}
 	var crushers_ok := true
 	for id: String in crushers:
-		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), 0.76)
-	_check(crushers_ok, "every material has its own crusher")
+		# 金砕き（R）・ダイヤ砕き（SR）は前の式のまま。
+		var rate := 0.76 if id in ["crushg", "crushd"] else 0.64
+		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), rate)
+	_check(crushers_ok, "every material has its own crusher, and only the N ones got stronger")
 	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
 		"harder materials have rarer crushers")
-	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
-	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
-	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
+	# 採掘範囲は R、連鎖は N（0118）。入れ替えても枚数は N 12・R 7 のまま。
+	_check(Cards.find("range").rarity == "R" and Cards.find("chain").rarity == "N"
+		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 7, "range is R and chain is N, with 12 N and 7 R cards")
+	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.82), "tailwind Lv5 slows the scroll by 18%")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 3.0, "wood eye adds to wood")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
-	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.35), "both ash cards add up")
+	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.45), "both ash cards add up, and only the N one got stronger")
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
@@ -112,6 +120,13 @@ func _init() -> void:
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
 	_check(Cards.sanitize(null) == {}, "an old save has no cards")
+	# 不死鳥は Lv の代わりに残りの回数を「×N」で出す（0120）。
+	_check(Cards.level_text("phoenix", 3) == "×3" and Cards.level_text("mspd", 3) == "Lv3"
+		and Cards.art_level_text("phoenix", 5) == "×5" and Cards.art_level_text("mspd", 5) == "MAX" and Cards.art_level_text("mspd", 2) == "Lv.2",
+		"the phoenix shows its count as xN where other cards show a level")
+	var phoenix_lines := Cards.book_lines(Cards.find("phoenix"), 2)
+	_check(phoenix_lines[0] == "不死鳥　SSR　×2" and phoenix_lines[2].begins_with("▶×2") and phoenix_lines[5].begins_with("　×5"),
+		"the book lists the phoenix by count")
 
 	var pierced := Cards.range_shape({"pierce": 1})
 	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
@@ -137,7 +152,7 @@ func _init() -> void:
 		elif i >= 160:
 			late_copper += count
 	_check(late_copper > early_copper, "copper grows deeper in")
-	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 3.0, "copper eye adds to copper")
+	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 4.0, "copper eye adds to copper")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 

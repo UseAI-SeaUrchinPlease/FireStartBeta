@@ -212,6 +212,8 @@ func _refresh_deck() -> void:
 			var other: String = Cards.ALL[i].id
 			pick.set_item_disabled(i + 1, other != id and _deck.has(other))
 		level.set_value_no_signal(maxi(1, Cards.level(_cards, id)))
+		# 不死鳥の数は残りの回数（0120）。
+		level.prefix = "×" if id == "phoenix" else ""
 		level.editable = id != ""
 
 

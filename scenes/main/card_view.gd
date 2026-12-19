@@ -38,7 +38,7 @@ static func frame_for(rarity: String) -> Texture2D:
 	return load("res://images/cards/frame_%s.png" % rarity)
 
 
-## lv が 0 なら伏せる。level_text は Lv の行（空なら「Lv.n」か「MAX」）。
+## lv が 0 なら伏せる。level_text は Lv の行（空なら「Lv.n」か「MAX」。不死鳥は「×N」）。
 func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	set_meta("id", card.id)
 	custom_minimum_size = SIZE
@@ -76,7 +76,7 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	name_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.45) if hidden else ART_TEXT)
 	add_child(name_label)
 	if level_text == "" and not hidden:
-		level_text = "MAX" if lv >= Cards.MAX_LEVEL else "Lv.%d" % lv
+		level_text = Cards.art_level_text(card.id, lv)
 	level_label.text = level_text
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM

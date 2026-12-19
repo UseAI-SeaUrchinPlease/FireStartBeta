@@ -108,7 +108,7 @@ func _draw() -> void:
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。
 			var at := Vector2(rect.position.x, rect.position.y + SLOT + LEVEL_HEIGHT - 1)
-			var text := "Lv%d" % levels.get(id, 1)
+			var text := Cards.level_text(id, levels.get(id, 1))
 			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
 			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
 		if _glow.size() > i and _glow[i] > 0.0:

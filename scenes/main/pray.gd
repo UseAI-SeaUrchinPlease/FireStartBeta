@@ -380,7 +380,8 @@ func _tile(draw: Dictionary) -> CardView:
 	if draw.level <= 1:
 		return tile
 	var tag := Label.new()
-	tag.text = "UP"
+	# 不死鳥は Lv でなく回数が1つ増える（0120）。
+	tag.text = "+1" if draw.id == "phoenix" else "UP"
 	tag.add_theme_font_size_override("font_size", 10)
 	tag.add_theme_color_override("font_color", TAG_COLOR)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -394,7 +395,7 @@ func _tile(draw: Dictionary) -> CardView:
 ## 下の帯に、カードの名前と Lv、引いた時点の Lv の効果を出す。
 func show_info(draw: Dictionary) -> void:
 	var card := Cards.find(draw.id)
-	var level := "MAX" if draw.level >= Cards.MAX_LEVEL else "Lv.%d" % draw.level
+	var level := Cards.art_level_text(draw.id, draw.level)
 	%InfoName.text = "%s　%s %s" % [card.name, card.rarity, level]
 	%InfoName.add_theme_color_override("font_color", RARITY_COLORS[card.rarity])
 	%InfoEffect.text = Cards.describe(draw.id, draw.level)
