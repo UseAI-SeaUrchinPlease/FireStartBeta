@@ -83,11 +83,20 @@ grow_horizontal = 0
 [node name="TimeLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Number"
+theme_type_variation = &"BigNumber"
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "残り 30秒"
 horizontal_alignment = 2
+
+[node name="TimeGauge" type="ProgressBar" parent="Ui/Hud/TopRight"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+step = 0.0
+show_percentage = false
 
 [node name="PhaseLabel" type="Label" parent="Ui/Hud/TopRight"]
 unique_name_in_owner = true

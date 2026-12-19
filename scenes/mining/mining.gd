@@ -77,6 +77,8 @@ var phase := 1
 var heat := 0.0
 var total_heat := 0.0
 var time_left := Rules.phase_seconds
+## 残り秒数のゲージのいっぱい: フェーズの始めの制限時間（延長を含む）。途中で増えても変えない（0113）。
+var time_full := Rules.phase_seconds
 var elapsed := 0.0
 var scroll_x := 0.0
 ## デッキに入っているカード {id: レベル}。効くのはこれだけ。ラン中の PRAY で増える。
@@ -178,6 +180,7 @@ func _ready() -> void:
 	_phase_base = Rules.phase_seconds
 	time_left = _phase_base
 	_apply_cards({})
+	time_full = time_left
 	for id: String in cards:
 		deck.append(id)
 		seen[id] = true
@@ -437,11 +440,16 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る（0056）。
 	if hovered != NO_CELL and _drill_left > 0.0:
 		dug = _drill(hovered)
+	# 採掘範囲の線（#189）は盤面の上下の外を切った形で囲む。HUD の上（NO_CELL）では出さない。
+	var range_cells: Array[Vector2i] = []
 	if hovered != NO_CELL:
 		var amount := delta * dig_rate()
 		# 範囲の各マスがそれぞれ1マス分の速さで進む。カーソルが空きマスでも範囲のブロックは掘る。
 		for offset in _dig_shape:
 			dug = _board.dig(hovered + offset, amount) or dug
+			if hovered.y + offset.y >= 0 and hovered.y + offset.y < ColumnGenerator.ROWS:
+				range_cells.append(hovered + offset)
+	_effects.range_outline = Effects.perimeter(range_cells)
 	_last_hovered = hovered
 	# 掘ったあとに戻すので、このフレームに掘ったマスは戻らない（0082、#175）。
 	_board.restore(delta)
@@ -492,6 +500,7 @@ func add_heat(amount: float) -> void:
 			_erupt()
 		_phase_base = Rules.phase_seconds
 		time_left = _phase_seconds()
+		time_full = time_left
 		_perfect_done = false
 		_sand_added = 0.0
 		Audio.play(&"phase_clear")
@@ -885,7 +894,7 @@ func _refresh() -> void:
 	_campfire.ratio = heat / Rules.target_heat(phase)
 	_campfire.momentum = momentum()
 	_check_blaze(_campfire.momentum)
-	_hud.show_state(heat, Rules.target_heat(phase), time_left, phase, _scroll_speed() / Rules.base_scroll_speed, warning_level())
+	_hud.show_state(heat, Rules.target_heat(phase), time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed, warning_level())
 
 
 func _phase_seconds() -> float:
