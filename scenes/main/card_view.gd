@@ -29,17 +29,21 @@ static func icon_for(id: String) -> Texture2D:
 	return load("res://images/cards/icon_%s.png" % ICON_STAND_IN.get(id, id))
 
 
+func _init() -> void:
+	# 押した音と乗った音はカードの音（0099）。
+	add_to_group(Audio.CARD_GROUP)
+
+
 static func frame_for(rarity: String) -> Texture2D:
 	return load("res://images/cards/frame_%s.png" % rarity)
 
 
-## lv が 0 なら伏せる。level_text は Lv の行（空なら「Lv.n」か「MAX」）。
+## lv が 0 なら伏せる。level_text は Lv の行（空なら「Lv.n」か「MAX」。不死鳥は「×N」）。
 func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	set_meta("id", card.id)
 	custom_minimum_size = SIZE
 	size = SIZE
-	focus_mode = Control.FOCUS_ALL
-	# 枠の絵が見た目なので、テーマの灰の枠と塗りは出さない。ホバーと選択は白い枠（選択はテーマの focus で点滅。0058）。
+	# 枠の絵が見た目なので、テーマの灰の枠と塗りは出さない。ホバーは白い枠（0058）。
 	var none := StyleBoxEmpty.new()
 	var white := StyleBoxFlat.new()
 	white.draw_center = false
@@ -72,7 +76,7 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	name_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.45) if hidden else ART_TEXT)
 	add_child(name_label)
 	if level_text == "" and not hidden:
-		level_text = "MAX" if lv >= Cards.MAX_LEVEL else "Lv.%d" % lv
+		level_text = Cards.art_level_text(card.id, lv)
 	level_label.text = level_text
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM

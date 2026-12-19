@@ -10,7 +10,15 @@ const ROWS: Array[Dictionary] = [
 	{"key": "phase_seconds", "label": "フェーズの長さ（秒）", "step": 1.0, "min": 1.0, "note": "次のフェーズから効く"},
 	{"key": "base_scroll_speed", "label": "スクロールの速さ（px/秒）", "step": 1.0, "min": 1.0},
 	{"key": "player_speed", "label": "移動速度（px/秒）", "step": 5.0, "min": 5.0, "note": "ラン中は閉じたときに効く"},
-	{"key": "start_ash", "label": "新しいセーブの灰", "step": 1.0, "min": 0.0, "note": "次のデータ初期化から効く"},
+	{"key": "run_start_ash", "label": "ランの始めの灰", "step": 1.0, "min": 0.0, "note": "次のランから効く"},
+	{"key": "clear_ash_base", "label": "クリアの灰・基本", "step": 0.5, "min": 0.0},
+	{"key": "clear_ash_per_second", "label": "クリアの灰・残り1秒ごと", "step": 0.1, "min": 0.0},
+	{"key": "clear_ash_per_phase", "label": "クリアの灰・フェーズごと", "step": 0.1, "min": 0.0},
+	{"key": "pray_cost", "label": "PRAY 1回の灰", "step": 1.0, "min": 1.0, "note": "ラン中は閉じたときに HUD の値段も変わる"},
+	{"key": "deck_slots", "label": "デッキの最初の枠", "step": 1.0, "min": 1.0, "note": "次のランから効く"},
+	{"key": "deck_slot_every", "label": "デッキの枠を増やす間（フェーズ）", "step": 1.0, "min": 1.0, "note": "次にフェーズが進んだときから効く"},
+	{"key": "deck_slot_cap", "label": "デッキの枠の上限", "step": 1.0, "min": 1.0, "note": "次にフェーズが進んだときから効く"},
+	{"key": "hold_swaps", "label": "ホールドとデッキの入れ替え（1フェーズの回数）", "step": 1.0, "min": 0.0, "note": "次のフェーズから効く"},
 	{"key": "rush_rate", "label": "急スクロールの倍率", "step": 0.5, "min": 1.0},
 	{"key": "rush_ramp_seconds", "label": "急スクロールの上げ下げ（秒）", "step": 0.1, "min": 0.0},
 	{"key": "freeze_start_ratio", "label": "氷結が止める割合", "step": 0.05, "min": 0.0, "max": 1.0},
@@ -24,6 +32,7 @@ const ROWS: Array[Dictionary] = [
 	{"key": "music_fade_seconds", "label": "BGM の入れ替え（秒）", "step": 0.1, "min": 0.1},
 	{"key": "rainbow_music_hold_seconds", "label": "虹のあと盛り上がる曲を続ける（秒）", "step": 0.5, "min": 0.0},
 	{"key": "music_pause_db", "label": "一時停止で BGM を絞る（dB）", "step": 1.0, "min": -60.0, "max": 0.0},
+	{"key": "restore_delay", "label": "掘るのをやめたマスが戻り始める（秒）", "step": 0.1, "min": 0.0},
 	{"key": "dig_seconds.WOOD", "label": "掘る時間・木（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.STONE", "label": "掘る時間・石（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.COPPER", "label": "掘る時間・銅（秒）", "step": 0.05, "min": 0.05},
@@ -40,6 +49,7 @@ const CHECKS: Array[Dictionary] = [
 	{"high": "freeze_start_ratio", "low": "freeze_thaw_ratio", "text": "止める割合 ≥ 解く割合 にしないと、止める・解くが毎フレーム入れ替わる"},
 	{"high": "warning_seconds", "low": "warning_edge_seconds", "text": "画面の縁は文字より後（残り秒が小さい）にする"},
 	{"high": "warning_tick_slow", "low": "warning_tick_fast", "text": "終わりの間隔は始め以下にする"},
+	{"high": "deck_slot_cap", "low": "deck_slots", "text": "最初の枠は上限以下にする"},
 ]
 
 ## Rules の static var を名前で読み書きするため、クラスではなくスクリプトとして持つ。

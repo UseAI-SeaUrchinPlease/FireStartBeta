@@ -5,7 +5,8 @@ extends Node
 const SOUNDS: Array[StringName] = [
 	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
-	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"feed", &"blaze",
+	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze", &"perfect",
+	&"menu_hover", &"card_select", &"card_hover",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
@@ -24,6 +25,7 @@ const MUSIC: Dictionary[StringName, float] = {
 	&"pray": -21.5,
 	&"pray2": -26.4,
 	&"theme": -20.3,
+	&"gameover": -16.6,
 }
 ## ラン中の曲。虹の間は dopa に入れ替え、mining は絞って鳴らし続ける（戻ったら続きから）。
 const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
@@ -31,6 +33,8 @@ const RUN_MUSIC: Array[StringName] = [&"mining", &"miningdopa"]
 const TITLE_MUSIC := &"theme"
 ## ガチャの曲。開くたびにどちらかを選ぶ。
 const PRAY_MUSIC: Array[StringName] = [&"pray", &"pray2"]
+## ゲームオーバーの画面の曲（0114）。繰り返さないジングルで、鳴り終えたら曲なしにする。
+const GAME_OVER_MUSIC := &"gameover"
 ## 一時停止に入る・出るときに音量を変える秒数。入れ替えの秒数などは Rules（数値設定で直せる）。
 const PAUSE_FADE_SECONDS := 0.2
 const SILENT_DB := -80.0
@@ -40,6 +44,12 @@ const VOLUME_BUSES: Dictionary[String, StringName] = {"master": &"Master", "bgm"
 ## BGM・効果音は 50% が今までの大きさで、100% は約 +6dB（そろえたあとの一番大きい所が −7.5dB 前後なので、1つの音では割れない）。
 const DEFAULT_VOLUMES: Dictionary[String, int] = {"master": 100, "bgm": 50, "se": 50}
 const SETTINGS_PATH := "user://settings.json"
+## カードの押した音・乗った音を鳴らすもの（0099）の group。カードの絵（CardView）、デッキの枠、一時停止の能力のアイコン。
+const CARD_GROUP := &"card_sound"
+## 押した音を自分で鳴らすボタンに付ける meta（0099）。キーと同じ処理を通る「II」と、灰が足りないと断る音だけにする PRAY。
+const OWN_PRESS_SOUND := &"own_press_sound"
+## 乗った音を続けて鳴らしすぎないよう、前に鳴らしてからこの秒数はあける（0099。素材が着く音と同じ）。
+const HOVER_GAP := 0.05
 
 ## 音量（0〜100 の %）。変えるのは set_volume で。
 var volumes: Dictionary[String, int] = DEFAULT_VOLUMES.duplicate()
@@ -54,10 +64,14 @@ var _music_players: Dictionary[StringName, AudioStreamPlayer] = {}
 var _levels: Dictionary[StringName, float] = {}
 var _pause_level := 1.0
 var _rainbow_hold := 0.0
+## ラン中に PRAY の結果の窓を開いている間、戻る先のラン中の曲（#149）。開いていなければ空。
+var _run_music: StringName = &""
 
 var _streams: Dictionary[StringName, AudioStream] = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player := 0
+## 前に乗った音を鳴らした時刻（ミリ秒）。テストは戻して続けて鳴らす。
+var hover_at := -1000000
 
 
 func _ready() -> void:
@@ -79,15 +93,44 @@ func _ready() -> void:
 		add_child(player)
 		_music_players[track] = player
 		_levels[track] = 0.0
+	_music_players[GAME_OVER_MUSIC].finished.connect(_on_game_over_music_finished)
 	load_settings()
+	# 画面ごとにつなぐと新しいボタンで書き忘れるので、木に入るボタンをここで見る（0099。MouseOnly と同じ）。
+	get_tree().node_added.connect(_on_node_added)
 
 
-## pitch で高さを変える（素材が着く音は素材で変える。0076）。
-func play(sound: StringName, pitch := 1.0) -> void:
+func _on_node_added(node: Node) -> void:
+	# 外して入れ直したボタンにも二重につながない。
+	if node is BaseButton and not node.pressed.is_connected(_on_button_pressed):
+		node.pressed.connect(_on_button_pressed.bind(node))
+		node.mouse_entered.connect(hover.bind(node))
+
+
+## ボタンの押した音。押しても何も起きない（押したときの処理がここのほかにつながっていない）ボタンは鳴らさない。
+func _on_button_pressed(button: BaseButton) -> void:
+	if button.disabled or button.has_meta(OWN_PRESS_SOUND) or button.pressed.get_connections().size() <= 1:
+		return
+	play(&"card_select" if button.is_in_group(CARD_GROUP) else &"menu_select")
+
+
+## ボタンやカードに乗った音。押せないボタンでは鳴らさない。ボタンでない物（能力のアイコン）は画面が自分でつなぐ。
+func hover(control: Control) -> void:
+	if control is BaseButton and control.disabled:
+		return
+	var now := Time.get_ticks_msec()
+	if now - hover_at < HOVER_GAP * 1000.0:
+		return
+	hover_at = now
+	play(&"card_hover" if control.is_in_group(CARD_GROUP) else &"menu_hover")
+
+
+## pitch で高さを変える（素材が着く音は素材で変える。0076）。db で小さくする（タイトルの鉱夫。0089）。
+func play(sound: StringName, pitch := 1.0, db := 0.0) -> void:
 	var player := _players[_next_player]
 	_next_player = (_next_player + 1) % POOL_SIZE
 	player.stream = _streams[sound]
 	player.pitch_scale = pitch
+	player.volume_db = db
 	player.play()
 
 
@@ -97,6 +140,7 @@ func start_run_music() -> void:
 		_music_players[track].stop()
 		_levels[track] = 0.0
 	_rainbow_hold = 0.0
+	_run_music = &""
 	_fade_to(&"mining")
 
 
@@ -104,6 +148,18 @@ func start_run_music() -> void:
 func play_pray_music() -> void:
 	if music not in PRAY_MUSIC:
 		_fade_to(PRAY_MUSIC[rng.randi() % PRAY_MUSIC.size()])
+
+
+## ラン中に PRAY の結果の窓を開いた（#149）。ガチャの曲へ入れ替え、ラン中の曲は閉じたら続きから戻れるよう絞ったまま鳴らす。
+func play_run_pray_music() -> void:
+	_run_music = music
+	play_pray_music()
+
+
+## ラン中の PRAY の結果の窓を閉じた。ラン中の曲へ戻す。
+func resume_run_music() -> void:
+	_fade_to(_run_music if _run_music != &"" else &"mining")
+	_run_music = &""
 
 
 ## タイトルを開いた。図鑑から戻ったとき（theme が鳴っている）は続け、ほかの画面から来たら頭から鳴らす。
@@ -116,6 +172,28 @@ func play_title_music() -> void:
 
 func stop_music() -> void:
 	music = &""
+
+
+## ゲームオーバーの画面の曲を頭から鳴らす（0114）。ジングルなので、入れ替えのフェードで頭を弱めない。
+func play_game_over_music() -> void:
+	var player := _music_players[GAME_OVER_MUSIC]
+	player.stop()
+	music = GAME_OVER_MUSIC
+	_levels[GAME_OVER_MUSIC] = 1.0
+	# 鳴らす前に音量を当てる（止まっていた曲は無音にしてあるので、次の step まで待つと頭が消える）。
+	step(0.0)
+	player.play()
+
+
+## 鳴り終えたら曲なしにする。途中でほかの曲へ替えていたら触らない。
+func _on_game_over_music_finished() -> void:
+	if music == GAME_OVER_MUSIC:
+		music = &""
+
+
+## 効果音の長さ（秒）。ゲームオーバーの曲を効果音のあとに鳴らすのに使う。
+func sound_seconds(sound: StringName) -> float:
+	return _streams[sound].get_length()
 
 
 ## ラン中、ゲームの時間で毎フレーム呼ぶ。虹の間と、消えてから 2秒は dopa にする。
@@ -137,10 +215,11 @@ func step(delta: float) -> void:
 	for track in MUSIC:
 		var player := _music_players[track]
 		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / maxf(Rules.music_fade_seconds, 0.01))
-		var level := _levels[track] * _pause_level
+		# ラン中の PRAY の結果の窓は止めて開くので、ガチャの曲は一時停止の分だけ絞らない。
+		var level := _levels[track] * (1.0 if track in PRAY_MUSIC else _pause_level)
 		player.volume_db = maxf(gain_db(track) + linear_to_db(level), SILENT_DB) if level > 0.0 else SILENT_DB
 		# 消えた曲は止める。ラン中の2曲は、戻ったら続きから鳴るように絞ったまま鳴らす。
-		if _levels[track] == 0.0 and player.playing and not (music in RUN_MUSIC and track in RUN_MUSIC):
+		if _levels[track] == 0.0 and player.playing and not ((music in RUN_MUSIC or _run_music != &"") and track in RUN_MUSIC):
 			player.stop()
 
 
