@@ -37,6 +37,7 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	_run_scroll_teleport()
 	var mining := _start()
 	mining.add_heat(Rules.target_heat(1) - 1.0)
 	_check(mining.phase == 1, "just below the target stays in phase 1")
@@ -2558,6 +2559,40 @@ func _wall(mining: Mining, columns: Array, open_row := -1) -> void:
 		for row in ColumnGenerator.ROWS:
 			var solid := x in columns and row != open_row
 			board._columns[x][row] = Rules.Block.STONE if solid else Rules.Block.EMPTY
+
+
+## 遠くまでスクロールしても、壁に接したキャラが下へ跳ばず、壁沿いに動ける（#191）。
+func _run_scroll_teleport() -> void:
+	var mining := _start()
+	var board: Board = mining.get_node("%Board")
+	var player: Player = mining.get_node("%Player")
+	board.setup(1)
+	board.block_at(Vector2i(18752, 0))
+	for x in range(18745, 18751):
+		for row in ColumnGenerator.ROWS:
+			board._columns[x][row] = Rules.Block.STONE if x == 18750 else Rules.Block.EMPTY
+	var delta := 1.0 / 60.0
+	player.position = Vector2(599992, 80)
+	for direction: Vector2 in [Vector2.RIGHT, Vector2.ZERO, Vector2.UP, Vector2.DOWN]:
+		var start_y := player.position.y
+		for frame in 30:
+			var before_y := player.position.y
+			player.move(direction, delta, board, 599000, 600640)
+			_check(not player._blocked(player.position, board), "touching a distant wall does not overlap it")
+			_check(player.position.y >= 15 and player.position.y <= 177, "the entire player stays inside the board")
+			_check(absf(player.position.y - before_y) <= player.speed * delta + 0.5, "the player never jumps along the wall")
+			if direction.y == 0:
+				_check(player.position == Vector2(599992, 80), "pushing right or resting keeps the player against the wall")
+		if direction.y != 0:
+			_check((player.position.y - start_y) * direction.y >= 40, "the player walks along the wall in the requested direction")
+
+	# わざと壁に重ねても、縦に動かないときは上下の縁へ寄せない。
+	_wall(mining, [5])
+	for direction: Vector2 in [Vector2.RIGHT, Vector2.ZERO]:
+		player.position = Vector2(154, 80)
+		player.move(direction, delta, board, 0, 640)
+		_check(player.position.y == 80, "an overlap never snaps the player vertically without vertical motion")
+	mining.queue_free()
 
 
 ## 列 5 を行 3 だけ空けた壁にして、通り道へ入る補助を確かめる。

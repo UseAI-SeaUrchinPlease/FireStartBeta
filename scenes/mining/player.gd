@@ -64,7 +64,7 @@ func _step(direction: Vector2, motion: Vector2, step: float, board: Board, right
 	var half := SIZE / 2.0
 	var x := minf(position.x + motion.x, right_limit - half.x)
 	var blocked_x := _blocked(Vector2(x, position.y), board)
-	if blocked_x:
+	if blocked_x and motion.x != 0.0:
 		x = _snap(x, motion.x, half.x)
 	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
 	position.x = x
@@ -72,7 +72,7 @@ func _step(direction: Vector2, motion: Vector2, step: float, board: Board, right
 		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), step, board)
 	var y := position.y + motion.y
 	var blocked_y := _blocked(Vector2(position.x, y), board)
-	if blocked_y:
+	if blocked_y and motion.y != 0.0:
 		y = _snap(y, motion.y, half.y)
 	position.y = y
 	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
@@ -117,10 +117,13 @@ func _slide(value: float, forward: Vector2, step: float, board: Board) -> float:
 
 func _blocked(center: Vector2, board: Board) -> bool:
 	var half := SIZE / 2.0
-	var from := board.cell_of(center - half)
-	var to := board.cell_of(center + half - Vector2(0.001, 0.001))
-	for x in range(from.x, to.x + 1):
-		for y in range(from.y, to.y + 1):
+	# 遠くまで進むと Vector2（float32）では端から引く 0.001 が消えるので、各軸を float で計算する。
+	var left := floori((center.x - half.x) / Board.CELL)
+	var right := floori((center.x + half.x - 0.001) / Board.CELL)
+	var top := floori((center.y - half.y) / Board.CELL)
+	var bottom := floori((center.y + half.y - 0.001) / Board.CELL)
+	for x in range(left, right + 1):
+		for y in range(top, bottom + 1):
 			if board.is_solid(Vector2i(x, y)):
 				return true
 	return false
