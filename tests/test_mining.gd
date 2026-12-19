@@ -745,7 +745,7 @@ func _run_center_fire() -> void:
 	row.show_deck(ten, {})
 	_check(row.size.y == DeckView.SLOT + DeckView.LEVEL_HEIGHT, "the game over deck stays in one row")
 	row.free()
-	hud.show_state(50.0, 100.0, 20.0, 1, 1.0)
+	hud.show_state(50.0, 100.0, 20.0, 30.0, 1, 1.0)
 	_check(hud.shown_heat == 0.0 and heat.scale.x > 1.0, "a rise bounces the heat and does not jump to the new number")
 	hud._count_heat(0.05)
 	var halfway := hud.shown_heat
@@ -753,7 +753,7 @@ func _run_center_fire() -> void:
 		hud._count_heat(0.05)
 	_check(halfway > 0.0 and halfway < 50.0 and hud.shown_heat == 50.0 and heat.text == "50 / 100℃" and heat.scale == Vector2.ONE,
 		"the heat counts up to the new number and stops bouncing")
-	hud.show_state(5.0, 125.0, 20.0, 2, 1.0)
+	hud.show_state(5.0, 125.0, 20.0, 30.0, 2, 1.0)
 	_check(hud.shown_heat == 5.0 and heat.text == "5 / 125℃", "a drop at phase clear shows at once")
 	mining.queue_free()
 
@@ -850,6 +850,11 @@ func _run_run_pray() -> void:
 	var mining := _start(given)
 	var hud: Hud = mining.get_node("%Hud")
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
+	# Space でも引けることを、ボタンの中の値段の右にキーの札で示す（0115）。
+	await get_tree().process_frame
+	var key_rect := hud.pray_key.get_global_rect()
+	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.x >= hud._pray_price.get_global_rect().end.x
+		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag right of the price")
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
 	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
 	mining.add_heat(Rules.target_heat(1))
@@ -2181,12 +2186,17 @@ func _run_warning() -> void:
 	var hud: Hud = mining.get_node("%Hud")
 	var heat_label: Label = mining.get_node("%HeatLabel")
 	var edge: WarningEdge = mining.get_node("%WarningEdge")
+	var gauge: ProgressBar = mining.get_node("%TimeGauge")
 	var origin := heat_label.position
 	mining.step(4.9, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.warning_level() == 0 and mining._ticks == 0, "no warning while more than the warning seconds are left")
+	# 残り秒数のゲージ（0113）: フェーズの始めの制限時間でいっぱい、減っていき、警告の間は赤い。
+	_check(gauge.max_value == Rules.phase_seconds and is_equal_approx(gauge.value, mining.time_left)
+		and hud._gauge_fill.bg_color != Hud.WARNING_COLOR, "the time gauge empties from the phase time and is not red before the warning")
 	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.warning_level() == 1 and mining._ticks == 1, "the warning ticks as soon as it starts")
 	_check(heat_label.modulate != Color.WHITE and not edge.visible, "the first stage reddens the text without the edge")
+	_check(hud._gauge_fill.bg_color == Hud.WARNING_COLOR, "the time gauge turns red during the warning")
 	while mining.time_left > 0.05:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
 	# 間隔は 1秒から 0.25秒へ詰まる: 1 + ∫ dt / (0.25 + 0.15t) ≒ 10回。
@@ -2200,6 +2210,7 @@ func _run_warning() -> void:
 	_check(mining.warning_level() == 0, "the warning stops when the phase moves on")
 	_check(heat_label.modulate == Color.WHITE and heat_label.position == origin and not edge.visible,
 		"the text and the edge go back at once")
+	_check(gauge.value == gauge.max_value and hud._gauge_fill.bg_color != Hud.WARNING_COLOR, "the time gauge fills again at the next phase")
 	var ticks: int = mining._ticks
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining._ticks == ticks, "no ticks after the warning stops")
@@ -2210,6 +2221,24 @@ func _run_warning() -> void:
 	mining.time_left = Rules.warning_seconds + 1.0
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.warning_level() == 0 and heat_label.modulate == Color.WHITE, "the warning stops when time is added")
+	mining.time_left = mining.time_full + 5.0
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(gauge.max_value == mining.time_full and gauge.value == gauge.max_value, "time above the phase time keeps the gauge full")
+	mining.queue_free()
+	# 延長はフェーズの始めの制限時間に入る。
+	mining = _start({"time": 1})
+	mining._refresh()
+	gauge = mining.get_node("%TimeGauge")
+	_check(gauge.max_value == Rules.phase_seconds + Cards.extra_seconds({"time": 1}) and gauge.value == gauge.max_value,
+		"the time gauge is full with the extension at the run start")
+	mining.queue_free()
+	# フェーズの途中で入った延長は、次のフェーズのいっぱいに入る。
+	mining = _start({})
+	mining.cards["time"] = 1
+	mining.add_heat(Rules.target_heat(1))
+	mining._refresh()
+	_check(mining.get_node("%TimeGauge").max_value == Rules.phase_seconds + Cards.extra_seconds({"time": 1}),
+		"the time gauge counts an extension from mid-phase at the next phase")
 	mining.queue_free()
 	Rules.warning_seconds = 0.0
 	Rules.warning_edge_seconds = 5.0
