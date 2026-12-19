@@ -1436,6 +1436,23 @@ func _run_window_drag() -> void:
 	await _mouse_drag(window.slot_center(2), window.slot_center(hold))
 	_check(mining.deck[2] == "mspd" and mining.held == {"move": 1} and mining.swaps_left == 0 and mining.pray_window == window,
 		"dragging a deck card onto the hold swaps them and uses the swap")
+	# ドラッグ中の Space・Enter は引き直さず閉じない（落とす先の中身が変わらないように）。
+	var again := [false]
+	window.again_pressed.connect(func(_by_button: bool) -> void: again[0] = true)
+	window._again_wait = 0.0
+	await _mouse_move(window.slot_center(3))
+	await _mouse_button(window.slot_center(3), true)
+	await _mouse_move(window.slot_center(3) + Vector2(12, 0), true)
+	_check(get_viewport().gui_is_dragging(), "the drag has started")
+	for action: String in ["pray", "ui_accept"]:
+		var key := InputEventAction.new()
+		key.action = action
+		key.pressed = true
+		Input.parse_input_event(key)
+		Input.flush_buffered_events()
+		await get_tree().process_frame
+	_check(not again[0] and window.get_node("%ResultLayer").visible, "Space and Enter do nothing while dragging")
+	await _mouse_button(window.slot_center(3), false)
 	window.close_results()
 	mining.queue_free()
 

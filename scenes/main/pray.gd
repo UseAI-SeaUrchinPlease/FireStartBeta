@@ -99,6 +99,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			skip_presentation()
 		return
+	# ドラッグ中はキーで引き直したり閉じたりしない。落とす先の枠の中身が変わってしまうため。
+	if not event is InputEventMouse and get_viewport().gui_is_dragging():
+		get_viewport().set_input_as_handled()
+		return
 	# 出し終えたら Space で「もう一度」、Enter で閉じる（0112）。Space を Mining の PRAY に渡さない。
 	if event.is_action_pressed("pray") and not event.is_echo():
 		get_viewport().set_input_as_handled()
