@@ -950,7 +950,7 @@ func _run_run_pray() -> void:
 	mining.queue_free()
 
 
-## デッキの枠（#150）: ランは空のデッキで始まり、引いたカードは空き枠の左から入る。いっぱいなら窓で入れ替える枠を選ぶ。
+## デッキの枠（#150）: ランは空のデッキで始まり、引いたカードは空き枠の左から入る。いっぱいなら捨てる枠に置く（0127）。
 func _run_deck() -> void:
 	# Main から始めると、図鑑のカードは効かず「見つけたカード」にだけ入る。引いたカードはその場で図鑑に残る（#153）。
 	MetaProgress.book = {"mspd": 5, "meteor": 3}
@@ -1252,7 +1252,7 @@ func _run_closeup() -> void:
 	await _run_result_keys()
 
 
-## 結果の窓は、出し終えたら Enter で閉じ、Space でもう一度（0112）。入れ替える枠を選ばせているときはどちらもしない（#133）。
+## 結果の窓は、出し終えたら Enter で閉じ、Space でもう一度（0112）。ドラッグ中はどちらもしない（0127）。
 func _run_result_keys() -> void:
 	var pray: Pray = PRAY.instantiate()
 	add_child(pray)
@@ -1389,6 +1389,16 @@ func _run_window_moves() -> void:
 	_check(is_equal_approx(mining.time_left, seconds + Cards.extra_seconds({"time": 2})) and mining._meteor_wait == 0.0 and not mining.cards.has("meteor"),
 		"a 延長 back from the hold adds its seconds once on close, and a card thrown away stops")
 	mining.queue_free()
+	# 回数を使い切り、今の1枚が Lv を上げただけ（新しく入ったカードがない）なら、ホールドを暗くする。
+	mining = _start({"meteor": 1})
+	mining.held = {"bless": 1}
+	mining.swaps_left = 0
+	mining.ash = Gacha.cost(1)
+	_seed_for(mining, "meteor")
+	_pull(mining)
+	_check(mining._fresh == "" and mining.pray_window.hold_view.dimmed, "with the swap used up and no new card the hold is dimmed")
+	mining.pray_window.close_results()
+	mining.queue_free()
 	# 「もう一度」は閉じないので効かせず、比べる元も初めて開いたときのまま。捨てる枠は「もう一度」でも捨てる。
 	mining = _start({"meteor": 1, "mspd": 1, "move": 1, "wood": 1, "stoneb": 1})
 	mining.held = {"time": 1}
@@ -1399,10 +1409,12 @@ func _run_window_moves() -> void:
 	seconds = mining.time_left
 	mining._move(mining.deck.size(), 0)
 	var pulls := mining._pulls
+	_check(mining.discard == {"ashr": 1}, "the drawn card waits in the discard slot")
+	_seed_for(mining, "mspd")
 	window.get_node("%AgainButton").pressed.emit()
 	_check(mining._pulls == pulls + 1 and mining.time_left == seconds and mining.deck[0] == "time" and not mining.held.has("ashr")
-		and (mining.discard.is_empty() or mining.discard.keys()[0] == mining._fresh),
-		"one more pull does not apply the window and throws away the discard slot before drawing")
+		and mining.discard.is_empty() and mining.cards.get("mspd", 0) == 2,
+		"one more pull does not apply the window and throws away the discard slot before drawing (the next draw only levels up)")
 	window.close_results()
 	_check(is_equal_approx(mining.time_left, seconds + Cards.extra_seconds({"time": 1})), "the window applies once on close against the deck it first opened with")
 	mining.queue_free()

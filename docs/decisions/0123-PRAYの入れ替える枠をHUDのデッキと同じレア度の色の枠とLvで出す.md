@@ -1,7 +1,7 @@
 # 0123 PRAY の入れ替える枠を、HUD のデッキと同じレア度の色の枠と Lv で出す
 
 - 日付: 2026-12-19
-- 状態: 確定
+- 状態: 置き換え: 0127（入れ替える枠を押して選ぶ操作をなくし、窓のホールド・デッキ・捨てる枠のあいだをドラッグで入れ替える）。レア度の色の枠と LvN で出すのは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#183](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/183)
 
