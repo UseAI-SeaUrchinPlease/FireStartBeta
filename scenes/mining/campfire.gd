@@ -78,6 +78,11 @@ var _bump := 0.0
 var _blaze := 0.0
 var _pop_left := 0.0
 var _pop_tween: Tween
+var lit := true:
+	set(value):
+		lit = value
+		_fire.visible = lit
+		_front.queue_redraw()
 
 
 func _ready() -> void:
@@ -153,6 +158,8 @@ func blaze() -> void:
 
 
 func _process(delta: float) -> void:
+	if not lit:
+		return
 	fire_size = lerpf(fire_size, _target_size(), minf(1.0, GROWTH_EASE * delta))
 	gold = move_toward(gold, _tint_target(GOLD_MOMENTUM), delta / TINT_SECONDS)
 	rainbow = move_toward(rainbow, _tint_target(RAINBOW_MOMENTUM), delta / TINT_SECONDS)
@@ -214,6 +221,8 @@ static func _height(size: float) -> float:
 
 func _draw_front() -> void:
 	_front.draw_texture_rect(BASE_TEXTURE, BASE_RECT, false)
+	if not lit:
+		return
 	for spark in _sparks:
 		var color: Color = SPARK_COLORS[0] if spark.a < 10 else SPARK_COLORS[1] if spark.a < 22 else SPARK_COLORS[2]
 		var at := Vector2(roundf(spark.x), roundf(spark.y))
