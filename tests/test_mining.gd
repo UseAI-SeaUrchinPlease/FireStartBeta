@@ -1323,7 +1323,8 @@ func _run_closeup() -> void:
 	click.pressed = true
 	pray._input(click)
 	_check(closeup.state == CardCloseup.State.READY and closeup._hint.modulate.a == 1.0 and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
-		and closeup._holder.position.x + closeup._holder.pivot_offset.x == CardCloseup.CARD_LEFT + CardView.SIZE.x
+		and closeup._holder.position.x + closeup._holder.pivot_offset.x == closeup.card_left() + CardView.SIZE.x
+		and is_equal_approx(closeup.card_left() + closeup._text.position.x + CardCloseup.TEXT_WIDTH, closeup.get_viewport_rect().size.x)
 		and closeup._text.modulate.a == 1.0 and closeup.stamp.modulate.a == 1.0,
 		"a click skips to the big card on the left and its text on the right")
 	var enter := InputEventAction.new()
