@@ -8,6 +8,7 @@ extends Control
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
 ## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 ## 窓の下の帯の上に、ホールドの枠・デッキの枠・捨てる枠を見出しを付けて並べる（0127）。カードはドラッグで別の枠に落として動かす。
+## 押した点がマウスに付くように影付きのアイコンを動かし、元の枠にはカードを薄く残す（0129）。
 ## カードの入った枠に落とすと入れ替わり、空いた枠に落とすとそこへ動く。窓は閉じない。動かしてよいかと入れ替えの回数は Mining が決める。
 
 ## 結果の窓を閉じた。
@@ -52,6 +53,12 @@ var _hovered := -1
 var tip := CardTip.new()
 ## 枠のカードをドラッグしている間か。この間は吹き出しを出さない。
 var _dragging := false
+## 枠を押した位置（枠の中の座標）。ドラッグが始まるまでにマウスが動いても、ここでつまむ枠とずれを決める（0129）。
+var _press_position := Vector2.ZERO
+## つまんだカードの元の枠がある DeckView。ドラッグが終わったら薄さを戻す。
+var _source_view: DeckView
+## ドラッグ中のアイコン（Shadow と Icon）。テストが見る。
+var drag_preview: Control
 ## 入れ替えを断った知らせを帯に残しているか。枠のすき間や背景に出ても消さず、別の枠やカードに重ねるか出し直すまで残す（0128）。
 var _warning := false
 ## 今の1枚で入ったカードの id（ホールドを暗くするかに使う）。入っていなければ ""。
@@ -197,7 +204,9 @@ func _make_deck_row() -> void:
 
 
 func _on_view_input(event: InputEvent, view: DeckView) -> void:
-	if event is InputEventMouseMotion:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_press_position = event.position
+	elif event is InputEventMouseMotion:
 		_hover_slot(_slot_in(view, event.position))
 
 
@@ -305,6 +314,9 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_DRAG_END or not _dragging:
 		return
 	_dragging = false
+	_source_view.lifted = -1
+	_source_view = null
+	drag_preview = null
 	if not %ResultLayer.visible or closeup:
 		return
 	# 落とした先の枠に重ね直すと帯を出し直すので、断った知らせはあとで戻す。
@@ -325,6 +337,9 @@ func _notification(what: int) -> void:
 
 ## ドラッグで動かす: カードの入った枠から始め、ほかの枠に落とす。
 func _drag_from(at: Vector2, view: DeckView) -> Variant:
+	# ドラッグ開始までに隣の枠へ動いても、押した位置を使う。
+	if get_viewport().gui_is_dragging():
+		at = _press_position
 	var slot := _slot_in(view, at)
 	if _id_at(slot) == "":
 		return null
@@ -332,9 +347,24 @@ func _drag_from(at: Vector2, view: DeckView) -> Variant:
 	if get_viewport().gui_is_dragging():
 		_dragging = true
 		tip.hide()
-		var preview := TextureRect.new()
-		preview.texture = CardView.icon_for(_id_at(slot))
-		view.set_drag_preview(preview)
+		_source_view = view
+		view.lifted = view.slot_at(at)
+		var rect := view.slot_rect(view.lifted)
+		var icon := TextureRect.new()
+		icon.name = "Icon"
+		icon.texture = CardView.icon_for(_id_at(slot))
+		icon.position = rect.position + (rect.size - icon.texture.get_size()) / 2.0 - at
+		var shadow := TextureRect.new()
+		shadow.name = "Shadow"
+		shadow.texture = icon.texture
+		shadow.position = icon.position + Vector2(2, 2)
+		shadow.modulate = Color(0, 0, 0, 0.4)
+		drag_preview = Control.new()
+		# preview は画面の一番上の層に置かれ、z_index 2 の結果の窓の下に隠れるので、いちばん手前に出す。
+		drag_preview.z_index = RenderingServer.CANVAS_ITEM_Z_MAX
+		drag_preview.add_child(shadow)
+		drag_preview.add_child(icon)
+		view.set_drag_preview(drag_preview)
 	return {"slot": slot}
 
 
