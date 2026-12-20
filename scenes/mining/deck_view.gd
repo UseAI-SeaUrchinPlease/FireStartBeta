@@ -29,6 +29,8 @@ var deck: Array[String] = []
 var columns := 0
 var levels: Dictionary = {}
 var _glow: Array[float] = []
+var bouncing := -1
+var bounce_scale := 1.0
 ## 枠のアイコン {id: テクスチャ}。描くときだけ読み込むと、ほかに持つノードがないアイコンは描く前に手放されて白くなるので持っておく。
 var _icons: Dictionary = {}
 ## 枠に重ねたときの吹き出し（0103）。ゲームオーバーの画面だけ渡す（ラン中はマウスで掘るので出さない）。
@@ -121,7 +123,25 @@ func glow(slot: int) -> void:
 		queue_redraw()
 
 
+func impact(slot: int) -> void:
+	glow(slot)
+	bouncing = slot
+	bounce_scale = 1.25
+
+
+func clear_impact() -> void:
+	_glow.fill(0.0)
+	bouncing = -1
+	bounce_scale = 1.0
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
+	if bouncing >= 0:
+		bounce_scale = move_toward(bounce_scale, 1.0, delta * 0.25 / 0.15)
+		if bounce_scale == 1.0:
+			bouncing = -1
+		queue_redraw()
 	if _glow.any(func(value: float) -> bool: return value > 0.0):
 		for i in _glow.size():
 			_glow[i] = move_toward(_glow[i], 0.0, delta / GLOW_SECONDS)
@@ -132,6 +152,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	for i in slot_count():
 		var rect := slot_rect(i)
+		if i == bouncing:
+			draw_set_transform(rect.get_center() * (1.0 - bounce_scale), 0, Vector2.ONE * bounce_scale)
 		var id := id_at(i)
 		if id == "":
 			_dashed_rect(rect.grow(-LINE / 2.0))
@@ -154,6 +176,8 @@ func _draw() -> void:
 			draw_rect(rect.grow(-LINE / 2.0), Color.WHITE, false, LINE)
 		if _glow.size() > i and _glow[i] > 0.0:
 			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
+		if i == bouncing:
+			draw_set_transform(Vector2.ZERO)
 
 
 ## 枠の下の真ん中に小さい文字（LvN・HOLD）。

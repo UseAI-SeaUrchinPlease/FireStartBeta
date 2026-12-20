@@ -335,6 +335,7 @@ func _draw_card() -> void:
 	if not picked:
 		card_found.emit(draw.id, draw.level)
 	_fresh = ""
+	var from_level := int(held.get(draw.id, cards.get(draw.id, 0)))
 	var slot := deck.size() if held.has(draw.id) else deck.find(draw.id)
 	if slot < 0:
 		_fresh = draw.id
@@ -350,7 +351,7 @@ func _draw_card() -> void:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
 	_hud.show_ash(ash)
-	pray_window.show_run_results(result, ash_before, ash)
+	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level)
 	pray_window.dim_again(ash < Gacha.cost(1))
 	_show_deck()
 
