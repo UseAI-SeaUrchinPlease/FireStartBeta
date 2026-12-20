@@ -9,6 +9,8 @@ const SOURCE := "res://art_src/cards/"
 const OUT := "res://images/cards/"
 const FRAME_DOT := 8
 const ICON_DOT := 16
+## ハンマーだけの絵では使わないアイコン。make_crush_icons.gd がブロックと重ねて書き出す（0136）。
+const SKIP := "29_N_crush.png"
 
 
 func _init() -> void:
@@ -16,7 +18,7 @@ func _init() -> void:
 	for rarity in ["N", "R", "SR", "SSR"]:
 		ok = _shrink("frames/frame_%s.png" % rarity, "frame_%s.png" % rarity, FRAME_DOT) and ok
 	for file in DirAccess.get_files_at(SOURCE + "icons"):
-		if file.get_extension() == "png":
+		if file.get_extension() == "png" and file != SKIP:
 			ok = _shrink("icons/" + file, "icon_%s.png" % file.get_basename().get_slice("_", 2), ICON_DOT) and ok
 	quit(0 if ok else 1)
 

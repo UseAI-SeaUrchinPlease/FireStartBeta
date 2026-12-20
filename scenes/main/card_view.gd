@@ -9,10 +9,6 @@ const WINDOW_CENTER := Vector2(40, 26)
 const ICON_SIZE := Vector2(30, 30)
 ## 名前と Lv を書く暗い場所。
 const TEXT_RECT := Rect2(4, 78, 72, 54)
-## アイコンが届いていない砕き4枚は、石砕きの絵を借りる（todo.md の仮決め）。
-const ICON_STAND_IN: Dictionary[String, String] = {
-	"crushw": "crush", "crushc": "crush", "crushg": "crush", "crushd": "crush",
-}
 const HIDDEN_FRAME := Color(0.45, 0.45, 0.45)
 ## 12px で1行に入る字数。これより長い名前（ダイヤの輝き・ドリルラッシュ）は 10px にする。
 const NAME_FIT := 5
@@ -26,7 +22,7 @@ var icon_rect := TextureRect.new()
 
 
 static func icon_for(id: String) -> Texture2D:
-	return load("res://images/cards/icon_%s.png" % ICON_STAND_IN.get(id, id))
+	return load("res://images/cards/icon_%s.png" % id)
 
 
 func _init() -> void:

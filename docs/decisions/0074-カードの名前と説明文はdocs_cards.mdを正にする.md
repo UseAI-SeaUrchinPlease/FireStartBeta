@@ -1,7 +1,7 @@
 # 0074 カードの名前と説明文は docs/cards.md を正にする
 
 - 日付: 2026-12-09
-- 状態: 置き換え: 0131（銅の目利きのアイコン欄）。ほかは確定のまま
+- 状態: 置き換え: 0131（銅の目利きのアイコン欄）、0136（砕き4枚のアイコン欄）。ほかは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#88](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/88)、届いたカードの文書（ファイル名・レア度・カード名・Lv1 の説明文）
 
