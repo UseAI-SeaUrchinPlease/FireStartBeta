@@ -36,7 +36,69 @@ func _ready() -> void:
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
+## 既存のテストは温度 0 のまま着火後から始める。
+func _skip_ember(mining: Mining) -> void:
+	mining._campfire.lit = true
+	mining._board.clear_block(Mining.EMBER_CELL)
+	mining._ember.hide()
+	mining._dark.hide()
+	mining._hud.show_ash(mining.ash)
+	mining._refresh()
+
+
+func _run_ember() -> void:
+	var speed := Rules.base_scroll_speed
+	Rules.base_scroll_speed = 10.0
+	var mining: Mining = MINING.instantiate()
+	add_child(mining)
+	mining.set_process(false)
+	var board := mining._board
+	var cell := Vector2i(Mining.START_CELL) + Vector2i(3, 0)
+	_check(board.block_at(cell) == Rules.Block.EMBER and board.block_at(cell - Vector2i.RIGHT) == Rules.Block.EMPTY
+		and board.block_at(cell - 2 * Vector2i.RIGHT) == Rules.Block.EMPTY, "the path to the ember is clear")
+	_check(mining._dark.visible and not mining._campfire.lit and mining._hud.phase_banner == null, "the run opens dark without a phase banner")
+	var ash := mining.ash
+	mining.pray()
+	mining.pray(true)
+	_check(mining.ash == ash and mining.pray_window == null, "both PRAY inputs are denied before ignition")
+	mining._on_pause_pressed()
+	_check(get_tree().paused, "pause works before ignition")
+	mining._pause_menu.close()
+	for id in ["range", "blast", "mspd", "meteor", "magnet"]:
+		mining._set_slot(mining.deck.find(""), id, 1)
+	var other := cell + Vector2i.RIGHT
+	while board.block_at(other) == Rules.Block.EMPTY:
+		other.x += 1
+	var before := board._columns.duplicate(true)
+	var wait := mining._meteor_wait
+	mining.step(30.0, Vector2.ZERO, other)
+	_check(board._columns == before and board.progress_at(other) == 0.0 and mining._meteor_wait == wait, "other blocks and timed cards wait")
+	mining.step(0.5, Vector2.ZERO, cell)
+	mining.step(0.75, Vector2.ZERO, Mining.NO_CELL)
+	_check(board.progress_at(cell) == 0.25, "the ember recovers after the normal delay")
+	mining.step(1.5, Vector2.ZERO, cell)
+	_check(board.progress_at(cell) == 1.75, "speed cards do not shorten the dig")
+	mining.step(0.25, Vector2.ZERO, cell)
+	before[cell.x][cell.y] = Rules.Block.EMPTY
+	_check(board._columns == before and not mining._ember.visible and mining._combo == 0 and mining._streak == 0.0, "only the ember breaks")
+	var piece: Shards = mining.get_node("Ui/EmberShards").get_child(0)
+	piece.advance(Shards.FLY_SECONDS * 0.5)
+	_check(mining.time_left == mining.time_full and mining.elapsed == 0.0 and mining.scroll_x == 0.0
+		and mining.heat == 0.0 and not mining._campfire.lit, "the clock waits for landing")
+	piece.advance(Shards.FLY_SECONDS * 0.5)
+	piece.advance(Shards.LAST_SECONDS)
+	_check(mining._campfire.lit and mining.heat == 10.0 and mining.total_heat == 10.0 and mining.momentum() > 0.0
+		and mining._hud.phase_banner != null, "the first shard ignites phase one exactly once")
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.time_left < mining.time_full and mining.scroll_x > 0.0, "time and scrolling start on landing")
+	await get_tree().create_timer(0.6).timeout
+	_check(not mining._dark.visible, "the screen fades back in")
+	mining.queue_free()
+	Rules.base_scroll_speed = speed
+
+
 func _run() -> void:
+	await _run_ember()
 	_run_scroll_teleport()
 	var mining := _start()
 	mining.add_heat(Rules.target_heat(1) - 1.0)
@@ -267,6 +329,7 @@ func _run_tuning_deck() -> void:
 	main.set_script(load("res://scenes/main/main.gd"))
 	main._start_run()
 	var mining: Mining = main._screen
+	_skip_ember(mining)
 	var panel := mining.tuning
 	mining._pause_menu.tuning_requested.emit()
 	var pick: OptionButton = panel._deck_box.find_child("Card0", true, false)
@@ -562,6 +625,7 @@ func _run_game_over() -> void:
 	var over: GameOver = main._screen
 	over.get_node("%RetryButton").pressed.emit()
 	_check(main._screen is Mining and main._screen.phase == 1 and main._screen.cards.is_empty(), "retry starts a new run at once")
+	_check(not main._screen._campfire.lit and main._screen._ember.visible, "retry starts with a fresh ember")
 	main.queue_free()
 	MetaProgress.reset_progress()
 
@@ -664,6 +728,8 @@ func _run_how_to_play() -> void:
 	mining.intro_closed.connect(func() -> void: closed[0] = true)
 	add_child(mining)
 	var sheet := mining.intro
+	mining.step(2.0, Vector2.ZERO, Mining.EMBER_CELL)
+	_check(mining._board.progress_at(Mining.EMBER_CELL) == 0.0 and mining._ember.visible, "the sheet blocks ember digging")
 	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
 		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
 	_check(IntroSheet.LINES.any(func(line: String) -> bool: return line.contains("PRAY（Space）")), "the sheet tells how PRAY works")
@@ -679,6 +745,7 @@ func _run_how_to_play() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(not is_instance_valid(sheet) and closed[0] and not mining.get_node("%PauseMenu").visible, "Esc closes the sheet and starts the run")
+	_skip_ember(mining)
 	mining._process(0.5)
 	_check(mining.time_left < before, "the run moves once the sheet is closed")
 	mining.queue_free()
@@ -966,6 +1033,7 @@ func _run_deck() -> void:
 	_check(started.cards.is_empty() and started.deck.count("") == Rules.deck_slots and started.seen.has("mspd")
 		and started.get_node("%Player").speed == Rules.player_speed and started._meteor_wait == 0.0,
 		"a run from the title starts with an empty deck and the saved cards do not work")
+	_skip_ember(started)
 	started.pray()
 	var found: String = started.deck[0]
 	var on_disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
@@ -1825,11 +1893,12 @@ func _run_sounds() -> void:
 		# 圧縮すると音が変わるので、取り込みは非圧縮（16bit）のまま。
 		_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS, "the sound %s is imported uncompressed" % sound)
 	var break_sounds := {}
-	for block: Rules.Block in Rules.Block.values():
+	_check(Audio.BREAK_SOUNDS[Rules.Block.EMBER] == Audio.BREAK_SOUNDS[Rules.Block.STONE], "the ember reuses stone audio")
+	for block: Rules.Block in Rules.heat:
 		if block != Rules.Block.EMPTY:
 			_check(Audio.BREAK_SOUNDS.get(block, &"") in Audio.SOUNDS, "block %d has a break sound" % block)
 			break_sounds[Audio.BREAK_SOUNDS.get(block)] = true
-	_check(break_sounds.size() == Rules.Block.size() - 1, "each material breaks with its own sound")
+	_check(break_sounds.size() == Rules.heat.size(), "each material breaks with its own sound")
 
 
 ## ボタンの押した音と乗った音（0099）: Audio が木に入ったボタンへつなぐ。
@@ -2009,6 +2078,7 @@ func _run_title_scene(title: Title) -> void:
 	var scene: TitleScene = title.get_node("%Scene")
 	scene.set_process(false)
 	var fire: Campfire = title.get_node("Scene/Campfire")
+	_check(fire.lit and not title.has_node("Top/Tagline"), "the title keeps its fire and drops the tagline")
 	var wood: Dictionary = scene.stacks[0]
 	_check(scene.miner_x == TitleScene.MINER_X and scene.pieces.is_empty(), "the miner starts left of the wood and nothing flies yet")
 	_title_steps(scene, 0.05)
@@ -3131,6 +3201,7 @@ func _start(cards := {}, roll := Callable()) -> Mining:
 		mining.roll = roll
 	add_child(mining)
 	mining.set_process(false)
+	_skip_ember(mining)
 	mining.finished.connect(func(result: Dictionary) -> void: _result = result)
 	return mining
 

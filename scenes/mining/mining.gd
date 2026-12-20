@@ -74,6 +74,7 @@ const PERFECT_RING_SECONDS := 0.7
 const PERFECT_SHAKE := 6.0
 ## 左の空き列の行の真ん中（マス単位）。通り道の補助が効くように行の境目にしない。
 const START_CELL := Vector2(2.5, 2.5)
+const EMBER_CELL := Vector2i(START_CELL) + Rules.EMBER_OFFSET
 
 var phase := 1
 var heat := 0.0
@@ -143,6 +144,9 @@ var _magnet_wait := 0.0
 var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
+var _ember_time := 0.0
+@onready var _ember: Node2D = $Ui/Ember
+@onready var _dark: ColorRect = $Ui/Dark
 ## ランで引いた枚数と、今の10枚のうちに R 以上が出たか（R 以上の保証をランの中で数える）。
 var _pulls := 0
 var _got_rare := false
@@ -201,6 +205,7 @@ func _ready() -> void:
 	ash = Rules.run_start_ash
 	ash_earned = ash
 	_hud.show_ash(ash)
+	_hud.pray_button.modulate.a = 1.0
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.pray_pressed.connect(pray.bind(true))
@@ -213,6 +218,12 @@ func _ready() -> void:
 	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
+	_campfire.lit = false
+	for x in range(int(START_CELL.x) + 1, EMBER_CELL.x):
+		_board.clear_block(Vector2i(x, EMBER_CELL.y))
+	_board.place_ember(EMBER_CELL)
+	_ember.position = _board.position + Vector2(EMBER_CELL) * Board.CELL
+	_ember.draw.connect(_draw_ember)
 	rain_diamonds()
 	_refresh()
 	if show_intro:
@@ -261,7 +272,7 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 func pray(by_button := false) -> void:
 	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
 		return
-	if _cannot_pray():
+	if not _campfire.lit or _cannot_pray():
 		_hud.deny_pray()
 		Audio.play(&"menu_select", 0.7)
 		return
@@ -457,6 +468,9 @@ func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
 	_hud.show_ash(ash)
+	if not _campfire.lit:
+		_hud.pray_button.modulate.a = 1.0
+		_refresh()
 
 
 func _process(delta: float) -> void:
@@ -494,9 +508,13 @@ func _on_pause_pressed() -> void:
 
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
-	elapsed += delta
 	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
 	_campfire.position.x = _view_width() / 2.0
+	if not _campfire.lit:
+		if not is_instance_valid(intro):
+			_step_ember(delta, direction, hovered)
+		return
+	elapsed += delta
 	time_left -= delta
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
@@ -557,6 +575,53 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		_refresh()
 
 
+## 着火前は移動と火種1マスの採掘だけを進める。飛んでいる間もゲームの時間は止める。
+func _step_ember(delta: float, direction: Vector2, hovered: Vector2i) -> void:
+	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
+	var dug := hovered == EMBER_CELL and _board.dig(EMBER_CELL, delta)
+	_last_hovered = EMBER_CELL if dug else NO_CELL
+	_board.restore(delta)
+	_player.swing(dug, delta)
+	_ember_time += delta
+	_ember.queue_redraw()
+
+
+## HUD を覆う幕の手前に、火種とヒビ、枠、案内を描く。
+func _draw_ember() -> void:
+	var rect := Rect2(Vector2.ZERO, Vector2.ONE * Board.CELL)
+	var light := 1.0 + 0.2 * sin(TAU * _ember_time)
+	var block := Rules.Block.EMBER
+	_ember.draw_texture_rect_region(Board.TEXTURES[block], rect, Board.TEXTURE_REGIONS[block], Color(light, light, light))
+	var progress := _board.progress_at(EMBER_CELL) / Rules.EMBER_DIG_SECONDS
+	if progress > 0.0:
+		_ember.draw_rect(rect, Board.DIGGING_TINT)
+		Board.draw_cracks(_ember, rect, progress, Board.crack_variant(EMBER_CELL), block)
+	if _last_hovered == EMBER_CELL:
+		for edge in Effects.perimeter([Vector2i.ZERO]):
+			_ember.draw_rect(edge, Effects.RANGE_COLOR)
+	_ember.draw_colored_polygon(PackedVector2Array([Vector2(10, -9), Vector2(22, -9), Vector2(16, -2)]), Color.WHITE)
+
+
+func _ignite() -> void:
+	if _over or _campfire.lit:
+		return
+	_campfire.lit = true
+	_hud.show_ash(ash)
+	_hud.show_phase(1)
+	# 数値設定でフェーズが長く、火種だけで金・虹に届いても着火の演出だけを出す。
+	var pace := Rules.EMBER_HEAT / (Rules.target_heat(phase) / _phase_seconds() * MOMENTUM_SECONDS)
+	_gold_armed = pace < Campfire.GOLD_MOMENTUM
+	_rainbow_armed = pace < Campfire.RAINBOW_MOMENTUM
+	add_heat(Rules.EMBER_HEAT)
+	_on_fed(Rules.EMBER_HEAT, FEED_PITCH[Rules.Block.STONE])
+	_campfire.blaze()
+	_effects.ring(_campfire.position + Vector2(0, -18), 60.0, Color.WHITE, 0.5)
+	Audio.play(&"blaze", 1.3)
+	var fade := create_tween()
+	fade.tween_property(_dark, "color:a", 0.0, 0.5)
+	fade.tween_callback(_dark.hide)
+
+
 func add_heat(amount: float) -> void:
 	if _over:
 		return
@@ -615,7 +680,7 @@ func rain_diamonds() -> void:
 		tries += 1
 		var cell := Vector2i(rng.randi_range(left, right), rng.randi_range(0, ColumnGenerator.ROWS - 1))
 		var block := _board.block_at(cell)
-		if block == Rules.Block.EMPTY or block == Rules.Block.DIAMOND:
+		if block in [Rules.Block.EMPTY, Rules.Block.DIAMOND, Rules.Block.EMBER]:
 			continue
 		_board.set_block(cell, Rules.Block.DIAMOND)
 		if count == Cards.rain_count(cards):
@@ -825,6 +890,13 @@ func _hovered_cell() -> Vector2i:
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
 	Audio.play(Audio.BREAK_SOUNDS[block])
+	if block == Rules.Block.EMBER:
+		_ember.hide()
+		var piece := Shards.of_block(block, from)
+		piece.target = _campfire.position
+		piece.landed.connect(_ignite, CONNECT_ONE_SHOT)
+		$Ui/EmberShards.add_child(piece)
+		return
 	var amount := _block_heat(block)
 	if _golden_left > 0.0:
 		amount = maxf(amount, GOLDEN_HEAT)
@@ -952,7 +1024,7 @@ func _end(cause: Cause) -> void:
 
 ## 時間切れの警告の段。0 なし、1 文字と音、2 画面の縁も（0053）。
 func warning_level() -> int:
-	if time_left > Rules.warning_seconds:
+	if not _campfire.lit or time_left > Rules.warning_seconds:
 		return 0
 	return 2 if time_left <= Rules.warning_edge_seconds else 1
 
@@ -974,7 +1046,7 @@ func _refresh() -> void:
 	_campfire.ratio = heat / Rules.target_heat(phase)
 	_campfire.momentum = momentum()
 	_check_blaze(_campfire.momentum)
-	_hud.show_state(heat, Rules.target_heat(phase), time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed, warning_level())
+	_hud.show_state(heat, Rules.target_heat(phase), time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed if Rules.base_scroll_speed > 0.0 else 0.0, warning_level())
 
 
 func _phase_seconds() -> float:
@@ -982,7 +1054,7 @@ func _phase_seconds() -> float:
 
 
 func _scroll_speed() -> float:
-	if _freeze_left > 0.0 or _hold_left > 0.0:
+	if not _campfire.lit or _freeze_left > 0.0 or _hold_left > 0.0:
 		return 0.0
 	return Rules.scroll_speed(phase) * Cards.scroll_rate(cards)
 

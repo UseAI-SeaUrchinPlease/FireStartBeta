@@ -12,6 +12,7 @@ const SOUNDS: Array[StringName] = [
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.WOOD: &"break_wood",
 	Rules.Block.STONE: &"break_stone",
+	Rules.Block.EMBER: &"break_stone",
 	Rules.Block.COPPER: &"break_copper",
 	Rules.Block.GOLD: &"break_gold",
 	Rules.Block.DIAMOND: &"break_diamond",
