@@ -3,7 +3,11 @@ extends RefCounted
 ## 仮決めの数値と式（docs/todo.md）。テストは static var を差し替えて、数値を直しても壊れないようにする。
 
 ## GOLD はカード「黄金の木」で木から変わる。値は 石＜銅＜金＜ダイヤ の順（0043）。
-enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER }
+enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER, EMBER }
+
+const EMBER_OFFSET := Vector2i(3, 0)
+const EMBER_DIG_SECONDS := 2.0
+const EMBER_HEAT := 10.0
 
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0

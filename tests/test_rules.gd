@@ -6,6 +6,13 @@ var _failures := 0
 func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
 	_run_card_table()
+	_check(Rules.EMBER_HEAT == 10.0 and Rules.EMBER_DIG_SECONDS == 2.0, "the ember gives ten heat in two seconds")
+	var ember_board := Board.new()
+	ember_board.setup(1)
+	ember_board.clear_block(Vector2i(5, 2))
+	ember_board.place_ember(Vector2i(5, 2))
+	_check(ember_board.block_at(Vector2i(5, 2)) == Rules.Block.EMBER, "the ember can occupy an empty cell")
+	ember_board.free()
 	_check(Rules.target_heat(1) == 100.0, "phase 1 needs 100")
 	_check(Rules.target_heat(2) == 125.0, "phase 2 needs 125")
 	_check(Rules.target_heat(3) == 152.0, "phase 3 adds the (n-1)(n-2) term")
