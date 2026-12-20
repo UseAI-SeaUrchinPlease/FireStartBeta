@@ -10,6 +10,7 @@ const HARD_PER_COLUMN := 2
 
 var _rng := RandomNumberGenerator.new()
 var _diamond_bonus := 0.0
+var _gold_rate_step := Rules.GOLD_RATE_STEP
 var _gold_chance := 0.0
 ## 前の列の各行の硬いブロックが入る、つながった硬いブロックのかたまり（斜めも隣）の番号。0 は硬いブロックなし。
 var _walls: Array[int] = []
@@ -45,6 +46,8 @@ func column(index: int) -> Array[Rules.Block]:
 	var copper_rate := minf(0.18, 0.02 + 0.002 * d)
 	# 硬いブロックも石の分から取る（0138）。上限を超えた分と、盤面を上から下までふさぐ分は石のまま。
 	var hard_rate := Rules.hard_rate(d)
+	# 奥へ行くほど石の分から金が出る（0140）。硬いブロックから石に戻したマスは含めない。
+	var gold_rate := Rules.gold_rate(d, _gold_rate_step)
 	var hard := 0
 	var walls: Array[int] = []
 	walls.resize(ROWS)
@@ -55,13 +58,15 @@ func column(index: int) -> Array[Rules.Block]:
 		if roll < diamond_rate:
 			cells[row] = Rules.Block.DIAMOND
 		elif roll < diamond_rate + wood_rate:
-			# 黄金の木がないときは乱数を引かず、同じ seed なら今までと同じ盤面にする。
+			# 黄金の木があるときだけ、木も金に変わるか乱数を引く。
 			cells[row] = Rules.Block.GOLD if _gold_chance > 0.0 and _rng.randf() < _gold_chance else Rules.Block.WOOD
 		elif roll < diamond_rate + wood_rate + copper_rate:
 			cells[row] = Rules.Block.COPPER
 		elif roll < diamond_rate + wood_rate + copper_rate + hard_rate:
 			hard += 1
 			cells[row] = Rules.Block.HARD if hard <= HARD_PER_COLUMN and _join_wall(walls, row) else Rules.Block.STONE
+		elif roll < diamond_rate + wood_rate + copper_rate + hard_rate + gold_rate:
+			cells[row] = Rules.Block.GOLD
 		else:
 			cells[row] = Rules.Block.STONE
 	_walls = walls

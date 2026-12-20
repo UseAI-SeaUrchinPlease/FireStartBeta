@@ -2,9 +2,13 @@ class_name Rules
 extends RefCounted
 ## 仮決めの数値と式（docs/todo.md）。テストは static var を差し替えて、数値を直しても壊れないようにする。
 
-## GOLD はカード「黄金の木」で木から変わる。値は 石＜銅＜金＜ダイヤ の順（0043）。
+## GOLD は奥へ行くほど石の分から出る。カード「黄金の木」でも木から変わる。値は 石＜銅＜金＜ダイヤ の順（0043）。
 ## HARD は手で掘ると10秒かかる硬いブロック（0138）。
 enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER, EMBER, HARD }
+
+const GOLD_RATE_STEP := 0.001
+const GOLD_RATE_START := 20
+const GOLD_RATE_CAP := 0.08
 
 const EMBER_OFFSET := Vector2i(3, 0)
 const EMBER_DIG_SECONDS := 2.0
@@ -74,6 +78,11 @@ static func deck_slots_at(phase: int, first: int) -> int:
 static func target_heat(phase: int) -> float:
 	var n := phase - 1
 	return 100.0 + 25.0 * n + n * (n - 1)
+
+
+## 石の分から出る金の率（0140）。黄金の木の効果は別に判定する。
+static func gold_rate(d: int, step := GOLD_RATE_STEP) -> float:
+	return clampf(step * (d - GOLD_RATE_START), 0.0, GOLD_RATE_CAP)
 
 
 ## 硬いブロックの率（0138）。d は空きの列を除いた通算の列番号。40 までは 0 で、240 で 10% になって止まる。

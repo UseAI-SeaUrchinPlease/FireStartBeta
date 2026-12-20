@@ -56,7 +56,7 @@ func _init() -> void:
 		plain_diamonds += plain.column(i).count(Rules.Block.DIAMOND)
 		shiny_diamonds += shiny.column(i).count(Rules.Block.DIAMOND)
 	_check(shiny_diamonds > plain_diamonds, "the diamond bonus gives more diamonds")
-	# 銅と硬いブロックは石の分から取り、乱数は増やさない（0043・0138）: 足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
+	# 銅・硬いブロック・金は石の分から取り、乱数は増やさない（0043・0138・0140）: 足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
 	var before := RandomNumberGenerator.new()
 	before.seed = 42
 	var generated := ColumnGenerator.new(42)
@@ -76,9 +76,10 @@ func _init() -> void:
 					expected = Rules.Block.DIAMOND
 				elif roll < diamond_rate + wood_rate:
 					expected = Rules.Block.WOOD
-			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] in [Rules.Block.COPPER, Rules.Block.HARD])
-	_check(kept, "copper and hard blocks only replace stone, so empty, diamond and wood cells stay where they were")
+			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] in [Rules.Block.COPPER, Rules.Block.HARD, Rules.Block.GOLD])
+	_check(kept, "copper, hard blocks and gold only replace stone, so empty, diamond and wood cells stay where they were")
 	_run_hard_columns()
+	_run_gold_columns()
 
 	var sizes: Array[int] = []
 	var inside := true
@@ -148,8 +149,13 @@ func _init() -> void:
 	_check(drill_sizes == [1, 5, 9, 13, 21], "the drill path grows with its level only")
 	var golden := ColumnGenerator.new(42, 0.0, 1.0)
 	var gold_only := true
+	var converted := 0
 	for i in 40:
-		gold_only = gold_only and not golden.column(i).has(Rules.Block.WOOD)
+		var cells := golden.column(i)
+		gold_only = gold_only and not cells.has(Rules.Block.WOOD)
+		if i <= ColumnGenerator.OPEN_COLUMNS + 20:
+			converted += cells.count(Rules.Block.GOLD)
+	_check(converted > 0, "golden wood produces gold before natural gold starts")
 	_check(gold_only, "golden wood turns every wood into gold at 100%")
 	var ore := ColumnGenerator.new(42)
 	var early_copper := 0
@@ -302,6 +308,40 @@ func _run_cracks() -> void:
 	for x in 20:
 		used[Board.crack_variant(Vector2i(x, 0))] = true
 	_check(used.size() > 1, "neighbouring blocks crack differently")
+
+
+func _run_gold_columns() -> void:
+	_check(Rules.gold_rate(20) == 0.0 and is_equal_approx(Rules.gold_rate(21), 0.001)
+		and is_equal_approx(Rules.gold_rate(100), 0.08) and is_equal_approx(Rules.gold_rate(1000), 0.08),
+		"natural gold starts at d = 21 and stops at 8% from d = 100")
+	var generated := ColumnGenerator.new(42)
+	var before := ColumnGenerator.new(42)
+	before._gold_rate_step = 0.0
+	var shallow := 0
+	var deep := 0
+	var total := 0
+	var kept := true
+	for i in 1300:
+		var d := i - ColumnGenerator.OPEN_COLUMNS
+		var cells := generated.column(i)
+		var original := before.column(i)
+		if d <= 20:
+			shallow += cells.count(Rules.Block.GOLD)
+		elif d >= 100:
+			deep += cells.count(Rules.Block.GOLD)
+			total += cells.size()
+		for row in ColumnGenerator.ROWS:
+			if cells[row] != original[row]:
+				kept = kept and original[row] == Rules.Block.STONE and cells[row] == Rules.Block.GOLD
+	# 率が低いうちは1つの seed では気づけないので、浅い所はたくさんの seed で見る。
+	for seed_value in 400:
+		var many := ColumnGenerator.new(seed_value)
+		for i in ColumnGenerator.OPEN_COLUMNS + 21:
+			shallow += many.column(i).count(Rules.Block.GOLD)
+	_check(shallow == 0, "no natural gold through d = 20")
+	var share := float(deep) / total
+	_check(share >= 0.06 and share <= 0.10, "gold without golden wood among all deep cells (%.3f)" % share)
+	_check(kept, "natural gold only replaces stone and preserves hard block positions")
 
 
 ## 硬いブロック（0138）: d が 40 までは出ず、d = 240 で 10% になって止まる。1列 2 個までで、3 個目からは石になる。
