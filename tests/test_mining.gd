@@ -1139,7 +1139,20 @@ func _run_card_art() -> void:
 		var icon := CardView.icon_for(card.id)
 		_check(icon != null and icon.get_size() == CardView.ICON_SIZE, "the card %s has an icon" % card.id)
 		borrowed += 1 if CardView.ICON_STAND_IN.has(card.id) else 0
-	_check(borrowed == CardView.ICON_STAND_IN.size() and borrowed == 5, "only the five cards without art borrow an icon")
+	_check(borrowed == CardView.ICON_STAND_IN.size() and borrowed == 4, "only the four crushers borrow an icon")
+
+	# 銅の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131）。
+	var stone := CardView.icon_for("stoneb").get_image()
+	var copper := CardView.icon_for("copperb").get_image()
+	_check(copper.get_size() == Vector2i(30, 30) and stone.get_size() == copper.get_size(), "both icons are 30 by 30")
+	_check(copper.get_data() != stone.get_data(), "copper and stone have distinct images")
+	for y in copper.get_height():
+		for x in copper.get_width():
+			var a := stone.get_pixel(x, y)
+			var b := copper.get_pixel(x, y)
+			_check(a.a == b.a, "copper preserves stone's opacity at %d,%d" % [x, y])
+			if a.a > 0:
+				_check(a != b, "copper recolors stone at %d,%d" % [x, y])
 
 	var shown := CardView.new().setup(Cards.find("drill"), Cards.MAX_LEVEL)
 	_check(shown.name_label.text == "ドリルラッシュ" and shown.level_label.text == "MAX" and shown.icon_rect.self_modulate == Color.WHITE,
