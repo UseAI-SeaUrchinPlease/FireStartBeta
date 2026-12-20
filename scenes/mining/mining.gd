@@ -19,6 +19,7 @@ const PRAY := preload("res://scenes/main/Pray.tscn")
 ## 素材が焚き火に着く音の高さ（0076）。高い素材ほど高い。
 const FEED_PITCH: Dictionary[Rules.Block, float] = {
 	Rules.Block.WOOD: 0.8, Rules.Block.STONE: 0.9, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.15, Rules.Block.DIAMOND: 1.3,
+	Rules.Block.HARD: 1.3,
 }
 ## 着く音を続けて鳴らさない間（秒）。
 const FEED_SOUND_GAP := 0.05
@@ -680,7 +681,8 @@ func rain_diamonds() -> void:
 		tries += 1
 		var cell := Vector2i(rng.randi_range(left, right), rng.randi_range(0, ColumnGenerator.ROWS - 1))
 		var block := _board.block_at(cell)
-		if block in [Rules.Block.EMPTY, Rules.Block.DIAMOND, Rules.Block.EMBER]:
+		# 硬いブロックはダイヤに変えない（0138）。
+		if block in [Rules.Block.EMPTY, Rules.Block.DIAMOND, Rules.Block.EMBER, Rules.Block.HARD]:
 			continue
 		_board.set_block(cell, Rules.Block.DIAMOND)
 		if count == Cards.rain_count(cards):
@@ -900,7 +902,8 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	var amount := _block_heat(block)
 	if _golden_left > 0.0:
 		amount = maxf(amount, GOLDEN_HEAT)
-	if _rolls(Cards.alchemy_chance(cards)):
+	# 硬いブロックは錬金術でも上がらない。乱数は今どおり引く（0138）。
+	if _rolls(Cards.alchemy_chance(cards)) and block != Rules.Block.HARD:
 		amount = _alchemy_heat(block)
 		_announce("alch")
 	_combo += 1
