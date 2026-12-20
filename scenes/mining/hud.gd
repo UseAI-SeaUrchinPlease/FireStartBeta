@@ -3,7 +3,7 @@ extends Control
 ## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数とその下の減っていくゲージ・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。右上の文字の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0115）。左上にホールドの枠（#195）と、その右にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
+## 残り秒数の左に一時停止のボタン「II」（0085）。デッキの枠の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0115）。左上にホールドの枠（#195）と、その右にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。警告の間は残り秒数のゲージも赤い（0113）。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -38,7 +38,7 @@ const PERFECT_COLOR := Color("ffe27a")
 const FLASH_ALPHA := 0.6
 const FLASH_SECONDS := 0.25
 const STACK_ROWS := 2
-## PRAY のボタンの高さと、右上の文字とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
+## PRAY のボタンの高さと、デッキの枠とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
 const PRAY_HEIGHT := 36.0
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
@@ -142,6 +142,7 @@ func _ready() -> void:
 func show_deck(deck: Array[String], levels: Dictionary, held := "") -> void:
 	deck_view.show_deck(deck, levels, held)
 	_place_deck()
+	_place_pray_button()
 
 
 func _place_deck() -> void:
@@ -186,7 +187,7 @@ func _make_pray_button() -> void:
 	for child: Control in [row, title, _pray_price, gap, pray_key, key]:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pray_button.add_child(row)
-	pray_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pray_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_pray_width = row.get_combined_minimum_size().x + 12.0
 	pray_ash.show_value(0)
 	add_child(pray_button)
@@ -220,7 +221,7 @@ func tick() -> void:
 	_show_warning()
 
 
-## 数値設定の赤い帯（0059）が出ている間、帯と重なる右上の文字を帯の下へずらす。
+## 数値設定の赤い帯（0059）が出ている間、デッキ・PRAY のボタン・右上の文字を帯の下へずらす。
 func shift_for_band(shown: bool) -> void:
 	var shift := TuningBand.HEIGHT if shown else 0.0
 	_band_shift = shift
@@ -237,12 +238,12 @@ func _place_pause_button() -> void:
 	pause_button.offset_bottom = pause_button.offset_top + PAUSE_SIZE
 
 
-## 右上の文字（残り秒数・フェーズ・倍率）のすぐ下、右端をそろえる。
+## ホールドの左端にそろえ、デッキ2段分の下に固定する。数値設定で3段以上なら最後の段の下に置く（0130）。
 func _place_pray_button() -> void:
-	pray_button.offset_right = _top_right.offset_right
-	pray_button.offset_left = pray_button.offset_right - _pray_width
-	pray_button.offset_top = _top_right.offset_top + _top_right.get_combined_minimum_size().y + PRAY_GAP
-	pray_button.offset_bottom = pray_button.offset_top + PRAY_HEIGHT
+	var rows := maxi(2, ceili(float(deck_view.deck.size()) / DECK_COLUMNS))
+	var height := rows * (DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP) - DeckView.GAP
+	pray_button.position = Vector2(DECK_X, DECK_Y + _band_shift + height + PRAY_GAP)
+	pray_button.size = Vector2(_pray_width, PRAY_HEIGHT)
 
 
 ## 持っているランの灰を数えて出す。1回引けなければボタンを薄くする（押せはする。押すと揺れて断る）。
@@ -264,12 +265,12 @@ func deny_pray() -> void:
 		_deny_tween.tween_property(pray_button, "position:x", x + offset, 0.05)
 
 
-## フェーズクリアでもらった灰を、PRAY のボタンの左に「+[灰]N」と浮かべて消す（0071）。
+## フェーズクリアでもらった灰を、PRAY のボタンの灰の数の真上に「+[灰]N」と浮かべて消す（0071）。
 func float_ash(gain: int) -> void:
 	var label := AshCount.new().setup(gain, false, "+")
 	add_child(label)
 	label.size = label.get_combined_minimum_size()
-	label.position = Vector2(pray_button.position.x - label.size.x - PRAY_GAP, pray_button.position.y + (PRAY_HEIGHT - label.size.y) / 2.0)
+	label.position = Vector2(pray_ash.get_global_rect().get_center().x - global_position.x - label.size.x / 2.0, pray_button.position.y - PRAY_GAP - label.size.y)
 	var tween := label.create_tween()
 	tween.tween_property(label, "position:y", label.position.y - GAIN_RISE, GAIN_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(label, "modulate:a", 0.0, GAIN_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

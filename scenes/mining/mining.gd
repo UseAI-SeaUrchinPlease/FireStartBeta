@@ -209,7 +209,7 @@ func _ready() -> void:
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.pray_pressed.connect(pray.bind(true))
-	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
+	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上・デッキ・PRAY のボタンを下げる。
 	_band.toggled.connect(_hud.shift_for_band)
 	add_child(_band)
 	add_child(tuning)

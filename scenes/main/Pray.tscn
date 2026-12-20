@@ -47,6 +47,7 @@ layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="ResultScroll" type="ScrollContainer" parent="ResultLayer/Margin/Column"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
