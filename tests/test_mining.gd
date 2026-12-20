@@ -2135,6 +2135,7 @@ func _run_cards() -> void:
 	_run_freeze()
 	_run_warning()
 	_run_autopause()
+	await _run_pray_layout()
 	await _run_pause_button()
 	await _run_sr()
 	await _run_ssr()
@@ -2416,6 +2417,47 @@ func _run_freeze() -> void:
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
 	Rules.base_scroll_speed = 0.0
+
+
+## PRAY はデッキ2段分の下に置き、もらった灰は灰の数の真上に浮かべる（0130）。
+func _run_pray_layout() -> void:
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var deck := hud.deck_view
+	var button := hud.pray_button
+	await get_tree().process_frame
+	var slots: Array[String] = [""]
+	hud.show_deck(slots, {})
+	var origin := button.position
+	_check(origin.x == deck.position.x + deck.slot_rect(slots.size()).position.x and origin.y == 108.0,
+		"PRAY aligns with hold and leaves room for two rows")
+	slots.resize(10)
+	hud.show_deck(slots, {})
+	_check(button.position == origin and button.position.y == deck.get_rect().end.y + 4.0,
+		"ten slots leave four pixels above PRAY without moving it")
+	hud.shift_for_band(true)
+	_check(button.position.y == origin.y + 20.0 and button.get_rect().end.y <= Mining.BOARD_TOP,
+		"the tuning band shifts PRAY down above the board")
+	hud.shift_for_band(false)
+	for heat in [57, 1234]:
+		hud.show_state(heat, 2000 if heat > 1000 else 100, 30, 30, 1, 1.0)
+		hud._count_heat(1.0)
+		var label := hud._heat_label
+		var font := label.get_theme_font(&"font")
+		var width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size(&"font_size")).x
+		var text_rect := Rect2(label.get_rect().get_center().x - width / 2.0, label.position.y, width, label.size.y)
+		hud.float_ash(12)
+		var gain: AshCount = hud.get_child(-1)
+		_check(gain.get_rect().end.y == button.position.y - 4.0
+			and gain.get_global_rect().get_center().x == hud.pray_ash.get_global_rect().get_center().x
+			and Rect2(Vector2.ZERO, hud.size).encloses(gain.get_rect())
+			and not gain.get_rect().intersects(text_rect),
+			"ash %s floats above the ash count in PRAY %s on screen %s clear of heat %s" % [gain.get_rect(), button.get_rect(), hud.size, text_rect])
+	slots.resize(13)
+	hud.show_deck(slots, {})
+	_check(button.position.y > origin.y and button.position.y == deck.get_rect().end.y + 4.0,
+		"PRAY moves below the third row for thirteen slots")
+	mining.queue_free()
 
 
 ## 右上の「II」を押すと一時停止を開く。ふだんは薄く、重ねると濃くなる。ゲームオーバーのあとは開かない（0085）。

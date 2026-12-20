@@ -67,6 +67,7 @@
 | ホールドの枠の見た目 | デッキの並びとのあいだ 8px（`DeckView.HOLD_GAP`。結果の窓では見出しとの間にも使う）、入れ替えを使い切ったときに重ねる黒 55%（`DeckView.DIM_COLOR`） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。暗いホールドでも空き枠とのやりとりはできるので、押せないと誤解されないか | [0126](decisions/0126-ホールドの枠をデッキの左に置きHUDのデッキは1段6枠のままにする.md)、[0127](decisions/0127-PRAYの結果の窓はホールドとデッキと捨てる枠のあいだをドラッグで入れ替え閉じたときに効かせる.md) |
 | 1フレームの時間の上限 | 0.1秒（これより長いフレームは 0.1秒として進める） | 遊んで重いと感じたら（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0057](decisions/0057-ゲームから離れたら一時停止しフレームの時間に上限を掛ける.md) |
 | 採掘範囲の線の見た目 | 白・不透明度 50%・太さ 2px（形の内側に引く） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。ブロックの上で見えにくくないか、ドリルの水色と見分けられるか | [0116](decisions/0116-カーソルの周りの採掘範囲を外周の白い線で囲む.md) |
+| デッキが 3 段以上のときの PRAY のボタン | 最後の段の下へずらす（数値設定だけで起きる） | 枠の上限を 10 より上げるとき | [0130](decisions/0130-PRAYのボタンをデッキの枠の下に置く.md) |
 
 ## 未決
 
