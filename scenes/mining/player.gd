@@ -18,13 +18,17 @@ const PICKAXE := preload("res://images/pickaxe.png")
 const PICKAXE_GRIP := Vector2(1.5, 11.5)
 ## 手の位置（体の中心から）。
 const HAND := Vector2(5, 3)
-## 持っているだけのときの角度と、振り上げ・振り下ろしの角度（度。時計回りが正）。
+## 持っているだけのときの角度と、振りかぶり・打ち下ろしの角度（度。時計回りが正）。
 const REST_DEGREES := 30.0
 const RAISED_DEGREES := -35.0
 const STRUCK_DEGREES := 95.0
-## 1回振る秒数。はじめの STRIKE_SHARE で振り下ろし、残りで振り上げる。
+## 1回振る秒数。補間せず、決まった角度のコマを切り替える（0104）。
 const SWING_SECONDS := 0.32
-const STRIKE_SHARE := 0.35
+## 振りのコマ [始まる割合, 角度]: 振りかぶって止める → 途中の1コマ → 当たった形で止める → 戻る途中の1コマ。
+const SWING_FRAMES: Array[Vector2] = [
+	Vector2(0.0, RAISED_DEGREES), Vector2(0.375, REST_DEGREES), Vector2(0.5, STRUCK_DEGREES), Vector2(0.8125, REST_DEGREES)]
+## 打ち下ろして当たる瞬間（当たった形のコマが始まる割合）。タイトルの鉱夫はここでヒビを足す。
+const STRIKE_SHARE := 0.5
 ## 押しきったとみなす差（px）。
 const PUSH_TOLERANCE := 0.01
 ## 1刻みで動く最大の距離（px）。半マスより短くして、フレームが跳んでも壁を飛び越えないようにする。
@@ -60,7 +64,7 @@ func _step(direction: Vector2, motion: Vector2, step: float, board: Board, right
 	var half := SIZE / 2.0
 	var x := minf(position.x + motion.x, right_limit - half.x)
 	var blocked_x := _blocked(Vector2(x, position.y), board)
-	if blocked_x:
+	if blocked_x and motion.x != 0.0:
 		x = _snap(x, motion.x, half.x)
 	# 補助は壁に寄せたあとの位置で決める（寄せる前だと、前が壁の行でも少し寄ってしまう）。
 	position.x = x
@@ -68,7 +72,7 @@ func _step(direction: Vector2, motion: Vector2, step: float, board: Board, right
 		position.y = _slide(position.y, Vector2(signf(motion.x), 0.0), step, board)
 	var y := position.y + motion.y
 	var blocked_y := _blocked(Vector2(position.x, y), board)
-	if blocked_y:
+	if blocked_y and motion.y != 0.0:
 		y = _snap(y, motion.y, half.y)
 	position.y = y
 	if blocked_y and direction.x == 0.0 and motion.y != 0.0:
@@ -113,10 +117,13 @@ func _slide(value: float, forward: Vector2, step: float, board: Board) -> float:
 
 func _blocked(center: Vector2, board: Board) -> bool:
 	var half := SIZE / 2.0
-	var from := board.cell_of(center - half)
-	var to := board.cell_of(center + half - Vector2(0.001, 0.001))
-	for x in range(from.x, to.x + 1):
-		for y in range(from.y, to.y + 1):
+	# 遠くまで進むと Vector2（float32）では端から引く 0.001 が消えるので、各軸を float で計算する。
+	var left := floori((center.x - half.x) / Board.CELL)
+	var right := floori((center.x + half.x - 0.001) / Board.CELL)
+	var top := floori((center.y - half.y) / Board.CELL)
+	var bottom := floori((center.y + half.y - 0.001) / Board.CELL)
+	for x in range(left, right + 1):
+		for y in range(top, bottom + 1):
 			if board.is_solid(Vector2i(x, y)):
 				return true
 	return false
@@ -139,11 +146,18 @@ func swing(digging: bool, delta: float) -> void:
 
 ## 今のつるはしの角度（度）。テストが見る。
 func pickaxe_degrees() -> float:
-	if _swing < 0.0:
+	return swing_degrees(_swing)
+
+
+## 振りの進み（0〜1、振っていなければ負）のつるはしの角度（度）。タイトルの鉱夫も使う（0089）。
+static func swing_degrees(swing: float) -> float:
+	if swing < 0.0:
 		return REST_DEGREES
-	if _swing < STRIKE_SHARE:
-		return lerpf(RAISED_DEGREES, STRUCK_DEGREES, ease(_swing / STRIKE_SHARE, 2.0))
-	return lerpf(STRUCK_DEGREES, RAISED_DEGREES, (_swing - STRIKE_SHARE) / (1.0 - STRIKE_SHARE))
+	var degrees := SWING_FRAMES[0].y
+	for frame in SWING_FRAMES:
+		if swing >= frame.x:
+			degrees = frame.y
+	return degrees
 
 
 func _draw() -> void:

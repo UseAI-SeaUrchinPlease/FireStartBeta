@@ -8,7 +8,18 @@ enum Block { EMPTY, WOOD, STONE, DIAMOND, GOLD, COPPER }
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
 static var player_speed := 100.0
-static var start_ash := 50
+## ランの灰（#149）: 始めの量、フェーズクリアでもらう量の式の係数、PRAY 1回の値段。
+static var run_start_ash := 10
+static var clear_ash_base := 2.0
+static var clear_ash_per_second := 0.5
+static var clear_ash_per_phase := 0.5
+static var pray_cost := 5
+## ランの始めのデッキの枠の数（#150）。deck_slot_every フェーズ進むごとに1つ増え、deck_slot_cap で止まる（#152）。
+static var deck_slots := 5
+static var deck_slot_every := 10
+static var deck_slot_cap := 10
+## 1フェーズにホールドとデッキを入れ替えられる回数（#195）。フェーズの始め（ランの始めを含む）に戻る。
+static var hold_swaps := 1
 ## 画面に全部見えている列にブロックがない間、スクロールに掛ける倍率と、×1 とのあいだを上げ下げする秒数（急スクロール、0051）。
 static var rush_rate := 6.0
 static var rush_ramp_seconds := 0.3
@@ -22,6 +33,8 @@ static var warning_seconds := 10.0
 static var warning_edge_seconds := 5.0
 static var warning_tick_slow := 1.0
 static var warning_tick_fast := 0.25
+## 掘るのをやめたマスが戻り始めるまでの秒数（0082）。戻る速さは1秒で掘る1秒分。
+static var restore_delay := 0.5
 ## 1フレームで進めるゲームの時間の上限（秒、0057）。重くて長いフレームはこの秒数として進める。
 static var max_frame_seconds := 0.1
 ## BGM（0060）: 曲ごとの大きさをこの LUFS にそろえる。入れ替えと止める秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量（dB）。
@@ -45,6 +58,12 @@ static var heat: Dictionary[Block, float] = {
 }
 
 
+## そのフェーズのデッキの枠の数。フェーズ 11・21… に入るたびに1つ増える（every 10 のとき）。
+## first はランの始めの枠の数（ラン中に数値設定で deck_slots を変えても、次のランから効くように Mining が控えた値。#175）。
+static func deck_slots_at(phase: int, first: int) -> int:
+	return mini(deck_slot_cap, first + (phase - 1) / deck_slot_every)
+
+
 static func target_heat(phase: int) -> float:
 	var n := phase - 1
 	return 100.0 + 25.0 * n + n * (n - 1)
@@ -59,6 +78,6 @@ static func scroll_speed(phase: int) -> float:
 	return base_scroll_speed * (1.0 + 0.12 * (phase - 1))
 
 
-## multiplier はカード（灰拾い・灰の恵み）の倍率。切り捨ての前に掛ける。
-static func ash_for(phase: int, total_heat: float, multiplier := 1.0) -> int:
-	return maxi(1, floori(((phase - 1) * 8 + total_heat / 12.0 + 2.0) * multiplier))
+## フェーズクリアでもらうランの灰（#149、試作の式）。seconds_left はクリアしたときの残り秒数、phase はクリアしたフェーズ。
+static func clear_ash(seconds_left: float, phase: int, multiplier := 1.0) -> int:
+	return maxi(1, roundi((clear_ash_base + clear_ash_per_second * seconds_left + clear_ash_per_phase * phase) * multiplier))

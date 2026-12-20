@@ -19,6 +19,12 @@ func _init(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 	_gold_chance = gold_chance
 
 
+## ラン中にカードが変わったとき（#149）。これから作る列から効く。
+func set_rates(diamond_bonus: float, gold_chance: float) -> void:
+	_diamond_bonus = diamond_bonus
+	_gold_chance = gold_chance
+
+
 func column(index: int) -> Array[Rules.Block]:
 	var cells: Array[Rules.Block] = []
 	cells.resize(ROWS)

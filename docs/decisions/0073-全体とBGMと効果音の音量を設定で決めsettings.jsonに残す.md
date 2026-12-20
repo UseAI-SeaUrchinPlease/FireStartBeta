@@ -1,7 +1,7 @@
 # 0073 全体・BGM・効果音の音量を設定で決め、settings.json に残す
 
 - 日付: 2026-12-07
-- 状態: 置き換え: 0078（P で閉じる、だけ。閉じるのは「戻る」と Esc）。ほかは確定のまま
+- 状態: 置き換え: 0078（P で閉じる、だけ。閉じるのは「戻る」と Esc）、0083（キーボードの左右で 5% ずつ動かすこと）。ほかは確定のまま
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#75](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/75)
 

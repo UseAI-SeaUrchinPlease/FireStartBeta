@@ -1,7 +1,7 @@
 class_name IntroSheet
 extends Control
 ## 初めてのランの始めに出す「遊び方」の1枚（0081）。出している間、ランは止まる（Mining が見る）。
-## 「はじめる」（Enter・Space・クリック）か Esc で閉じてランが動き出す。
+## 「はじめる」のクリックか Esc で閉じてランが動き出す（ボタンはキーボードで選ばない。0083）。
 
 signal closed
 
@@ -10,7 +10,8 @@ const LINES: Array[String] = [
 	"② 掘った素材は焚き火に飛んで温度が上がる（金やダイヤほど高い）",
 	"③ 時間内に目標温度まで上げると次のフェーズ",
 	"④ WASD・矢印で動く。スクロールとブロックに挟まれたら終わり",
-	"⑤ Esc で一時停止",
+	"⑤ PRAY（Space）で灰を払ってカードを引くと、そのランの間デッキで効く",
+	"⑥ Esc で一時停止",
 ]
 
 var start_button := Button.new()
@@ -47,12 +48,7 @@ func _init() -> void:
 	column.add_child(start_button)
 
 
-func _ready() -> void:
-	start_button.grab_focus()
-
-
 func close() -> void:
-	Audio.play(&"menu_select")
 	closed.emit()
 	queue_free()
 
@@ -61,4 +57,6 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
 		close()

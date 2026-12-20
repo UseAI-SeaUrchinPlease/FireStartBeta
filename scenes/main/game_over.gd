@@ -1,73 +1,82 @@
 class_name GameOver
 extends Control
-## ランの結果を出し、ボタンでタイトルへ戻る。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。
+## ランの結果を出し、「もう一度」で新しいランを始め、「タイトルへ」でタイトルへ戻る（0110）。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。ヒントは出さない（#153）。
 
 signal back_pressed
+## 「もう一度」を押した。main.gd がタイトルを通らずに新しいランを始める（0110）。
+signal retry_pressed
+
+## デッキの枠に重ねたときの吹き出し（0103）。テストが見る。
+var tip := CardTip.new()
+## ラン中の曲が消えてから曲を鳴らすまでの待ち（0114）。テストが見る。
+var music_timer := Timer.new()
 
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "温度が目標に届かなかった",
 	Mining.Cause.CAUGHT: "スクロールに追いつかれた",
 	Mining.Cause.GAVE_UP: "あきらめた",
 }
-## 原因の下に出すヒント（0081）。あきらめたときは出さない。
-const HINT_TEXT: Dictionary[Mining.Cause, String] = {
-	Mining.Cause.COLD: "金やダイヤなど高い素材ほど温度が上がる",
-	Mining.Cause.CAUGHT: "前のブロックを掘って道を開けよう",
-}
-## ガチャを一度も引いていない（カードが0枚）ときに出す一文（0081）。
-const PRAY_HINT := "灰で PRAY を引くと、ランで効くカードが手に入る"
-
-## 灰の残高の部品。テストが見る。
-var balance: AshCount
 
 
 func _ready() -> void:
-	# ゲームオーバーの画面は効果音だけ（0060）。
+	# ラン中の曲を消し、消えきってから専用の曲を鳴らす（0114。効果音 game_over は鳴らさない）。
+	# ラン中の曲が消えきる前にも重ねない。待つ間に画面を離れたら、Timer ごと消えて鳴らさない。
 	Audio.stop_music()
+	music_timer.one_shot = true
+	music_timer.wait_time = Rules.music_fade_seconds
+	music_timer.timeout.connect(Audio.play_game_over_music)
+	add_child(music_timer)
+	music_timer.start()
+	%RetryButton.pressed.connect(_on_retry)
 	%BackButton.pressed.connect(_on_back)
-	%BackButton.grab_focus()
 
 
-func show_result(result: Dictionary, ash_gain: int, ash_total: int) -> void:
+## 結果の表: 到達フェーズ・デッキ（空き枠とホールドも）・獲得灰（始めの灰を含む）・集めた温度・時間（#153）。
+func show_result(result: Dictionary) -> void:
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
-	var hints := PackedStringArray()
-	if HINT_TEXT.has(result.cause):
-		hints.append(HINT_TEXT[result.cause])
-	if MetaProgress.cards.is_empty():
-		hints.append(PRAY_HINT)
-	%HintLabel.text = "\n".join(hints)
-	%HintLabel.visible = not hints.is_empty()
+	# デッキの左にホールドの枠を1つ出す（#195、0126）。
+	var held: Dictionary = result.get("held", {})
+	var deck := DeckView.new()
+	deck.with_hold = true
+	deck.show_deck(result.deck, result.cards.merged(held), "" if held.is_empty() else held.keys()[0])
+	if not tip.is_inside_tree():
+		add_child(tip)
+	deck.show_tips(tip)
 	var rows := [
 		["到達フェーズ", str(result.phase)],
+		["デッキ", deck],
+		["獲得灰", AshCount.new().setup(result.ash_earned)],
 		["集めた温度", "%d℃" % floori(result.total_heat)],
 		["時間", "%d:%02d" % [seconds / 60, seconds % 60]],
 	]
 	for child in %Stats.get_children():
 		child.free()
 	for row in rows:
-		for i in 2:
-			var label := Label.new()
-			label.text = row[i]
-			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-			if i == 1:
-				label.theme_type_variation = &"Number"
-			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			%Stats.add_child(label)
-	# 灰は同じ表に灰の部品で出し、残高は得る前の数から数え上げる（0071）。
-	balance = AshCount.new().setup(ash_total - ash_gain, true)
-	for row in [["得た灰", AshCount.new().setup(ash_gain, false, "+")], ["灰の残高", balance]]:
 		var label := Label.new()
 		label.text = row[0]
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		%Stats.add_child(label)
-		var ash: AshCount = row[1]
-		ash.size_flags_horizontal = Control.SIZE_SHRINK_END
-		%Stats.add_child(ash)
-	balance.count_to(ash_total)
+		if row[1] is Control:
+			var part: Control = row[1]
+			part.size_flags_horizontal = Control.SIZE_SHRINK_END
+			%Stats.add_child(part)
+			continue
+		var value := Label.new()
+		value.text = row[1]
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.theme_type_variation = &"Number"
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		%Stats.add_child(value)
+
+
+func _on_retry() -> void:
+	# 画面は消されるのがフレームの終わりなので、待ちを先に止めて次の画面の曲を上書きしない。
+	music_timer.stop()
+	retry_pressed.emit()
 
 
 func _on_back() -> void:
-	Audio.play(&"menu_select")
+	music_timer.stop()
 	back_pressed.emit()

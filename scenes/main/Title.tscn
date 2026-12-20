@@ -58,7 +58,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-focus_mode = 1
 icon = ExtResource("4_logo")
 flat = true
 
@@ -115,19 +114,13 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -160.0
-offset_top = -160.0
+offset_top = -138.0
 offset_right = -40.0
-offset_bottom = -84.0
+offset_bottom = -106.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
 theme_override_constants/separation = 12
-
-[node name="PrayButton" type="Button" parent="Right"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 32)
-layout_mode = 2
-text = "PRAY"
 
 [node name="ZukanButton" type="Button" parent="Right"]
 unique_name_in_owner = true
@@ -148,6 +141,17 @@ offset_right = -12.0
 offset_bottom = 38.0
 grow_horizontal = 0
 text = "設定"
+
+[node name="VersionLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 12.0
+offset_top = 10.0
+offset_bottom = 38.0
+theme_type_variation = &"Note"
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+vertical_alignment = 1
 
 [node name="HowTo" type="Label" parent="."]
 layout_mode = 1
@@ -214,7 +218,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Note"
-text = "所持カード、灰、最高フェーズをすべて消して、初期状態（灰50）に戻します。
+text = "図鑑の記録、最高フェーズ、遊び方を見たかをすべて消して、初期状態に戻します。
 この操作は元に戻せません。"
 horizontal_alignment = 1
 

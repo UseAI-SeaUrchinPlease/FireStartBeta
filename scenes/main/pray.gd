@@ -1,22 +1,28 @@
 class_name Pray
 extends Control
-## PRAY（カードガチャ）。回数ごとのボタンで灰を払って引き、結果を画面いっぱいの窓に出す（0061）。
-## 10枚まではカードの絵、それより多いとカードごとのまとめ。OK か Esc で窓を閉じる。
+## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK・Esc・出し終えたあとの Enter で閉じて closed を出す。
+## 「もう一度」か、出し終えて 0.3秒たったあとの Space で、閉じずに次の1枚を引く（again_pressed。0112）。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
-## 選んだカード（ホバーかキーボード）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて手に入れたカードには NEW の札（0062）。
-## 窓の下には残りの灰と「もう1回」「もう10連」も出し、窓を閉じずに同じ回数で引き直せる（0080）。
+## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
+## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
+## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
+## 窓の下の帯の上に、ホールドの枠・デッキの枠・捨てる枠を見出しを付けて並べる（0127）。カードはドラッグで別の枠に落として動かす。
+## カードの入った枠に落とすと入れ替わり、空いた枠に落とすとそこへ動く。窓は閉じない。動かしてよいかと入れ替えの回数は Mining が決める。
 
-signal back_pressed
-signal zukan_pressed
+## 結果の窓を閉じた。
+signal closed
+## from の枠のカードを to の枠に落とした（0127）。枠の番号はデッキが 0〜、ホールドが deck.size()、捨てる枠が deck.size() + 1。
+signal moved(from: int, to: int)
+## 「もう一度」を押した（by_button はボタン、でなければ Space）。引けるかは Mining が決める（0112）。
+signal again_pressed(by_button: bool)
 
 const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
 }
-const TILE_LIMIT := 10
 const TILE_DELAY := 0.09
-const POP_SECONDS := 0.45
-## 「NEW」「UP」「灰+n」の色（試作の --hot）。
+const POP_SECONDS := 0.25
+## 「NEW」「UP」の色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
 ## SSR の前ぶれと、出た瞬間の光の秒数。SSR のあとのカードは、この2つが終わるまで待つ。
 const SSR_GLOW_SECONDS := 0.45
@@ -29,209 +35,414 @@ const SHAKE_PX := 4.0
 ## NEW の札の明滅（不透明度の下限と、1往復の秒数）。
 const NEW_DIM := 0.45
 const NEW_BLINK_SECONDS := 0.9
+## 出し終えてから、Space の「もう一度」を受けるまでの秒数（連打で灰を使い切らないように。0112）。
+const AGAIN_SECONDS := 0.3
 
-var _rng := RandomNumberGenerator.new()
-var _buttons: Dictionary[int, Button] = {}
-var _pulled_with := 1
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _presenting: Array[Tween] = []
+## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
+var _sequence := false
+## 窓の下のホールド・デッキ・捨てる枠（show_deck で作る）。
+var hold_view: DeckView
+var deck_view: DeckView
+var discard_view: DeckView
+## マウスを重ねている枠の番号（枠の番号は moved と同じ）。なければ -1。
+var _hovered := -1
+## 今の1枚で入ったカードの id（ホールドを暗くするかに使う）。入っていなければ ""。
+var _fresh := ""
+## このフェーズで、あと何回ホールドとデッキを入れ替えられるか（#195）。
+var _swaps_left := 0
+## 重ねている枠について、下の帯に出した中身（_slot_key）。枠の中身が変わったら帯を出し直す。
+var _shown_key := ""
+## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
+var _wait_tween: Tween
+## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
+var _run := 0
+## 出している大写し。テストが見る。
+var closeup: CardCloseup
 var _effects: Array[Node] = []
-## 持っている灰（0071）。引くと前の数から数える。
-var _ash := AshCount.new()
-## 結果の窓の中の、残りの灰と「もう〇」のボタン（0080）。
+## 結果の窓の中の残りの灰（0071）。
 var _window_ash := AshCount.new()
-var _again: Button
+## Space の「もう一度」を受けるまでの残り秒数。見せている間は AGAIN_SECONDS に戻す。
+var _again_wait := AGAIN_SECONDS
+var _deny_tween: Tween
+## 揺らす前の「もう一度」の位置。揺れの途中でまた断っても、ここへ戻す。
+var _again_x := 0.0
 
 
 func _ready() -> void:
-	# 図鑑から戻ったときは、鳴っているガチャの曲を続ける（0060）。
-	Audio.play_pray_music()
-	_rng.randomize()
-	%BackButton.pressed.connect(_on_back)
-	%ZukanButton.pressed.connect(_on_zukan)
-	%Header.add_child(_ash.setup(MetaProgress.ash, true))
-	%OkButton.pressed.connect(close_results)
-	%Bottom.add_child(_window_ash.setup(MetaProgress.ash, true))
+	%OkButton.pressed.connect(_on_ok)
+	%AgainButton.pressed.connect(again_pressed.emit.bind(true))
+	# 灰が足りないときは断る音だけにするので、引けたときの押した音は Mining が鳴らす（0099 の PRAY と同じ）。
+	%AgainButton.set_meta(Audio.OWN_PRESS_SOUND, true)
+	%Bottom.add_child(_window_ash.setup(0, true))
 	_window_ash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	%Bottom.move_child(_window_ash, %OkButton.get_index())
-	for count in Gacha.PULL_COUNTS:
-		var button := _pull_button("1回" if count == 1 else "%d連" % count, Gacha.cost(count))
-		button.pressed.connect(_on_pull.bind(count))
-		%Pulls.add_child(button)
-		_buttons[count] = button
-	%NoteLabel.text = "%s　%d枚ごとに R 以上1枚確定\n同じカードは重ねがけ（上限Lv%d。超えた分は灰に戻る）" % [
-		_rates_text(), Gacha.GUARANTEE_EVERY, Cards.MAX_LEVEL,
-	]
-	_refresh()
-	_buttons[Gacha.PULL_COUNTS[0]].grab_focus()
+	%Bottom.move_child(_window_ash, %AgainButton.get_index())
 
 
-## 「1回 [灰]5」のボタン。値段は灰の部品で出す（Button の文字には絵を混ぜられないので、子に並べる）。
-func _pull_button(label: String, cost: int) -> Button:
-	var button := Button.new()
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var text := Label.new()
-	text.text = label + "　"
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(text)
-	row.add_child(AshCount.new().setup(cost))
-	button.add_child(row)
-	button.custom_minimum_size = Vector2(140, row.get_combined_minimum_size().y + 4)
-	return button
+func _process(delta: float) -> void:
+	_again_wait = AGAIN_SECONDS if is_presenting() or closeup else maxf(_again_wait - delta, 0.0)
 
 
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
+## 大写しの間は大写しに渡す（演出を飛ばすか閉じる）。
 func _input(event: InputEvent) -> void:
-	if not %ResultLayer.visible or not is_presenting():
+	if not %ResultLayer.visible:
 		return
-	if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
+	if closeup:
+		if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			get_viewport().set_input_as_handled()
+			closeup.press()
+		return
+	if is_presenting():
+		if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
+			get_viewport().set_input_as_handled()
+			skip_presentation()
+		return
+	# ドラッグ中はキーで引き直したり閉じたりしない。落とす先の枠の中身が変わってしまうため。
+	if not event is InputEventMouse and get_viewport().gui_is_dragging():
 		get_viewport().set_input_as_handled()
-		skip_presentation()
+		return
+	# 出し終えたら Space で「もう一度」、Enter で閉じる（0112）。Space を Mining の PRAY に渡さない。
+	if event.is_action_pressed("pray") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		if _again_wait <= 0.0:
+			again_pressed.emit(false)
+	elif event.is_action_pressed("ui_accept"):
+		get_viewport().set_input_as_handled()
+		# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+		Audio.play(&"menu_select")
+		close_results()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	# 一時停止のキー（Esc）でも閉じる。
+	if %ResultLayer.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
-		if %ResultLayer.visible:
+		# 大写しの間は Esc で閉じない（0084）。
+		if not closeup:
+			# ボタンの音は Audio が鳴らす（0099）。キーで閉じたときはここで鳴らす。
+			Audio.play(&"menu_select")
 			close_results()
-		else:
-			_on_back()
 
 
-## 今あるカードで実際に出る率（カードのないレア度は抜いて振り直す）。
-func _rates_text() -> String:
-	var total := 0
-	for rarity in Gacha.RARITY_ORDER:
-		if _has_rarity(rarity):
-			total += Gacha.WEIGHTS[rarity]
-	var parts := PackedStringArray()
-	for rarity in ["N", "R", "SR", "SSR"]:
-		if _has_rarity(rarity):
-			parts.append("%s %d%%" % [rarity, roundi(100.0 * Gacha.WEIGHTS[rarity] / total)])
-	return " / ".join(parts)
+## 引いた結果を出す。窓の灰は払う前の数から、引いたあとの数へ数える。
+func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> void:
+	_window_ash.show_value(ash_before)
+	show_results(result)
+	_window_ash.count_to(ash_after)
 
 
-func _has_rarity(rarity: String) -> bool:
-	return Cards.ALL.any(func(card: Dictionary) -> bool: return card.rarity == rarity)
+## 窓の下の帯の上にホールド・デッキ・捨てる枠を出す（出し直す）。levels は枠のカードの Lv（ホールドと捨てる枠も）、
+## held・discard はホールドと捨てる枠のカード（空きは ""）、fresh は今の1枚で入ったカード、swaps_left はこのフェーズに残る入れ替えの回数。
+## 枠は HUD のデッキと同じく、レア度の色の枠と枠の下の LvN で出す（0123）。重ねた枠は白い枠にする。
+func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: String, fresh: String, swaps_left: int) -> void:
+	if not deck_view:
+		_make_deck_row()
+	_fresh = fresh
+	_swaps_left = swaps_left
+	var one: Array[String] = [held]
+	hold_view.show_deck(one, levels)
+	deck_view.show_deck(deck, levels)
+	one = [discard]
+	discard_view.show_deck(one, levels)
+	# 入れ替えを使い切り、引いて入ったカードもないときは、ホールドの枠を押せない見た目にする（空き枠とのやりとりはできる）。
+	hold_view.dimmed = _swaps_left <= 0 and _fresh == ""
+	hold_view.queue_redraw()
+	# 重ねたまま枠の中身や入れ替えの残りが変わったら、帯を出し直す。
+	if _hovered >= 0 and _slot_key(_hovered) != _shown_key:
+		_show_slot_info(_hovered)
 
 
-func _refresh() -> void:
-	_ash.count_to(MetaProgress.ash)
-	_window_ash.count_to(MetaProgress.ash)
-	for count in _buttons:
-		_enable(_buttons[count], MetaProgress.ash >= Gacha.cost(count))
-	if _again:
-		_enable(_again, MetaProgress.ash >= Gacha.cost(_pulled_with))
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused is Button and focused.disabled:
-		(%OkButton if %ResultLayer.visible else %BackButton).grab_focus()
+func _make_deck_row() -> void:
+	var row := HBoxContainer.new()
+	row.name = "Slots"
+	row.add_theme_constant_override("separation", 4)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hold_view = DeckView.new()
+	deck_view = DeckView.new()
+	discard_view = DeckView.new()
+	for part: Array in [["ホールド", hold_view, "Hold"], ["デッキ", deck_view, "Deck"], ["捨てる", discard_view, "Discard"]]:
+		var view: DeckView = part[1]
+		if view != hold_view:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(DeckView.HOLD_GAP, 0)
+			row.add_child(gap)
+		var label := Label.new()
+		label.text = part[0]
+		label.theme_type_variation = &"Note"
+		row.add_child(label)
+		view.name = part[2]
+		# ボタンではないので、カードの乗った音と落とした音は自分で鳴らす（0099）。
+		view.add_to_group(Audio.CARD_GROUP)
+		view.gui_input.connect(_on_view_input.bind(view))
+		view.mouse_exited.connect(_hover_slot.bind(-1))
+		view.set_drag_forwarding(_drag_from.bind(view), _can_drop.bind(view), _drop.bind(view))
+		row.add_child(view)
+	# 帯の中に並べると効果の文が狭くなって切れるので、帯の上の行に出す。
+	var column: VBoxContainer = %Bottom.get_parent()
+	column.add_child(row)
+	column.move_child(row, %Bottom.get_index())
+	# DeckView は木に入ったとき（_ready）にマウスを受けない設定にするので、入れたあとで受けるようにする。
+	for view in [hold_view, deck_view, discard_view]:
+		view.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-## 文字と値段は子に並べているので、押せないときの文字の色が効かない。子ごと薄くする。
-func _enable(button: Button, enabled: bool) -> void:
-	button.disabled = not enabled
-	button.get_child(0).modulate.a = 1.0 if enabled else 0.4
+func _on_view_input(event: InputEvent, view: DeckView) -> void:
+	if event is InputEventMouseMotion:
+		_hover_slot(_slot_in(view, event.position))
 
 
-## 窓の「もう1回」「もう10連」を、引いた回数で作り直す。
-func _make_again(count: int) -> void:
-	if _again:
-		_again.free()
-	_again = _pull_button("もう" + ("1回" if count == 1 else "%d連" % count), Gacha.cost(count))
-	_again.pressed.connect(_on_pull.bind(count))
-	%Bottom.add_child(_again)
-	%Bottom.move_child(_again, %OkButton.get_index())
+## view の中の local の位置にある枠の番号（moved と同じ数え方）。枠の外なら -1。
+func _slot_in(view: DeckView, local: Vector2) -> int:
+	var i := view.slot_at(local)
+	return -1 if i < 0 else _base(view) + i
 
 
-func _on_pull(count: int) -> void:
-	var before := MetaProgress.cards.duplicate()
-	# PRAY の画面から引いたときも、窓の灰は引く前の数から数えて減らす。
-	if not %ResultLayer.visible:
-		_window_ash.show_value(MetaProgress.ash)
-	var result := MetaProgress.pray(count, _rng)
-	if result.is_empty():
+func _base(view: DeckView) -> int:
+	if view == deck_view:
+		return 0
+	return deck_view.deck.size() + (0 if view == hold_view else 1)
+
+
+func _view_of(slot: int) -> DeckView:
+	if slot < deck_view.deck.size():
+		return deck_view
+	return hold_view if slot == deck_view.deck.size() else discard_view
+
+
+func _id_at(slot: int) -> String:
+	if slot < 0:
+		return ""
+	var view := _view_of(slot)
+	return view.id_at(slot - _base(view))
+
+
+## その枠の真ん中（画面の座標）。テストが本物のマウスを動かす先。
+func slot_center(slot: int) -> Vector2:
+	var view := _view_of(slot)
+	return view.get_global_transform_with_canvas() * view.slot_rect(slot - _base(view)).get_center()
+
+
+## 重ねた枠を白い枠にし、入っているカードを下の帯に出す。
+func _hover_slot(slot: int) -> void:
+	if slot == _hovered:
 		return
-	# 引き直しで、前の結果の光や揺れが残らないようにする。
+	_hovered = slot
+	for view: DeckView in [hold_view, deck_view, discard_view]:
+		view.hovered = slot - _base(view) if slot >= 0 and _view_of(slot) == view else -1
+		view.queue_redraw()
+	if _id_at(slot) != "":
+		Audio.hover(deck_view)
+	_show_slot_info(slot)
+
+
+## 重ねた枠の帯。カードの入った枠はそのカード、ホールドと捨てる枠はその説明も出す。空いたデッキの枠は空にする（動かしたカードを出したままにしない）。
+func _show_slot_info(slot: int) -> void:
+	if slot < 0:
+		return
+	_shown_key = _slot_key(slot)
+	var id := _id_at(slot)
+	if id != "":
+		show_info({"id": id, "level": int(deck_view.levels.get(id, 1))})
+	else:
+		%InfoName.text = ""
+		%InfoName.remove_theme_color_override("font_color")
+		%InfoEffect.text = ""
+	if slot == deck_view.deck.size():
+		_show_hold_info(id)
+	elif slot > deck_view.deck.size():
+		if id == "":
+			%InfoName.text = "捨てる枠"
+			%InfoEffect.text = "ここに残したカードは、窓を閉じるか「もう一度」で捨てる"
+		else:
+			%InfoName.text += "　捨てる枠（閉じると捨てる）"
+
+
+## 帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
+func _slot_key(slot: int) -> String:
+	var id := _id_at(slot)
+	return "%s|%d|%s" % [id, int(deck_view.levels.get(id, 0)), _swaps_left <= 0]
+
+
+## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。
+func _show_hold_info(id: String) -> void:
+	if id == "":
+		%InfoName.text = "ホールド"
+		%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
+	else:
+		%InfoName.text += "　ホールド"
+	# 引いて入ったカードがあればホールドは暗くしないが、使い切ったことは帯で伝える。
+	if _swaps_left <= 0:
+		%InfoEffect.text = "このフェーズはもう入れ替えた。" + %InfoEffect.text
+
+
+## 入れ替えを使い切ったので、落としたカードを元の枠に戻した（Mining が呼ぶ）。帯で知らせ、低い音で断る。
+func refuse_swap() -> void:
+	Audio.play(&"menu_select", 0.7)
+	_show_slot_info(deck_view.deck.size())
+
+
+## ドラッグで動かす: カードの入った枠から始め、ほかの枠に落とす。
+func _drag_from(at: Vector2, view: DeckView) -> Variant:
+	var slot := _slot_in(view, at)
+	if _id_at(slot) == "":
+		return null
+	# テストはドラッグの外から呼ぶ。
+	if get_viewport().gui_is_dragging():
+		var preview := TextureRect.new()
+		preview.texture = CardView.icon_for(_id_at(slot))
+		view.set_drag_preview(preview)
+	return {"slot": slot}
+
+
+func _can_drop(at: Vector2, data: Variant, view: DeckView) -> bool:
+	var slot := _slot_in(view, at)
+	return data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
+
+
+func _drop(at: Vector2, data: Variant, view: DeckView) -> void:
+	Audio.play(&"card_select")
+	moved.emit(data.slot, _slot_in(view, at))
+
+
+func _on_ok() -> void:
+	close_results()
+
+
+## 灰が足りないときは「もう一度」を薄くする（押せる。押すと断る）。
+func dim_again(dim: bool) -> void:
+	%AgainButton.modulate.a = Hud.PRAY_DIM if dim else 1.0
+
+
+## 引けないときの「もう一度」: 左右に揺れて断る（HUD の PRAY と同じ）。
+func deny_again() -> void:
+	var button: Button = %AgainButton
+	if _deny_tween and _deny_tween.is_valid():
+		_deny_tween.kill()
+	else:
+		_again_x = button.position.x
+	_deny_tween = button.create_tween()
+	for offset: float in [Hud.DENY_SHAKE, -Hud.DENY_SHAKE, Hud.DENY_SHAKE / 2.0, 0.0]:
+		_deny_tween.tween_property(button, "position:x", _again_x + offset, 0.05)
+
+
+func show_results(result: Dictionary) -> void:
 	skip_presentation()
+	# 「もう一度」で出し直すとき、前の並べる続きを止める。
+	_run += 1
+	_again_wait = AGAIN_SECONDS
 	for child in %Results.get_children():
 		child.queue_free()
 	%InfoName.text = ""
 	%InfoEffect.text = ""
 	var draws: Array[Dictionary] = result.draws
-	var first: Control = %OkButton
-	if draws.size() <= TILE_LIMIT:
-		first = _show_tiles(draws)
-	else:
-		_show_summary(before, draws, result.refund)
-	_pulled_with = count
-	if not _again or _again.get_meta("count", 0) != count:
-		_make_again(count)
-		_again.set_meta("count", count)
-	_refresh()
-	# 後ろの画面を隠して、キーボードの選択が窓の外へ抜けないようにする。
-	$Margin.hide()
+	_show_tiles(draws)
+	# 開いたときから下の帯に1枚目を出しておき、マウスを重ねたカードに切り替える（0083）。
+	show_info(draws[0])
 	%ResultLayer.show()
-	first.grab_focus()
 
 
-## 結果の窓を閉じて、いつもの PRAY 画面に戻す。
 func close_results() -> void:
-	Audio.play(&"menu_select")
+	_run += 1
 	skip_presentation()
 	%ResultLayer.hide()
-	$Margin.show()
 	for child in %Results.get_children():
 		child.queue_free()
-	var button: Button = _buttons.get(_pulled_with)
-	(button if button and not button.disabled else %BackButton).grab_focus()
+	closed.emit()
 
 
-func _show_tiles(draws: Array[Dictionary]) -> CardView:
+func _show_tiles(draws: Array[Dictionary]) -> void:
 	var grid := GridContainer.new()
 	grid.columns = mini(draws.size(), 5)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	%Results.add_child(grid)
-	var first: CardView = null
-	var start := 0.0
-	for i in draws.size():
-		var draw := draws[i]
+	var slots: Array[Control] = []
+	var tiles: Array[CardView] = []
+	for draw in draws:
 		# GridContainer は子の scale を戻すので、枠だけを置いて中のタイルを弾ませる。
 		var slot := Control.new()
 		slot.custom_minimum_size = CardView.SIZE
 		grid.add_child(slot)
 		var tile := _tile(draw)
 		slot.add_child(tile)
-		if first == null:
-			first = tile
 		tile.pivot_offset = CardView.SIZE / 2.0
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
-		var tween := tile.create_tween()
-		_presenting.append(tween)
-		tween.tween_interval(start)
-		if draw.rarity == "SSR":
-			tween.tween_callback(_glow.bind(slot))
-			tween.tween_interval(SSR_GLOW_SECONDS)
-		tween.tween_callback(Audio.play.bind(StringName("rarity_" + draw.rarity)))
-		if draw.rarity == "SR" or draw.rarity == "SSR":
-			tween.tween_callback(_burst.bind(slot, draw.rarity))
-		tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
-		start += SSR_GLOW_SECONDS + BURST_SECONDS if draw.rarity == "SSR" else TILE_DELAY
-	return first
+		slots.append(slot)
+		tiles.append(tile)
+	_present_tiles(slots, tiles, draws)
+
+
+## カードを順に弾ませて出す。SSR は前ぶれを光らせてから出し、あとのカードは光が終わるまで待つ（0063）。
+## 初めてのカードは着いたところで大写しを出し、閉じてから続ける（0084）。
+func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary]) -> void:
+	var run := _run
+	_sequence = true
+	for i in draws.size():
+		var draw := draws[i]
+		var ssr: bool = draw.rarity == "SSR"
+		if _sequence and ssr:
+			_glow(slots[i])
+			await _wait(SSR_GLOW_SECONDS)
+			if run != _run:
+				return
+		# 前ぶれの間に飛ばしたら、カードはもう出ている。
+		if _sequence:
+			_pop(slots[i], tiles[i], draw)
+		if _is_new(draw):
+			await _wait(BURST_SECONDS if ssr else POP_SECONDS)
+			if run != _run:
+				return
+			await _show_closeup(draw, tiles[i])
+			if run != _run:
+				return
+		else:
+			await _wait(BURST_SECONDS if ssr else TILE_DELAY)
+			if run != _run:
+				return
+	_sequence = false
+
+
+func _pop(slot: Control, tile: CardView, draw: Dictionary) -> void:
+	Audio.play(StringName("rarity_" + draw.rarity))
+	if draw.rarity == "SR" or draw.rarity == "SSR":
+		_burst(slot, draw.rarity)
+	var tween := tile.create_tween()
+	_presenting.append(tween)
+	tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
+
+
+func _show_closeup(draw: Dictionary, from: Control) -> void:
+	closeup = CardCloseup.new().setup(draw, from)
+	%ResultLayer.add_child(closeup)
+	await closeup.closed
+	closeup = null
+
+
+## 並べている途中だけ待つ。飛ばしたあとは待たない。
+func _wait(seconds: float) -> void:
+	if not _sequence:
+		return
+	_wait_tween = create_tween()
+	_wait_tween.tween_interval(seconds)
+	await _wait_tween.finished
+
+
+func _is_new(draw: Dictionary) -> bool:
+	return draw.new
 
 
 func is_presenting() -> bool:
-	return _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
+	return _sequence or _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
 
 
-## 残りの見せ方を飛ばして、全部のカードをすぐ出す。
+## 残りの見せ方を飛ばして、全部のカードをすぐ出す。初めてのカードの大写しは、このあと1枚ずつ出す。
 func skip_presentation() -> void:
+	_sequence = false
 	for tween in _presenting:
 		if tween.is_valid():
 			tween.kill()
@@ -244,6 +455,9 @@ func skip_presentation() -> void:
 	for tile in %Results.find_children("*", "CardView", true, false):
 		tile.scale = Vector2.ONE
 		tile.modulate.a = 1.0
+	# カードを出し終えてから並べる続きへ進める（大写しが持ち上げるカードを隠したままにするため）。
+	if _wait_tween and _wait_tween.is_valid():
+		_wait_tween.custom_step(3600.0)
 
 
 ## SSR の前ぶれ: めくる前のカードの場所で光が脈打つ。
@@ -287,13 +501,16 @@ func _add_effect(effect: PrayBurst, slot: Control, seconds: float) -> void:
 
 func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
-	tile.focus_entered.connect(show_info.bind(draw))
 	tile.mouse_entered.connect(show_info.bind(draw))
-	if draw.new and draw.refund <= 0:
+	if _is_new(draw):
 		tile.add_child(_new_badge())
 		return tile
+	# 見つけたことはあるがデッキになかったカードは Lv1 で入るので、UP は付けない（#150）。
+	if draw.level <= 1:
+		return tile
 	var tag := Label.new()
-	tag.text = "灰+%d" % draw.refund if draw.refund > 0 else "UP"
+	# 不死鳥は Lv でなく回数が1つ増える（0120）。
+	tag.text = "+1" if draw.id == "phoenix" else "UP"
 	tag.add_theme_font_size_override("font_size", 10)
 	tag.add_theme_color_override("font_color", TAG_COLOR)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -307,13 +524,13 @@ func _tile(draw: Dictionary) -> CardView:
 ## 下の帯に、カードの名前と Lv、引いた時点の Lv の効果を出す。
 func show_info(draw: Dictionary) -> void:
 	var card := Cards.find(draw.id)
-	var level := "MAX" if draw.level >= Cards.MAX_LEVEL else "Lv.%d" % draw.level
+	var level := Cards.art_level_text(draw.id, draw.level)
 	%InfoName.text = "%s　%s %s" % [card.name, card.rarity, level]
 	%InfoName.add_theme_color_override("font_color", RARITY_COLORS[card.rarity])
 	%InfoEffect.text = Cards.describe(draw.id, draw.level)
 
 
-## 初めて手に入れたカードの右上に斜めに重ねる、黄色の大きな「NEW」。ゆっくり明滅する。
+## 初めて見つけたカードの右上に斜めに重ねる、黄色の大きな「NEW」。ゆっくり明滅する。
 func _new_badge() -> Label:
 	var badge := Label.new()
 	badge.name = "NewBadge"
@@ -329,30 +546,3 @@ func _new_badge() -> Label:
 	tween.tween_property(badge, "modulate:a", NEW_DIM, NEW_BLINK_SECONDS / 2.0).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(badge, "modulate:a", 1.0, NEW_BLINK_SECONDS / 2.0).set_trans(Tween.TRANS_SINE)
 	return badge
-
-
-func _show_summary(before: Dictionary, draws: Array[Dictionary], refund: int) -> void:
-	var heading := Label.new()
-	heading.text = "%d連の結果　灰+%d" % [draws.size(), refund]
-	%Results.add_child(heading)
-	var rows := Gacha.summarize(before, draws)
-	for row in rows:
-		var label := Label.new()
-		var levels := "NEW Lv%d" % row.to if row.from == 0 else "Lv%d→Lv%d" % [row.from, row.to]
-		label.text = "%s %s ×%d　%s%s" % [
-			row.rarity, Cards.find(row.id).name, row.count, levels, "　灰+%d" % row.refund if row.refund > 0 else "",
-		]
-		label.theme_type_variation = &"Note"
-		label.add_theme_color_override("font_color", RARITY_COLORS[row.rarity])
-		%Results.add_child(label)
-	Audio.play(StringName("rarity_" + rows[0].rarity))
-
-
-func _on_zukan() -> void:
-	Audio.play(&"menu_select")
-	zukan_pressed.emit()
-
-
-func _on_back() -> void:
-	Audio.play(&"menu_select")
-	back_pressed.emit()

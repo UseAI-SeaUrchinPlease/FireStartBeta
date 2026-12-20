@@ -29,7 +29,8 @@ func popup(id: String, level: int) -> void:
 	var sprite := Sprite2D.new()
 	sprite.texture = CardView.icon_for(id)
 	icon.add_child(sprite)
-	icon.add_child(_label("Level", "Lv%d" % level, Vector2(-2, 4)))
+	# 不死鳥は残りの回数を持つが、「×N」はまとめた数と紛らわしいので出さない（0120）。
+	icon.add_child(_label("Level", "" if id == "phoenix" else "Lv%d" % level, Vector2(-2, 4)))
 	icon.add_child(_label("Count", "", Vector2(SIZE / 2.0, -8)))
 	add_child(icon)
 	shown[id] = icon

@@ -21,10 +21,6 @@ func _init() -> void:
 	_check(is_equal_approx(Rules.warning_tick_interval(0.0), 0.25), "the warning ticks fastest at zero")
 	_check(Rules.warning_tick_interval(20.0) == 1.0 and Rules.warning_tick_interval(-1.0) == 0.25, "the interval stays between slow and fast")
 
-	_check(Rules.ash_for(1, 0.0) == 2, "a run that dies at once still gives 2 ash")
-	_check(Rules.ash_for(3, 120.0) == 28, "ash is (n-1)*8 + heat/12 + 2")
-	_check(Rules.ash_for(3, 120.0, 1.35) == 37, "the card multiplier applies before rounding down")
-
 	var a := ColumnGenerator.new(42)
 	var b := ColumnGenerator.new(42)
 	var same := true
@@ -93,21 +89,29 @@ func _init() -> void:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
 			described = described and Cards.describe(card.id, lv) != ""
 	_check(described, "every card describes every level")
-	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.4), "stone crusher Lv5 cuts 60%")
+	# N の11枚は Lv1 で前の Lv2 の値、Lv5 で前の Lv6 の値。持っていなければ効かない（0119）。
+	_check(is_equal_approx(Cards.dig_speed({"mspd": 1}), 1.4) and is_equal_approx(Cards.dig_speed({"mspd": 5}), 2.2) and Cards.dig_speed({}) == 1.0,
+		"dig speed Lv1 is the old Lv2 and Lv5 the old Lv6")
+	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.28), "stone crusher Lv5 cuts 72%")
 	_check(Cards.dig_time_rate({"crush": 5}, Rules.Block.COPPER) == 1.0, "stone crusher leaves copper alone")
 	var crushers := {"crushw": Rules.Block.WOOD, "crush": Rules.Block.STONE, "crushc": Rules.Block.COPPER,
 		"crushg": Rules.Block.GOLD, "crushd": Rules.Block.DIAMOND}
 	var crushers_ok := true
 	for id: String in crushers:
-		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), 0.76)
-	_check(crushers_ok, "every material has its own crusher")
+		# 金砕き（R）・ダイヤ砕き（SR）は前の式のまま。
+		var rate := 0.76 if id in ["crushg", "crushd"] else 0.64
+		crushers_ok = crushers_ok and is_equal_approx(Cards.dig_time_rate({id: 2}, crushers[id]), rate)
+	_check(crushers_ok, "every material has its own crusher, and only the N ones got stronger")
 	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
 		"harder materials have rarer crushers")
-	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.85), "tailwind Lv5 slows the scroll by 15%")
-	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 2.0, "wood eye adds to wood")
-	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 3.0, "stone eye adds to stone")
+	# 採掘範囲は R、連鎖は N（0118）。入れ替えても枚数は N 12・R 7 のまま。
+	_check(Cards.find("range").rarity == "R" and Cards.find("chain").rarity == "N"
+		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 7, "range is R and chain is N, with 12 N and 7 R cards")
+	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.82), "tailwind Lv5 slows the scroll by 18%")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 3.0, "wood eye adds to wood")
+	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
-	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.35), "both ash cards add up")
+	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.45), "both ash cards add up, and only the N one got stronger")
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
@@ -116,6 +120,13 @@ func _init() -> void:
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
 	_check(Cards.sanitize(null) == {}, "an old save has no cards")
+	# 不死鳥は Lv の代わりに残りの回数を「×N」で出す（0120）。
+	_check(Cards.level_text("phoenix", 3) == "×3" and Cards.level_text("mspd", 3) == "Lv3"
+		and Cards.art_level_text("phoenix", 5) == "×5" and Cards.art_level_text("mspd", 5) == "MAX" and Cards.art_level_text("mspd", 2) == "Lv.2",
+		"the phoenix shows its count as xN where other cards show a level")
+	var phoenix_lines := Cards.book_lines(Cards.find("phoenix"), 2)
+	_check(phoenix_lines[0] == "不死鳥　SSR　×2" and phoenix_lines[2].begins_with("▶×2") and phoenix_lines[5].begins_with("　×5"),
+		"the book lists the phoenix by count")
 
 	var pierced := Cards.range_shape({"pierce": 1})
 	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
@@ -141,12 +152,12 @@ func _init() -> void:
 		elif i >= 160:
 			late_copper += count
 	_check(late_copper > early_copper, "copper grows deeper in")
-	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 3.0, "copper eye adds to copper")
+	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 4.0, "copper eye adds to copper")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 
 	var bless := Cards.find("bless")
-	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未所持"]), "a card you do not own stays hidden")
+	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未発見"]), "a card you have not found stays hidden")
 	var shown := Cards.book_lines(bless, 2)
 	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("1ブロックで3個") and shown[3].ends_with("？？？"),
 		"the book shows effects up to your level and hides the rest")
@@ -176,44 +187,60 @@ func _init() -> void:
 	var full := {}
 	for card in Cards.ALL:
 		full[card.id] = Cards.MAX_LEVEL
-	var refunded := Gacha.pull(full, 10, rng)
-	var expected_refund := 0
-	for draw: Dictionary in refunded.draws:
-		expected_refund += Gacha.REFUNDS[draw.rarity]
-	_check(refunded.refund == expected_refund and refunded.cards == full, "cards at the cap turn into ash")
-	var rows := Gacha.summarize({}, draws)
-	var total := 0
-	var order_ok := true
-	for i in rows.size():
-		total += rows[i].count
-		if i > 0:
-			order_ok = order_ok and Gacha.RARITY_ORDER.find(rows[i - 1].rarity) <= Gacha.RARITY_ORDER.find(rows[i].rarity)
-	_check(total == 1000 and order_ok, "the summary counts every card, rarest first")
+	_check(Gacha.pull(full, 10, rng).cards == full, "cards at the cap stay at the cap")
+	# ラン中の PRAY は1回ずつ引くので、引いた枚数と R 以上が出たかを渡して保証を続ける（#149）。
+	var singles: Array[Dictionary] = []
+	var pulls := 0
+	var got_rare := false
+	for i in 1000:
+		var single := Gacha.pull({}, 1, rng, pulls, got_rare)
+		pulls += 1
+		got_rare = single.got_rare
+		singles.append(single.draws[0])
+	var single_guaranteed := true
+	for block in 100:
+		single_guaranteed = single_guaranteed and range(block * 10, block * 10 + 10).any(func(i: int) -> bool: return singles[i].rarity != "N")
+	_check(single_guaranteed, "single pulls in a run still hold an R or better every 10")
+	# デッキで上限のカードは抜く。保証で R が全部抜けていたら SR に上げる（#151）。
+	var all_r: Array[String] = []
+	for card in Gacha._cards_of("R"):
+		all_r.append(card.id)
+	var skipped := Gacha.pull({}, 1000, rng, 0, false, all_r)
+	var no_r := true
+	var lifted := true
+	for i in 1000:
+		no_r = no_r and skipped.draws[i].rarity != "R"
+		if i % 10 == 9:
+			lifted = lifted and range(i - 9, i + 1).any(func(j: int) -> bool: return skipped.draws[j].rarity != "N")
+	_check(no_r, "excluded cards never come up")
+	_check(lifted, "with every R excluded the guarantee lifts N to SR or better")
+	var all_rare: Array[String] = all_r.duplicate()
+	for rarity in ["SR", "SSR"]:
+		for card in Gacha._cards_of(rarity):
+			all_rare.append(card.id)
+	_check(Gacha._lowest_rare(all_rare) == "N" and Gacha._lowest_rare(all_r) == "SR", "with no rare card left the guarantee keeps N")
 
-	_check(Campfire.flame_color(0.0) == Campfire.FLAME_COLORS[0], "an empty fire is red")
-	_check(Campfire.flame_color(1.0) == Campfire.FLAME_COLORS[-1], "a fire at the target is white")
-	_check(Campfire.flame_color(3.0) == Campfire.FLAME_COLORS[-1], "the colour stops at white past the target")
-	_check(Campfire.blaze_color(0.5, 1.5, 0.0) == Campfire.flame_color(0.5), "a steady pace keeps the plain colour")
-	_check(Campfire.blaze_color(0.5, 2.0 + 0.999, 0.0).is_equal_approx(Campfire.flame_color(0.5).lerp(Campfire.GOLD_COLOR, 0.999)),
-		"a fast pace turns the fire gold")
-	_check(Campfire.blaze_color(0.5, 3.5, 0.0) != Campfire.blaze_color(0.5, 3.5, 0.5), "a blazing pace cycles through the rainbow")
-	var mid := Campfire.flame_color(0.15)
-	_check(mid.g > Campfire.FLAME_COLORS[0].g and mid.g < Campfire.FLAME_COLORS[1].g, "the colour blends between stops")
-	# 炎の形（0076）は、どの大きさ・どの時刻でも縁が交わらず描ける（描けないと炎が消える）。
-	var fire := Campfire.new()
-	var drawable := true
-	for growth in [1.0, 1.25, Campfire.MAX_GROWTH]:
-		for step in 120:
-			fire.growth = growth
-			fire.ratio = step / 119.0
-			fire.set("_time", step * 0.053)
-			for layer in Campfire.LAYERS:
-				# まん中の炎と、左右の小さな炎（幅 0.4倍・高さ 0.45倍まで）。
-				for size: Vector2 in [Vector2(1.0, 1.0), Vector2(0.4, 0.45), Vector2(0.4, 0.05)]:
-					var flame := fire._flame(Vector2.ZERO, layer[0] * growth * size.x, fire._flame_height() * layer[1] * size.y, float(step))
-					drawable = drawable and not Geometry2D.triangulate_polygon(flame).is_empty()
-	_check(drawable, "the flame can always be drawn")
-	fire.free()
+	# デッキの枠（#152）: 5 から始め、フェーズ 11・21… に入るたびに1つ増え、10 で止まる。
+	_check(Rules.deck_slots_at(1, 5) == 5 and Rules.deck_slots_at(10, 5) == 5 and Rules.deck_slots_at(11, 5) == 6 and Rules.deck_slots_at(21, 5) == 7,
+		"a slot is added on entering phase 11, 21 and so on")
+	_check(Rules.deck_slots_at(51, 5) == 10 and Rules.deck_slots_at(200, 5) == 10, "slots stop at the cap")
+
+	# フェーズクリアでもらうランの灰（#149）: max(1, round((2 + 残り秒×0.5 + フェーズ×0.5) × 倍率))。
+	_check(Rules.clear_ash(10.0, 1) == 8 and Rules.clear_ash(0.0, 3) == 4, "clearing gives 2 + half the seconds left + half the phase")
+	_check(Rules.clear_ash(10.0, 1, 1.35) == 10, "ash cards raise the clear ash before rounding")
+	Rules.clear_ash_base = 0.0
+	Rules.clear_ash_per_phase = 0.0
+	_check(Rules.clear_ash(0.0, 1) == 1, "a clear always gives at least 1 ash")
+	Rules.clear_ash_base = 2.0
+	Rules.clear_ash_per_phase = 0.5
+
+	# 火の大きさ（0087）: フェーズの始めはロウソク、目標で焚き火、勢いで山火事へ。上限 1。
+	_check(is_equal_approx(Campfire.size_for(0.0, 1.0), 0.1), "a new phase starts as a candle")
+	_check(is_equal_approx(Campfire.size_for(1.0, 1.0), 0.45), "reaching the target makes a campfire")
+	_check(is_equal_approx(Campfire.size_for(0.0, 2.0), 0.1 + 0.15), "turning gold adds half of the pace part")
+	_check(is_equal_approx(Campfire.size_for(1.0, 3.0), 0.75) and is_equal_approx(Campfire.size_for(1.0, 9.0), 0.75),
+		"a blazing pace at the target starts to smoke and stops there")
+	_check(is_equal_approx(Campfire.size_for(-1.0, 0.0), 0.1), "an empty, slow fire never goes below the candle")
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
 	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
@@ -221,10 +248,51 @@ func _init() -> void:
 	for x in [-37.4, -37.5, -37.6, 0.0, -1000.25]:
 		var snapped: float = x + Board.pixel_snap(x)
 		_check(snapped == roundf(snapped) and absf(Board.pixel_snap(x)) <= 0.5, "the grid snaps to a whole pixel at %s" % x)
+	_run_cracks()
 
 	if _failures == 0:
 		print("test_rules: OK")
 	quit(1 if _failures > 0 else 0)
+
+
+## ヒビは素材の絵のドットの上に描き、掘る進みで4段階に伸びる（0090）。
+func _run_cracks() -> void:
+	_check(Board.crack_stage(0.0) == 0, "an untouched block has no crack")
+	_check(Board.crack_stage(0.01) == 1, "the first bit of digging shows the first crack")
+	_check(Board.crack_stage(0.5) == 2 and Board.crack_stage(0.51) == 3, "the stage steps up every quarter")
+	_check(Board.crack_stage(1.0) == 4 and Board.crack_stage(1.5) == 4, "a finished dig stops at the last stage")
+	_check(Board.CRACK_GRID * 8 == int(Board.TEXTURE_REGIONS[Rules.Block.WOOD].size.x), "cracks use the same 16 dots as the block art")
+	var shapes := {}
+	for variant in Board.CRACK_VARIANTS:
+		_check(Board.crack_dots(variant, 0).is_empty(), "variant %d draws nothing before digging" % variant)
+		var before: Array[Vector2i] = []
+		var grows := true
+		for stage in range(1, Board.CRACK_STAGES + 1):
+			var dots := Board.crack_dots(variant, stage)
+			grows = grows and dots.size() > before.size() and before.all(func(dot: Vector2i) -> bool: return dots.has(dot))
+			before = dots
+		_check(grows, "variant %d keeps every crack and adds more at each stage" % variant)
+		var inside := before.all(func(dot: Vector2i) -> bool: return dot.x >= 0 and dot.y >= 0 and dot.x < Board.CRACK_GRID and dot.y < Board.CRACK_GRID)
+		_check(inside, "variant %d stays inside the block" % variant)
+		var square := before.any(func(dot: Vector2i) -> bool:
+			return before.has(dot + Vector2i(1, 0)) and before.has(dot + Vector2i(0, 1)) and before.has(dot + Vector2i(1, 1)))
+		_check(not square, "variant %d has no 2x2 hole" % variant)
+		before.sort()
+		shapes[before] = true
+	_check(shapes.size() == Board.CRACK_VARIANTS, "every variant has its own shape")
+	for block: Rules.Block in Board.TEXTURES:
+		var image := Board.TEXTURES[block].get_image().get_region(Rect2i(Board.TEXTURE_REGIONS[block]))
+		image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var average := image.get_pixel(0, 0)
+		var crack := Board.crack_color(block)
+		_check(crack.v < average.v * 0.6 and crack.s >= average.s - 0.01,
+			"%s cracks are a darker, at least as vivid shade of the block" % Rules.Block.keys()[block])
+	_check(Board.crack_color(Rules.Block.STONE).s < 0.1, "grey stone cracks stay grey")
+	_check(Board.crack_variant(Vector2i(12, 3)) == Board.crack_variant(Vector2i(12, 3)), "a block keeps its crack shape")
+	var used := {}
+	for x in 20:
+		used[Board.crack_variant(Vector2i(x, 0))] = true
+	_check(used.size() > 1, "neighbouring blocks crack differently")
 
 
 ## docs/cards.md が正（0074）。全カードの名前・レア度・アイコン・Lv1 の説明が、ゲームの定義と同じ。
