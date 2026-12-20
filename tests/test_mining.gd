@@ -1204,12 +1204,15 @@ func _run_deck() -> void:
 func _run_card_art() -> void:
 	for rarity in Gacha.RARITY_ORDER:
 		_check(CardView.frame_for(rarity).get_size() == CardView.SIZE, "the %s frame is one pixel per dot" % rarity)
-	var borrowed := 0
 	for card in Cards.ALL:
 		var icon := CardView.icon_for(card.id)
 		_check(icon != null and icon.get_size() == CardView.ICON_SIZE, "the card %s has an icon" % card.id)
-		borrowed += 1 if CardView.ICON_STAND_IN.has(card.id) else 0
-	_check(borrowed == CardView.ICON_STAND_IN.size() and borrowed == 4, "only the four crushers borrow an icon")
+
+	# 砕きの5枚は、同じハンマーの後ろのブロックで見分ける（0136）。
+	var crushers := {}
+	for id in ["crushw", "crush", "crushc", "crushg", "crushd"]:
+		crushers[CardView.icon_for(id).get_image().get_data()] = id
+	_check(crushers.size() == 5, "the five crushers have distinct icons")
 
 	# 銅の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131）。
 	var stone := CardView.icon_for("stoneb").get_image()
