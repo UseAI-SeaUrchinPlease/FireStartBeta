@@ -317,7 +317,7 @@ static func describe(id: String, lv: int) -> String:
 		"ash":
 			return "獲得する灰 +%d%%" % (10 * n_level(only, id))
 		"bless":
-			return "1ブロックで%d個ドロップ" % pieces(only)
+			return "ブロックを壊した時、温度が%d倍上がる" % pieces(only)
 		"spark":
 			return "掘るたび%d%%で焚き火に+%d℃" % [10 * lv, int(SPARK_HEAT)]
 		"streak":
