@@ -1005,16 +1005,18 @@ func _run_deck() -> void:
 	_check(not mining.deck.has("") and window.discard_view.deck == [drawn] and window.deck_view.deck == mining.deck
 		and slots.get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "OK [Enter]"
 		and not window.get_node("%AgainButton").disabled, "with a full deck the drawn card waits in the discard slot")
-	# 枠は HUD のデッキと同じ描き方で、重ねた枠は白い枠にして下の帯に出す（0123）。
+	# 枠は HUD のデッキと同じ描き方で、重ねた枠は白い枠にして吹き出しを出す（0128）。
 	window._hover_slot(1)
-	_check(window.deck_view.hovered == 1 and window.deck_view.levels.has(mining.deck[1]) and window.get_node("%InfoName").text.begins_with(Cards.find(mining.deck[1]).name),
-		"hovering a deck slot outlines it and shows its card in the band")
+	_check(window.deck_view.hovered == 1 and window.deck_view.levels.has(mining.deck[1]) and window.tip.visible and window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "" and window.tip._name.text.begins_with(Cards.find(mining.deck[1]).name),
+		"hovering a deck slot outlines it and shows its card in a tip")
 	window._hover_slot(mining.deck.size() + 1)
-	_check(window.discard_view.hovered == 0 and window.get_node("%InfoName").text.ends_with("捨てる枠（閉じると捨てる）"), "the band says a card in the discard slot goes when the window closes")
+	_check(window.discard_view.hovered == 0 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(drawn).name)
+		and window.get_node("%InfoName").text == "捨てる枠" and window.get_node("%InfoEffect").text == "ここに残したカードは、窓を閉じるか「もう一度」で捨てる", "discard explains disposal separately from the card")
 	var kept := mining.deck.duplicate()
 	var cards_before := mining.cards.duplicate()
 	_check(last_found == [drawn, 1], "a card left in the discard slot still counts as found at Lv1")
 	window.close_results()
+	_check(not window.tip.visible and window.discard_view.hovered == -1, "closing clears the tip and outline")
 	_check(mining.deck == kept and mining.cards == cards_before and mining.discard.is_empty() and not mining.held.has(drawn),
 		"closing throws away the card left in the discard slot")
 	for i in 40:
@@ -1161,11 +1163,9 @@ func _run_card_art() -> void:
 	_check(layer.visible and cards.size() == 10, "the result window shows every drawn card")
 	_check(get_viewport().gui_get_focus_owner() == null and cards.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE),
 		"no card takes the keyboard focus (0083)")
-	# 開いたときは1枚目の効果を帯に出し、初めてのカードには NEW の札（0062・0083）。
-	_check(pray.get_node("%InfoName").text.begins_with(cards[0].name_label.text)
-		and pray.get_node("%InfoEffect").text != "", "the band starts with the first card and its effect")
-	cards[1].mouse_entered.emit()
-	_check(pray.get_node("%InfoName").text.begins_with(cards[1].name_label.text), "hovering another card shows its effect")
+	_check(not pray.tip.visible and pray.get_node("%InfoName").text == "" and pray.get_node("%InfoEffect").text == "", "results open with no tip or band text")
+	cards[1].gui_input.emit(InputEventMouseMotion.new())
+	_check(not pray.tip.visible, "unrevealed tiles have no tip")
 	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
 	_check(badges > 0 and badges == pulled.draws.filter(func(draw: Dictionary) -> bool: return draw.new).size(), "every first-time card has a NEW badge")
 	var esc := InputEventAction.new()
@@ -1197,6 +1197,17 @@ func _run_card_art() -> void:
 	pray._input(click)
 	_check(not pray.is_presenting() and popped.all(func(card: CardView) -> bool: return card.modulate.a == 1.0 and card.scale == Vector2.ONE),
 		"a click shows every card at once")
+	popped[0].gui_input.emit(InputEventMouseMotion.new())
+	_check(pray.tip.visible and pray.tip._name.text == Cards.find("mspd").name + " Lv2"
+		and pray.tip._effect.text == Cards.describe("mspd", 2) and pray.get_node("%InfoName").text == "", "tile tip uses the drawn level")
+	popped[0].mouse_exited.emit()
+	_check(not pray.tip.visible, "leaving a tile hides the tip")
+	popped[0].gui_input.emit(InputEventMouseMotion.new())
+	pray.get_node("%ResultScroll").get_v_scroll_bar().value_changed.emit(1.0)
+	_check(not pray.tip.visible, "scrolling hides the tip")
+	popped[0].gui_input.emit(InputEventMouseMotion.new())
+	pray.show_results({"draws": fake})
+	_check(not pray.tip.visible and pray.get_node("%InfoEffect").text == "", "drawing again clears the tip and band")
 	pray.queue_free()
 	MetaProgress.reset_progress()
 	await _run_closeup()
@@ -1217,6 +1228,8 @@ func _run_closeup() -> void:
 	var tiles := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	await get_tree().create_timer(Pray.TILE_DELAY + Pray.POP_SECONDS + 0.1).timeout
 	var closeup := pray.closeup
+	tiles[0].gui_input.emit(InputEventMouseMotion.new())
+	_check(not pray.tip.visible, "a close-up suppresses tips")
 	_check(closeup != null and closeup.drawn.id == "blast" and closeup.state == CardCloseup.State.INTRO, "a first-time card opens a close-up after it lands")
 	_check(tiles[2].modulate.a == 0.0 and tiles[1].modulate.a == 0.0, "the next card waits and the lifted card hides in its slot")
 	var esc := InputEventAction.new()
@@ -1326,7 +1339,9 @@ func _run_window_moves() -> void:
 	var expected := ["ashr", "bless", "meteor", "move", "mspd", "stoneb", "wood"]
 	_check(mining.discard == {"ashr": 1} and mining.held == {"bless": 1} and _all_ids(mining) == expected and mining.swaps_left == 1,
 		"with a full deck the drawn card waits in the discard slot and the hold keeps its card")
+	window._hover_slot(hold)
 	mining._move(bin, hold)
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").name), "the hovered hold tip follows the swap")
 	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1} and mining.swaps_left == 1 and _all_ids(mining) == expected,
 		"dropping the drawn card on the hold swaps them without using the swap")
 	mining._move(bin, 0)
@@ -1338,7 +1353,7 @@ func _run_window_moves() -> void:
 	_check(mining.deck[1] == "meteor" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and _all_ids(mining) == expected,
 		"a hold card swapped with a deck card uses this phase's swap")
 	mining._move(2, hold)
-	_check(mining.deck[2] == "move" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた"),
+	_check(mining.deck[2] == "move" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and window.get_node("%InfoName").text == "ホールド" and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた"),
 		"with the swap used up a hold and deck swap goes back and the band says so")
 	_check(not window.hold_view.dimmed, "while the drawn card is still in the window the hold is not dimmed (it can still take that card)")
 	mining._move(hold, 3)
@@ -1347,7 +1362,9 @@ func _run_window_moves() -> void:
 	# 空いた枠への移動は回数を使わない。
 	mining.deck[4] = ""
 	mining.cards.erase("stoneb")
+	window._hover_slot(hold)
 	mining._move(hold, 4)
+	_check(not window.tip.visible and window.get_node("%InfoName").text == "ホールド", "emptying the hovered hold hides its tip")
 	_check(mining.deck[4] == "mspd" and mining.held.is_empty() and mining.swaps_left == 0, "a hold card goes to an empty deck slot without a swap")
 	mining._move(0, hold)
 	_check(mining.held == {"bless": 1} and mining.deck[0] == "" and mining.swaps_left == 0, "a deck card goes to the empty hold without a swap")
@@ -1441,8 +1458,12 @@ func _run_window_drag() -> void:
 	await get_tree().process_frame
 	_check(not window.is_presenting() and window.closeup == null and window.deck_view.mouse_filter == Control.MOUSE_FILTER_STOP, "the slots take the mouse")
 	await _mouse_move(window.slot_center(2))
-	_check(window.deck_view.hovered == 2 and window.get_node("%InfoName").text.begins_with(Cards.find(mining.deck[2]).name), "moving the mouse over a slot outlines it and shows its card")
+	_check(window.deck_view.hovered == 2 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(mining.deck[2]).name), "moving the mouse over a slot outlines it and shows its card")
+	await _mouse_move(window.slot_center(bin))
+	_check(window.tip.visible and window.get_viewport_rect().encloses(window.tip.get_global_rect()), "the discard tip fits the screen")
 	await _mouse_drag(window.slot_center(bin), window.slot_center(hold))
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").name)
+		and window.get_node("%InfoName").text == "ホールド", "dropping restores the new hold card's tip and the hold explanation")
 	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1}, "dragging the discard slot onto the hold swaps them")
 	await _mouse_drag(window.slot_center(0), window.slot_center(bin))
 	_check(mining.deck[0] == "bless" and mining.discard == {"meteor": 1}, "dragging a deck card onto the discard slot swaps them")
@@ -1459,6 +1480,10 @@ func _run_window_drag() -> void:
 	await _mouse_button(window.slot_center(3), true)
 	await _mouse_move(window.slot_center(3) + Vector2(12, 0), true)
 	_check(get_viewport().gui_is_dragging(), "the drag has started")
+	_check(not window.tip.visible, "starting a drag hides the tip")
+	await _mouse_move(window.slot_center(bin), true)
+	_check(not window.tip.visible, "the destination tip stays hidden during a drag")
+	await _mouse_move(window.slot_center(3), true)
 	for action: String in ["pray", "ui_accept"]:
 		var key := InputEventAction.new()
 		key.action = action
@@ -1468,6 +1493,14 @@ func _run_window_drag() -> void:
 		await get_tree().process_frame
 	_check(not again[0] and window.get_node("%ResultLayer").visible, "Space and Enter do nothing while dragging")
 	await _mouse_button(window.slot_center(3), false)
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").name), "releasing over the source restores its tip")
+	await _mouse_drag(window.slot_center(hold), window.slot_center(3))
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").name)
+		and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "refusal keeps the warning beside the destination tip")
+	await _mouse_move(window.slot_center(hold) + Vector2(0, -60))
+	_check(not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "the warning stays when the mouse leaves for the background")
+	await _mouse_move(window.slot_center(2))
+	_check(window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "", "the warning goes when the mouse reaches another slot")
 	window.close_results()
 	mining.queue_free()
 
@@ -2964,8 +2997,9 @@ func _run_phoenix_count() -> void:
 	var tile := pray._tile({"id": "phoenix", "rarity": "SSR", "level": 2, "new": false})
 	var tags := tile.get_children().filter(func(child: Node) -> bool: return child is Label and child.text == "+1")
 	_check(tags.size() == 1 and tile.level_label.text == "×2", "a second phoenix is tagged +1 with its count")
-	pray.show_info({"id": "phoenix", "rarity": "SSR", "level": 2, "new": false})
-	_check(pray.get_node("%InfoName").text == "不死鳥　SSR ×2", "the result band shows the phoenix's count")
+	pray.add_child(tile)
+	tile.gui_input.emit(InputEventMouseMotion.new())
+	_check(pray.tip.visible and pray.tip._name.text == "不死鳥 ×2", "the result tip shows the phoenix's count")
 	tile.free()
 	pray.queue_free()
 	var tip := CardTip.new()

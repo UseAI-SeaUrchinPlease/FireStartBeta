@@ -4,7 +4,7 @@ extends Control
 ## 「もう一度」か、出し終えて 0.3秒たったあとの Space で、閉じずに次の1枚を引く（again_pressed。0112）。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
 ## 見せている途中にクリック・Enter・Space で残りを飛ばす。
-## マウスを重ねたカード（開いたときは1枚目）の名前と、引いた時点の Lv の効果を下の帯に出す。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
+## 重ねたカードの名前・Lv・効果は吹き出しに、枠の説明と知らせは下の帯に出す（0128）。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
 ## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
 ## 窓の下の帯の上に、ホールドの枠・デッキの枠・捨てる枠を見出しを付けて並べる（0127）。カードはドラッグで別の枠に落として動かす。
@@ -48,11 +48,17 @@ var deck_view: DeckView
 var discard_view: DeckView
 ## マウスを重ねている枠の番号（枠の番号は moved と同じ）。なければ -1。
 var _hovered := -1
+## カードの吹き出し（0128）。テストが見る。
+var tip := CardTip.new()
+## 枠のカードをドラッグしている間か。この間は吹き出しを出さない。
+var _dragging := false
+## 入れ替えを断った知らせを帯に残しているか。枠のすき間や背景に出ても消さず、別の枠やカードに重ねるか出し直すまで残す（0128）。
+var _warning := false
 ## 今の1枚で入ったカードの id（ホールドを暗くするかに使う）。入っていなければ ""。
 var _fresh := ""
 ## このフェーズで、あと何回ホールドとデッキを入れ替えられるか（#195）。
 var _swaps_left := 0
-## 重ねている枠について、下の帯に出した中身（_slot_key）。枠の中身が変わったら帯を出し直す。
+## 重ねている枠について、吹き出しと帯に出した中身（_slot_key）。枠の中身が変わったら吹き出しと帯を出し直す。
 var _shown_key := ""
 ## 次のカードまでの待ち。飛ばすときに終わらせて並べる続きへ進める。
 var _wait_tween: Tween
@@ -71,6 +77,8 @@ var _again_x := 0.0
 
 
 func _ready() -> void:
+	add_child(tip)
+	%ResultScroll.get_v_scroll_bar().value_changed.connect(tip.hide.unbind(1))
 	%OkButton.pressed.connect(_on_ok)
 	%AgainButton.pressed.connect(again_pressed.emit.bind(true))
 	# 灰が足りないときは断る音だけにするので、引けたときの押した音は Mining が鳴らす（0099 の PRAY と同じ）。
@@ -149,7 +157,7 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 	# 入れ替えを使い切り、引いて入ったカードもないときは、ホールドの枠を押せない見た目にする（空き枠とのやりとりはできる）。
 	hold_view.dimmed = _swaps_left <= 0 and _fresh == ""
 	hold_view.queue_redraw()
-	# 重ねたまま枠の中身や入れ替えの残りが変わったら、帯を出し直す。
+	# 重ねたまま枠の中身や入れ替えの残りが変わったら、吹き出しと帯を出し直す。
 	if _hovered >= 0 and _slot_key(_hovered) != _shown_key:
 		_show_slot_info(_hovered)
 
@@ -179,7 +187,7 @@ func _make_deck_row() -> void:
 		view.mouse_exited.connect(_hover_slot.bind(-1))
 		view.set_drag_forwarding(_drag_from.bind(view), _can_drop.bind(view), _drop.bind(view))
 		row.add_child(view)
-	# 帯の中に並べると効果の文が狭くなって切れるので、帯の上の行に出す。
+	# 帯の中に並べると枠の説明が狭くなって切れるので、帯の上の行に出す。
 	var column: VBoxContainer = %Bottom.get_parent()
 	column.add_child(row)
 	column.move_child(row, %Bottom.get_index())
@@ -224,7 +232,7 @@ func slot_center(slot: int) -> Vector2:
 	return view.get_global_transform_with_canvas() * view.slot_rect(slot - _base(view)).get_center()
 
 
-## 重ねた枠を白い枠にし、入っているカードを下の帯に出す。
+## 重ねた枠を白い枠にし、入っているカードの吹き出しを出す。
 func _hover_slot(slot: int) -> void:
 	if slot == _hovered:
 		return
@@ -237,41 +245,49 @@ func _hover_slot(slot: int) -> void:
 	_show_slot_info(slot)
 
 
-## 重ねた枠の帯。カードの入った枠はそのカード、ホールドと捨てる枠はその説明も出す。空いたデッキの枠は空にする（動かしたカードを出したままにしない）。
+## 重ねた枠・吹き出し・帯を消す（開いた・出し直した・閉じた・大写し・引いたカードに重ねた）。
+func _reset_hover() -> void:
+	_warning = false
+	if _hovered >= 0:
+		_hover_slot(-1)
+	else:
+		_show_slot_info(-1)
+
+
+## 重ねた枠の吹き出しと帯。カードの入った枠は吹き出し、ホールドと捨てる枠は帯に説明を出す。断った知らせは背景に出ても残す。
 func _show_slot_info(slot: int) -> void:
-	if slot < 0:
+	tip.hide()
+	_shown_key = ""
+	if slot < 0 and _warning:
+		return
+	_warning = false
+	%InfoName.text = ""
+	%InfoEffect.text = ""
+	if slot < 0 or closeup:
 		return
 	_shown_key = _slot_key(slot)
 	var id := _id_at(slot)
-	if id != "":
-		show_info({"id": id, "level": int(deck_view.levels.get(id, 1))})
-	else:
-		%InfoName.text = ""
-		%InfoName.remove_theme_color_override("font_color")
-		%InfoEffect.text = ""
+	if id != "" and not _dragging:
+		var view := _view_of(slot)
+		var rect := view.get_global_transform() * view.slot_rect(slot - _base(view))
+		tip.show_card(id, int(deck_view.levels.get(id, 1)), rect)
 	if slot == deck_view.deck.size():
-		_show_hold_info(id)
+		_show_hold_info()
 	elif slot > deck_view.deck.size():
-		if id == "":
-			%InfoName.text = "捨てる枠"
-			%InfoEffect.text = "ここに残したカードは、窓を閉じるか「もう一度」で捨てる"
-		else:
-			%InfoName.text += "　捨てる枠（閉じると捨てる）"
+		%InfoName.text = "捨てる枠"
+		%InfoEffect.text = "ここに残したカードは、窓を閉じるか「もう一度」で捨てる"
 
 
-## 帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
+## 吹き出しと帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
 func _slot_key(slot: int) -> String:
 	var id := _id_at(slot)
 	return "%s|%d|%s" % [id, int(deck_view.levels.get(id, 0)), _swaps_left <= 0]
 
 
 ## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。
-func _show_hold_info(id: String) -> void:
-	if id == "":
-		%InfoName.text = "ホールド"
-		%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
-	else:
-		%InfoName.text += "　ホールド"
+func _show_hold_info() -> void:
+	%InfoName.text = "ホールド"
+	%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
 	# 引いて入ったカードがあればホールドは暗くしないが、使い切ったことは帯で伝える。
 	if _swaps_left <= 0:
 		%InfoEffect.text = "このフェーズはもう入れ替えた。" + %InfoEffect.text
@@ -280,7 +296,31 @@ func _show_hold_info(id: String) -> void:
 ## 入れ替えを使い切ったので、落としたカードを元の枠に戻した（Mining が呼ぶ）。帯で知らせ、低い音で断る。
 func refuse_swap() -> void:
 	Audio.play(&"menu_select", 0.7)
-	_show_slot_info(deck_view.deck.size())
+	_warning = true
+	_show_hold_info()
+
+
+## ドラッグが終わったら、マウスの下の枠に合わせて吹き出しと帯を出し直す。
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_DRAG_END or not _dragging:
+		return
+	_dragging = false
+	if not %ResultLayer.visible or closeup:
+		return
+	# 落とした先の枠に重ね直すと帯を出し直すので、断った知らせはあとで戻す。
+	var warned := _warning
+	var slot := -1
+	for view: DeckView in [hold_view, deck_view, discard_view]:
+		slot = _slot_in(view, view.get_local_mouse_position())
+		if slot >= 0:
+			break
+	if slot == _hovered:
+		_show_slot_info(slot)
+	else:
+		_hover_slot(slot)
+	if warned:
+		_warning = true
+		_show_hold_info()
 
 
 ## ドラッグで動かす: カードの入った枠から始め、ほかの枠に落とす。
@@ -290,6 +330,8 @@ func _drag_from(at: Vector2, view: DeckView) -> Variant:
 		return null
 	# テストはドラッグの外から呼ぶ。
 	if get_viewport().gui_is_dragging():
+		_dragging = true
+		tip.hide()
 		var preview := TextureRect.new()
 		preview.texture = CardView.icon_for(_id_at(slot))
 		view.set_drag_preview(preview)
@@ -334,18 +376,16 @@ func show_results(result: Dictionary) -> void:
 	_again_wait = AGAIN_SECONDS
 	for child in %Results.get_children():
 		child.queue_free()
-	%InfoName.text = ""
-	%InfoEffect.text = ""
+	_reset_hover()
 	var draws: Array[Dictionary] = result.draws
 	_show_tiles(draws)
-	# 開いたときから下の帯に1枚目を出しておき、マウスを重ねたカードに切り替える（0083）。
-	show_info(draws[0])
 	%ResultLayer.show()
 
 
 func close_results() -> void:
 	_run += 1
 	skip_presentation()
+	_reset_hover()
 	%ResultLayer.hide()
 	for child in %Results.get_children():
 		child.queue_free()
@@ -417,6 +457,7 @@ func _pop(slot: Control, tile: CardView, draw: Dictionary) -> void:
 
 
 func _show_closeup(draw: Dictionary, from: Control) -> void:
+	_reset_hover()
 	closeup = CardCloseup.new().setup(draw, from)
 	%ResultLayer.add_child(closeup)
 	await closeup.closed
@@ -501,7 +542,13 @@ func _add_effect(effect: PrayBurst, slot: Control, seconds: float) -> void:
 
 func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
-	tile.mouse_entered.connect(show_info.bind(draw))
+	# 静止したマウスの下に来ただけでは出さない。
+	tile.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and tile.modulate.a > 0.0 and not closeup and not _dragging:
+			_reset_hover()
+			tip.show_card(draw.id, draw.level, tile.get_global_rect())
+	)
+	tile.mouse_exited.connect(tip.hide)
 	if _is_new(draw):
 		tile.add_child(_new_badge())
 		return tile
@@ -519,15 +566,6 @@ func _tile(draw: Dictionary) -> CardView:
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(tag)
 	return tile
-
-
-## 下の帯に、カードの名前と Lv、引いた時点の Lv の効果を出す。
-func show_info(draw: Dictionary) -> void:
-	var card := Cards.find(draw.id)
-	var level := Cards.art_level_text(draw.id, draw.level)
-	%InfoName.text = "%s　%s %s" % [card.name, card.rarity, level]
-	%InfoName.add_theme_color_override("font_color", RARITY_COLORS[card.rarity])
-	%InfoEffect.text = Cards.describe(draw.id, draw.level)
 
 
 ## 初めて見つけたカードの右上に斜めに重ねる、黄色の大きな「NEW」。ゆっくり明滅する。
