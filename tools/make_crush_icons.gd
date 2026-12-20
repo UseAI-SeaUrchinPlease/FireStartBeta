@@ -10,8 +10,7 @@ const OUT := "res://images/cards/icon_%s.png"
 const BLOCKS: Dictionary[String, String] = {
 	"crushw": "res://images/wood_planks.png",
 	"crush": "res://images/stone.png",
-	# 盤面の銅はこの絵に変わる予定。盤面が変わったら images/copper.png に向ける（todo.md）。
-	"crushc": "res://art_src/copper_new.png",
+	"crushc": "res://images/copper.png",
 	"crushg": "res://images/gold.png",
 	"crushd": "res://images/diamond.png",
 }
