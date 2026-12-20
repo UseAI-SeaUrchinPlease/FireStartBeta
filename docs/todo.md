@@ -6,6 +6,9 @@
 
 | 内容 | 値 | 見直すきっかけ | 記録 |
 |---|---|---|---|
+| PRAY の結果で開いた直後・引き直し・大写し終了時 | マウスを動かすまで吹き出しを出さない | #208 の操作確認 | [0128](decisions/0128-PRAYの結果の窓ではカードの説明を吹き出しで出し帯は枠の説明に使う.md) |
+| PRAY の結果で並べる途中のカード | 透明な間は吹き出しを出さず、弾ませ始めたら出す | #208 の操作確認 | [0128](decisions/0128-PRAYの結果の窓ではカードの説明を吹き出しで出し帯は枠の説明に使う.md) |
+| PRAY の結果で並びをスクロールしたとき | 吹き出しを消す | #208 の操作確認 | [0128](decisions/0128-PRAYの結果の窓ではカードの説明を吹き出しで出し帯は枠の説明に使う.md) |
 | フェーズの長さ | 30秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 温度の始まり | 各フェーズの始めに 0（試作は 2） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 目標に届いたとき | 制限時間を待たずにすぐ次のフェーズ | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
