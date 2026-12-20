@@ -1,7 +1,7 @@
 class_name CardView
 extends Button
 ## カード1枚（0061）: レア度の枠、窓のアイコン、名前と Lv。PRAY の結果と図鑑で使う。
-## 絵は tools/make_card_art.gd で1ドット = 1px に縮めたもの。持っていないカードは影絵と「？？？」で伏せる。
+## 届いた絵は tools/make_card_art.gd で1ドット = 1px に縮めたもの。持っていないカードは影絵と「？？？」で伏せる。
 
 const SIZE := Vector2(80, 136)
 ## 枠の絵の窓の真ん中（1ドット = 1px）。
@@ -9,9 +9,9 @@ const WINDOW_CENTER := Vector2(40, 26)
 const ICON_SIZE := Vector2(30, 30)
 ## 名前と Lv を書く暗い場所。
 const TEXT_RECT := Rect2(4, 78, 72, 54)
-## アイコンが届いていないカードは、似たカードの絵を借りる（todo.md の仮決め）。
+## アイコンが届いていない砕き4枚は、石砕きの絵を借りる（todo.md の仮決め）。
 const ICON_STAND_IN: Dictionary[String, String] = {
-	"copperb": "stoneb", "crushw": "crush", "crushc": "crush", "crushg": "crush", "crushd": "crush",
+	"crushw": "crush", "crushc": "crush", "crushg": "crush", "crushd": "crush",
 }
 const HIDDEN_FRAME := Color(0.45, 0.45, 0.45)
 ## 12px で1行に入る字数。これより長い名前（ダイヤの輝き・ドリルラッシュ）は 10px にする。
