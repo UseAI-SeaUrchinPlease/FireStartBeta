@@ -432,6 +432,7 @@ func _run_text_tiers() -> void:
 	add_child(rich)
 	add_child(plain)
 	_check(rich.get_theme_color("default_color") == plain.get_theme_color("font_color") and plain.get_theme_color("font_color") != Color.WHITE, "rich text uses the body colour")
+	_check(rich.get_theme_constant("line_separation") == plain.get_theme_constant("line_spacing"), "rich text keeps the label line spacing")
 	rich.free()
 	plain.free()
 	zukan.queue_free()
