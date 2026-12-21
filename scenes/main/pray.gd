@@ -38,8 +38,6 @@ const SHAKE_PX := 4.0
 ## NEW の札の明滅（不透明度の下限と、1往復の秒数）。
 const NEW_DIM := 0.45
 const NEW_BLINK_SECONDS := 0.9
-## 出し終えてから、Space の「もう一度」を受けるまでの秒数（連打で灰を使い切らないように。0112）。
-const AGAIN_SECONDS := 0.3
 
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
 var _opening: Tween
@@ -90,8 +88,8 @@ var _effects: Array[Node] = []
 var pray_plus := false
 ## 結果の窓の中の残りの灰（0071）。
 var _window_ash := AshCount.new()
-## Space の「もう一度」を受けるまでの残り秒数。見せている間は AGAIN_SECONDS に戻す。
-var _again_wait := AGAIN_SECONDS
+## Space の「もう一度」を受けるまでの残り秒数。見せている間は Rules.pray_again_seconds に戻す。
+var _again_wait := Rules.pray_again_seconds
 var _deny_tween: Tween
 ## 揺らす前の「もう一度」の位置。揺れの途中でまた断っても、ここへ戻す。
 var _again_x := 0.0
@@ -136,7 +134,7 @@ func open() -> void:
 
 
 func _process(delta: float) -> void:
-	_again_wait = AGAIN_SECONDS if is_presenting() or closeup else maxf(_again_wait - delta, 0.0)
+	_again_wait = Rules.pray_again_seconds if is_presenting() or closeup else maxf(_again_wait - delta, 0.0)
 
 
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
@@ -468,7 +466,7 @@ func show_results(result: Dictionary, to_slot := -1, from_level := 0) -> void:
 		_cancel_result()
 	_destination = to_slot
 	_from_level = from_level
-	_again_wait = AGAIN_SECONDS
+	_again_wait = Rules.pray_again_seconds
 	for child in %Results.get_children():
 		child.queue_free()
 	_reset_hover()
@@ -587,7 +585,7 @@ func _land(draw: Dictionary) -> void:
 	var view := _view_of(slot)
 	view.impact(slot - _base(view))
 	Audio.play(&"card_select", 1.3)
-	_again_wait = AGAIN_SECONDS
+	_again_wait = Rules.pray_again_seconds
 	if _from_level == 0:
 		return
 	_changed_slot = slot
