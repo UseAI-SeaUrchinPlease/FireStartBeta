@@ -210,7 +210,7 @@ res://
 │   ├── fonts/
 │   ├── bgm/       BGM の wav（届いた曲。QOA に圧縮して取り込み、ゲームオーバーの曲のほかは繰り返す）
 │   └── sounds/    効果音の wav（tools/make_sounds.gd で作る）
-├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd、ember.png（火種のブロックの仮の絵。石の絵を熾火の色に塗り替える。[0132](docs/decisions/0132-ランは火種のブロックを掘って焚き火に火をつけてから始める.md)）は tools/make_ember_block.gd で作る。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る。砕きの5枚は tools/make_crush_icons.gd で石砕きのハンマーの後ろに素材のブロックを置く（[0136](docs/decisions/0136-砕きの5枚はハンマーの後ろに素材のブロックを置いた絵にする.md)）。銅の目利きは tools/make_copper_icon.gd で石の目利きの絵を銅の色に塗り替える（0131）
+├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd、ember.png（火種のブロックの仮の絵。石の絵を熾火の色に塗り替える。[0132](docs/decisions/0132-ランは火種のブロックを掘って焚き火に火をつけてから始める.md)）は tools/make_ember_block.gd で作る。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る。砕きの5枚は tools/make_crush_icons.gd で石砕きのハンマーの後ろに素材のブロックを、素材の明るさのまま置く（[0136](docs/decisions/0136-砕きの5枚はハンマーの後ろに素材のブロックを置いた絵にする.md)、[0143](docs/decisions/0143-砕きのアイコンのブロックは暗くせず素材の明るさのままにする.md)）。銅の目利きは tools/make_copper_icon.gd で石の目利きの絵を銅の色に塗り替える（0131）
 ├── art_src/       届いた元の絵（.gdignore で Godot に読ませない）
 ├── tests/
 ├── tools/         素材を作るスクリプト（Web の書き出しには入れない）
