@@ -243,6 +243,29 @@ func _init() -> void:
 			all_rare.append(card.id)
 	_check(Gacha._lowest_rare(all_rare) == "N" and Gacha._lowest_rare(all_r) == "SR", "with no rare card left the guarantee keeps N")
 
+	var plus_rng := RandomNumberGenerator.new()
+	plus_rng.seed = 123
+	var plus := Gacha.pull({}, 6000, plus_rng, 0, false, [], "SR")
+	var ssr_count := 0
+	var sr_count := 0
+	for draw in plus.draws:
+		ssr_count += int(draw.rarity == "SSR")
+		sr_count += int(draw.rarity == "SR")
+	_check(sr_count + ssr_count == 6000 and abs(ssr_count - 1000) < 120, "PRAY+ draws only SR and SSR at 10:2")
+	var excluded_plus: Array[String] = []
+	for excluded_rarity in ["SR", "SSR"]:
+		var excluded_ids: Array[String] = []
+		for card in Gacha._cards_of(excluded_rarity):
+			excluded_ids.append(card.id)
+		excluded_plus.append_array(excluded_ids)
+		var remaining := Gacha.pull({}, 100, plus_rng, 0, false, excluded_ids, "SR")
+		var expected := "SR" if excluded_rarity == "SSR" else "SSR"
+		_check(remaining.draws.all(func(d: Dictionary) -> bool: return d.rarity == expected), "PRAY+ skips capped " + excluded_rarity)
+	_check(not Gacha.can_pull(excluded_plus, "SR") and Gacha.can_pull(excluded_plus, "N"), "only regular pulls remain")
+	var mixed := Gacha.pull({}, 1, plus_rng, 8, false, [], "SR")
+	_check(mixed.got_rare and not Gacha.pull({}, 1, plus_rng, 9, mixed.got_rare).got_rare, "PRAY+ counts toward the same ten pulls")
+	_check(Gacha.pull({}, 1, plus_rng, 19, false).draws[0].rarity != "N", "the next ten still guarantee R or better")
+
 	# デッキの枠（#152）: 5 から始め、フェーズ 11・21… に入るたびに1つ増え、10 で止まる。
 	_check(Rules.deck_slots_at(1, 5) == 5 and Rules.deck_slots_at(10, 5) == 5 and Rules.deck_slots_at(11, 5) == 6 and Rules.deck_slots_at(21, 5) == 7,
 		"a slot is added on entering phase 11, 21 and so on")
