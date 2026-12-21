@@ -15,9 +15,11 @@ var _result: Dictionary = {}
 
 func _ready() -> void:
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
+	Rules.pray_open_seconds = 0.0
+	Rules.pray_close_seconds = 0.0
 	Rules.phase_seconds = 10.0
 	Rules.base_scroll_speed = 0.0
-	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2, Rules.Block.HARD: 0.2}
 	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
 	Rules.rush_rate = 1.0
 	# 氷結はいつでも止まり、割合では解けない（確かめるテストだけで値を入れる）。
@@ -26,7 +28,7 @@ func _ready() -> void:
 	# 時間切れの警告は出さない（フェーズが 10秒なので、出すとどのテストでも始めから鳴る）。
 	Rules.warning_seconds = 0.0
 	Rules.restore_delay = 0.5
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0, Rules.Block.HARD: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_TUNING_PATH))
@@ -272,6 +274,7 @@ func _run() -> void:
 	_run_banners()
 	await _run_perfect()
 	_run_center_fire()
+	_run_pray_fade()
 	await _run_run_pray()
 	await _run_flight()
 	await _run_deck()
@@ -919,6 +922,110 @@ func _run_banners() -> void:
 	mining.queue_free()
 
 
+## PRAY の結果の窓を開く・閉じるとき、幕と窓と曲を一緒に切り替える（#226、0144）。
+func _run_pray_fade() -> void:
+	Rules.pray_open_seconds = 0.3
+	Rules.pray_music_fade_in_seconds = 1.0
+	Rules.pray_close_seconds = 0.2
+	Audio.set_process(false)
+	var mining := _start()
+	mining.ash = 100
+	Audio.step(Rules.music_fade_seconds)
+	var state := Audio.rng.state
+	mining.pray()
+	var window := mining.pray_window
+	var dim: ColorRect = window.get_node("ResultLayer/Dim")
+	var tile: CardView = window.get_node("%Results").find_children("*", "CardView", true, false)[0]
+	_check(is_zero_approx(dim.color.a) and window.is_presenting(), "PRAY opens from transparent")
+	window._opening.custom_step(0.15)
+	_check(is_equal_approx(dim.color.a, 0.46) and is_zero_approx(tile.modulate.a) and window._presenting.is_empty() and window._window_ash._tween == null,
+		"the card and the ash count wait for the curtain")
+	window._opening.custom_step(0.15)
+	_check(is_equal_approx(dim.color.a, 0.92), "the curtain reaches its full opacity")
+	var song := Audio.music
+	var player: AudioStreamPlayer = Audio._music_players[song]
+	Audio.step(0.3)
+	_check(Audio.music_level(&"mining") == 0.0 and Audio.music_playing(&"mining"), "the run keeps playing silently")
+	Audio.step(0.2)
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(song) - 20.0), "PRAY fades linearly in dB")
+	Audio.step(0.5)
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(song)), "PRAY reaches full volume")
+	window.close_results()
+	_check(get_tree().paused and mining.pray_window == window, "the run waits for the closing fade")
+	var ash := mining.ash
+	window.get_node("%AgainButton").pressed.emit()
+	_check(mining.ash == ash and window._drag_from(window.slot_center(0) - window.deck_view.global_position, window.deck_view) == null,
+		"closing blocks another draw and dragging")
+	Audio.step(0.2)
+	_check(not player.playing and is_equal_approx(Audio._music_players[&"mining"].volume_db, Audio.gain_db(&"mining")),
+		"closing restores the run song without pause attenuation")
+	window._closing.custom_step(0.2)
+	_check(not get_tree().paused and not mining.pray_window and mining.get_node("%Hud").deck_view._glow[0] > 0.0,
+		"the run resumes and the slot glows after the fade")
+	_check(not Audio._pray_window, "a pause right after closing dims the music again")
+	Audio.set_rainbow(true, 0.01)
+	Audio.step(Rules.music_fade_seconds * 0.5)
+	_check(is_equal_approx(Audio.music_level(&"miningdopa"), 0.5), "rainbow still uses the normal fade")
+	Audio.rng.state = state
+	mining.seen.clear()
+	_pull(mining)
+	window = mining.pray_window
+	_check(Audio.music == song and player.playing and player.get_playback_position() < 0.1, "the next draw restarts the song")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	window._input(click)
+	_check(is_equal_approx(window.get_node("ResultLayer/Dim").color.a, 0.92) and not window.is_presenting() and window.closeup != null,
+		"click skips opening and cards but keeps the first closeup")
+	window.close_results()
+	window._closing.custom_step(0.2)
+	Audio.step(0.2)
+	_pull(mining)
+	window = mining.pray_window
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	window._unhandled_input(escape)
+	_check(window._closing != null and not window.closeup, "Escape during opening starts closing without a closeup")
+	window._closing.custom_step(0.2)
+	Audio.step(0.2)
+	# 開き切ってからカードが飛び、飛んでいる途中に閉じると飛ぶのを止めて消す（0141・0144）。
+	_pull(mining)
+	window = mining.pray_window
+	window._opening.custom_step(0.15)
+	_check(window._flying == null and window._wait_tween == null and not window._charge_player.playing,
+		"the card waits to charge and fly until the window opens")
+	window._opening.custom_step(0.15)
+	# 弾み・待ち（大写しがあれば閉じる）を進め、飛び始めるところまで行く。
+	for step in 4:
+		if window._flying:
+			break
+		if window.closeup:
+			window.closeup._finish()
+		for tween in window._presenting.duplicate():
+			tween.custom_step(1.0)
+		if window._wait_tween:
+			window._wait_tween.custom_step(0.51)
+	_check(window._flying != null, "the card flies after the window opens")
+	window.close_results()
+	_check(window._flying == null and window._closing != null, "closing stops the flying card before the fade")
+	window._closing.custom_step(0.2)
+	Audio.step(0.2)
+	# 閉じる秒数が 0 でも、ガチャの曲は次の step で消えて止まる（次に開くと頭から鳴る）。
+	Rules.pray_close_seconds = 0.0
+	_pull(mining)
+	window = mining.pray_window
+	song = Audio.music
+	window.close_results()
+	Audio.step(0.02)
+	_check(not Audio._music_players[song].playing, "a zero-second close still stops the PRAY song")
+	mining.queue_free()
+	Audio.set_process(true)
+	Rules.pray_open_seconds = 0.0
+	Rules.pray_music_fade_in_seconds = 0.0
+	Rules.pray_close_seconds = 0.0
+
+
 ## 引いたカードが枠にぶつかるまでと、飛ばしたときの見せ方（0141）。
 func _run_flight() -> void:
 	var pray: Pray = PRAY.instantiate()
@@ -1371,12 +1478,15 @@ func _run_deck() -> void:
 func _run_card_art() -> void:
 	for rarity in Gacha.RARITY_ORDER:
 		_check(CardView.frame_for(rarity).get_size() == CardView.SIZE, "the %s frame is one pixel per dot" % rarity)
-	var borrowed := 0
 	for card in Cards.ALL:
 		var icon := CardView.icon_for(card.id)
 		_check(icon != null and icon.get_size() == CardView.ICON_SIZE, "the card %s has an icon" % card.id)
-		borrowed += 1 if CardView.ICON_STAND_IN.has(card.id) else 0
-	_check(borrowed == CardView.ICON_STAND_IN.size() and borrowed == 4, "only the four crushers borrow an icon")
+
+	# 砕きの5枚は、同じハンマーの後ろのブロックで見分ける（0136）。
+	var crushers := {}
+	for id in ["crushw", "crush", "crushc", "crushg", "crushd"]:
+		crushers[CardView.icon_for(id).get_image().get_data()] = id
+	_check(crushers.size() == 5, "the five crushers have distinct icons")
 
 	# 銅の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131）。
 	var stone := CardView.icon_for("stoneb").get_image()
@@ -1490,9 +1600,17 @@ func _run_closeup() -> void:
 	click.pressed = true
 	pray._input(click)
 	_check(closeup.state == CardCloseup.State.READY and closeup._hint.modulate.a == 1.0 and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
-		and closeup._holder.position.x + closeup._holder.pivot_offset.x == CardCloseup.CARD_LEFT + CardView.SIZE.x
+		and closeup._holder.position.x + closeup._holder.pivot_offset.x == closeup.card_left() + CardView.SIZE.x
+		and is_equal_approx(closeup._text.position.x + CardCloseup.TEXT_WIDTH + CardCloseup.TEXT_MARGIN, closeup.get_viewport_rect().size.x)
 		and closeup._text.modulate.a == 1.0 and closeup.stamp.modulate.a == 1.0,
 		"a click skips to the big card on the left and its text on the right")
+	# 文の長さによらず、寄ったカードは同じ位置（640px の画面で左端 112px）に置く（0135）。
+	for case: Array in [["dia", "R"], ["freeze", "SR"]]:
+		var zoom := CardCloseup.new().setup({"id": case[0], "rarity": case[1], "level": 1})
+		add_child(zoom)
+		_check(zoom.card_left() == 112.0 and zoom._text.position.x == 112.0 + CardView.SIZE.x * CardCloseup.CARD_SCALE + CardCloseup.TEXT_GAP,
+			"the close-up puts every card at the same place: " + case[0])
+		zoom.free()
 	var enter := InputEventAction.new()
 	enter.action = "ui_accept"
 	enter.pressed = true
@@ -2433,7 +2551,7 @@ func _run_cards() -> void:
 		_check(chained == always, "a chain breaks the same block next door only when it rolls")
 		mining.queue_free()
 
-	Rules.dig_seconds = {Rules.Block.WOOD: 100.0, Rules.Block.STONE: 100.0, Rules.Block.COPPER: 100.0, Rules.Block.GOLD: 100.0, Rules.Block.DIAMOND: 100.0}
+	Rules.dig_seconds = {Rules.Block.WOOD: 100.0, Rules.Block.STONE: 100.0, Rules.Block.COPPER: 100.0, Rules.Block.GOLD: 100.0, Rules.Block.DIAMOND: 100.0, Rules.Block.HARD: 100.0}
 	mining = _start({"streak": 1, "crush": 5})
 	board = mining.get_node("%Board")
 	_check(is_equal_approx(board.dig_seconds(Rules.Block.STONE), 28.0), "stone crusher shortens stone")
@@ -2452,8 +2570,9 @@ func _run_cards() -> void:
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(mining.dig_rate(), 1.0), "streak resets after a pause")
 	mining.queue_free()
-	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2}
+	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2, Rules.Block.HARD: 0.2}
 
+	await _run_hard()
 	await _run_corridor()
 	_run_slide()
 	_run_push()
@@ -3054,7 +3173,7 @@ func _run_sr() -> void:
 	_check(mining.heat == Rules.heat[Rules.Block.GOLD], "gold is worth its own heat")
 	mining.queue_free()
 
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 5.0, Rules.Block.COPPER: 7.0, Rules.Block.GOLD: 8.0, Rules.Block.DIAMOND: 10.0}
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 5.0, Rules.Block.COPPER: 7.0, Rules.Block.GOLD: 8.0, Rules.Block.DIAMOND: 10.0, Rules.Block.HARD: 10.0}
 	# 錬金術は 木→石→銅→金→ダイヤ→15 と1段ずつ上げる。
 	var upgrades := {Rules.Block.WOOD: 5.0, Rules.Block.STONE: 7.0, Rules.Block.COPPER: 8.0, Rules.Block.GOLD: 10.0, Rules.Block.DIAMOND: 15.0}
 	for block: Rules.Block in upgrades:
@@ -3067,7 +3186,7 @@ func _run_sr() -> void:
 		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
 		mining.queue_free()
-	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0}
+	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0, Rules.Block.HARD: 1.0}
 
 	mining = _start({"combo": 5})
 	board = mining.get_node("%Board")
@@ -3352,6 +3471,105 @@ func _run_phoenix_count() -> void:
 	popups.popup("phoenix", 2)
 	_check((popups.shown["phoenix"].get_node("Level") as Label).text == "", "the phoenix's popup icon shows no count")
 	popups.queue_free()
+
+## 硬いブロック（0138）: 手で掘ると10秒（採掘速度で短くなり、砕きは効かない）、すぐ壊すカードでは壊れ、掘りきると10℃。
+func _run_hard() -> void:
+	Rules.dig_seconds[Rules.Block.HARD] = 10.0
+	Rules.heat[Rules.Block.HARD] = 10.0
+	var mining := _start()
+	var board: Board = mining.get_node("%Board")
+	board.setup(1)
+	mining.time_left = 100.0
+	var cell := _block_cell(board, 5)
+	board.set_block(cell, Rules.Block.HARD)
+	for i in 99:
+		mining.step(0.1, Vector2.ZERO, cell)
+	_check(board.block_at(cell) == Rules.Block.HARD, "a hard block holds for just under ten seconds of digging")
+	mining.step(0.11, Vector2.ZERO, cell)
+	_check(board.block_at(cell) == Rules.Block.EMPTY, "a hard block breaks after ten seconds of digging")
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == 10.0, "a hard block gives its ten heat")
+	# 途中で離すと、ほかのブロックと同じく 0.5秒おいて1秒で1秒分戻る（0082）。
+	cell = _block_cell(board, 6)
+	board.set_block(cell, Rules.Block.HARD)
+	for i in 50:
+		mining.step(0.1, Vector2.ZERO, cell)
+	for i in 15:
+		mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(board.block_at(cell) == Rules.Block.HARD and is_equal_approx(board.progress_at(cell), 4.0), "a half-dug hard block closes back like any block")
+	# 画面のブロックの割合（パーフェクト・氷結）では、硬いブロックもふつうのブロックと数える。
+	board.scroll_to(0.0, 640.0)
+	var ratio := board.visible_block_ratio()
+	for x in range(0, 40):
+		for y in ColumnGenerator.ROWS:
+			board.set_block(Vector2i(x, y), Rules.Block.HARD)
+	_check(ratio > 0.0 and board.visible_block_ratio() == ratio, "hard blocks count as blocks on screen")
+	mining.queue_free()
+
+	mining = _start({"mspd": 5})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	mining.time_left = 100.0
+	cell = _block_cell(board, 5)
+	board.set_block(cell, Rules.Block.HARD)
+	for i in 45:
+		mining.step(0.1, Vector2.ZERO, cell)
+	var held := board.block_at(cell) == Rules.Block.HARD
+	mining.step(0.1, Vector2.ZERO, cell)
+	_check(held and board.block_at(cell) == Rules.Block.EMPTY, "digging speed shortens a hard block like any block")
+	mining.queue_free()
+
+	mining = _start({"crushw": 5, "crush": 5, "crushc": 5, "crushg": 5, "crushd": 5})
+	board = mining.get_node("%Board")
+	_check(board.dig_seconds(Rules.Block.HARD) == 10.0, "no crusher shortens a hard block")
+	mining.queue_free()
+
+	var always := func(_chance: float) -> bool: return true
+	Rules.heat[Rules.Block.DIAMOND] = 10.0
+	mining = _start({"alch": 1}, always)
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 5)
+	board.set_block(cell, Rules.Block.HARD)
+	board.break_block(cell)
+	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(mining.heat == 10.0 and not mining.popups.shown.has("alch"), "alchemy leaves a hard block at ten heat and shows no icon")
+	mining.queue_free()
+	Rules.heat[Rules.Block.DIAMOND] = 1.0
+
+	mining = _start({"chain": 1}, always)
+	board = mining.get_node("%Board")
+	board.setup(1)
+	var pair := _same_pair(board)
+	board.set_block(pair[0], Rules.Block.HARD)
+	board.set_block(pair[1], Rules.Block.HARD)
+	board.break_block(pair[0])
+	_check(board.block_at(pair[1]) == Rules.Block.EMPTY, "a chain breaks the hard block next door at once")
+	mining.queue_free()
+
+	mining = _start({"blast": 1}, always)
+	board = mining.get_node("%Board")
+	board.setup(1)
+	cell = _block_cell(board, 6)
+	var next := cell + Vector2i.RIGHT
+	board.set_block(next, Rules.Block.HARD)
+	var was_block := board.block_at(next) == Rules.Block.HARD
+	board.break_block(cell)
+	_check(was_block and board.block_at(next) == Rules.Block.EMPTY, "a blast breaks a hard block at once")
+	mining.queue_free()
+
+	mining = _start({"rain": 1})
+	board = mining.get_node("%Board")
+	board.setup(1)
+	for x in range(0, 40):
+		for y in ColumnGenerator.ROWS:
+			board.set_block(Vector2i(x, y), Rules.Block.HARD)
+	mining.rain_diamonds()
+	_check(_count_diamonds(board) == 0, "diamond rain does not turn hard blocks into diamonds")
+	mining.queue_free()
+	Rules.dig_seconds[Rules.Block.HARD] = 0.2
+	Rules.heat[Rules.Block.HARD] = 1.0
+
 
 func _count_blocks(board: Board) -> int:
 	var count := 0

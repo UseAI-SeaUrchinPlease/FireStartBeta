@@ -20,6 +20,7 @@ const TEXTURES: Dictionary[Rules.Block, Texture2D] = {
 	Rules.Block.COPPER: preload("res://images/copper.png"),
 	Rules.Block.GOLD: preload("res://images/gold.png"),
 	Rules.Block.DIAMOND: preload("res://images/diamond.png"),
+	Rules.Block.HARD: preload("res://images/hard.png"),
 }
 ## 絵を切り出す範囲（素材の中で描かれている所）。木は 128px 角、ほかは 122×128px なので素材ごとに持つ。
 ## 範囲いっぱいをマスに描くので、隣り合ってもすき間が出ない（木以外は横が少し伸びる）。
@@ -30,6 +31,7 @@ const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
 	Rules.Block.COPPER: Rect2(439, 436, 122, 128),
 	Rules.Block.GOLD: Rect2(439, 436, 122, 128),
 	Rules.Block.DIAMOND: Rect2(439, 436, 122, 128),
+	Rules.Block.HARD: Rect2(436, 436, 128, 128),
 }
 ## 掘っている途中のブロックに重ねる明るさ。
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
