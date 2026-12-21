@@ -23,6 +23,7 @@ static var clear_ash_base := 2.0
 static var clear_ash_per_second := 0.5
 static var clear_ash_per_phase := 0.5
 static var pray_cost := 5
+static var pray_plus_cost := 100
 ## ランの始めのデッキの枠の数（#150）。deck_slot_every フェーズ進むごとに1つ増え、deck_slot_cap で止まる（#152）。
 static var deck_slots := 5
 static var deck_slot_every := 10

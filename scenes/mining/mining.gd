@@ -100,6 +100,7 @@ var discard: Dictionary = {}
 var seen: Dictionary = {}
 ## ランの灰（#149）。始めは Rules.run_start_ash、フェーズクリアでもらい、PRAY で払う。
 var ash := 0
+var _pray_plus_shown := false
 ## そのランで手に入れた灰の合計（始めの灰を含む）。ゲームオーバーの「獲得灰」（#153）。
 var ash_earned := 0
 ## ラン中の PRAY の結果の窓。開いている間はゲームを止める。
@@ -171,6 +172,8 @@ var picked := false
 var _band := TuningBand.new()
 
 @onready var _board: Board = %Board
+## 上の領域の坑道の景色（#128、試作）。盤面より奥に描く。
+var _backdrop := Backdrop.new()
 @onready var _player: Player = %Player
 @onready var _campfire: Campfire = %Campfire
 @onready var _flying: Node2D = %Flying
@@ -184,6 +187,8 @@ var popups := SkillPopups.new()
 func _ready() -> void:
 	Audio.start_run_music()
 	Shards.prepare()
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
 	_board.position.y = BOARD_TOP
 	rng.randomize()
 	_board.setup(randi())
@@ -205,11 +210,12 @@ func _ready() -> void:
 	_show_deck()
 	ash = Rules.run_start_ash
 	ash_earned = ash
-	_hud.show_ash(ash)
+	_show_ash()
 	_hud.pray_button.modulate.a = 1.0
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.pray_pressed.connect(pray.bind(true))
+	_hud.pray_plus_pressed.connect(pray_plus)
 	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上・デッキ・PRAY のボタンを下げる。
 	_band.toggled.connect(_hud.shift_for_band)
 	add_child(_band)
@@ -219,6 +225,7 @@ func _ready() -> void:
 	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
+	_backdrop.scroll_to(scroll_x, _view_width())
 	_campfire.lit = false
 	for x in range(int(START_CELL.x) + 1, EMBER_CELL.x):
 		_board.clear_block(Vector2i(x, EMBER_CELL.y))
@@ -271,16 +278,32 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 ## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
 ## by_button は HUD の PRAY ボタンで押したとき。引けたらボタンの押した音を鳴らす（Space では鳴らさない。0099）。
 func pray(by_button := false) -> void:
+	_open_pray(by_button, false)
+
+
+func pray_plus(by_button := true) -> void:
+	_open_pray(by_button, true)
+
+
+func _show_ash() -> void:
+	_hud.show_ash(ash)
+	if not _pray_plus_shown and ash >= Rules.pray_plus_cost:
+		_pray_plus_shown = true
+		_hud.reveal_pray_plus()
+
+
+func _open_pray(by_button: bool, plus: bool) -> void:
 	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
 		return
-	if not _campfire.lit or _cannot_pray():
-		_hud.deny_pray()
+	if not _campfire.lit or _cannot_pray(plus):
+		_hud.deny_pray(plus)
 		Audio.play(&"menu_select", 0.7)
 		return
 	if by_button:
 		Audio.play(&"menu_select")
 	_glow_slots.clear()
 	pray_window = PRAY.instantiate()
+	pray_window.pray_plus = plus
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
 	pray_window.z_index = 2
@@ -298,7 +321,7 @@ func pray(by_button := false) -> void:
 
 ## 結果の窓の「もう一度」（0112）。閉じずに次の1枚を引き、同じ窓で出し直す。引けなければ窓のボタンを揺らして断る。
 func _pray_again(by_button: bool) -> void:
-	if _cannot_pray():
+	if _cannot_pray(pray_window.pray_plus):
 		pray_window.deny_again()
 		Audio.play(&"menu_select", 0.7)
 		return
@@ -310,8 +333,12 @@ func _pray_again(by_button: bool) -> void:
 
 
 ## 灰が足りないか、デッキで全部のカードが上限で引けるカードがない（#175）。
-func _cannot_pray() -> bool:
-	return ash < Gacha.cost(1) or _maxed().size() >= Cards.ALL.size()
+func _cannot_pray(plus: bool) -> bool:
+	return ash < _pray_cost(plus) or not Gacha.can_pull(_maxed(), "SR" if plus else "N")
+
+
+func _pray_cost(plus: bool) -> int:
+	return Rules.pray_plus_cost if plus else Gacha.cost(1)
 
 
 ## デッキとホールドで上限のカード。抽選から抜く（#151、#195）。
@@ -328,10 +355,10 @@ func _maxed() -> Array[String]:
 ## ランに効かせるのは窓を閉じたとき（0127）。
 func _draw_card() -> void:
 	var ash_before := ash
-	var result := Gacha.pull(cards.merged(held), 1, rng, _pulls, _got_rare, _maxed())
+	var result := Gacha.pull(cards.merged(held), 1, rng, _pulls, _got_rare, _maxed(), "SR" if pray_window.pray_plus else "N")
 	_pulls += 1
 	_got_rare = result.got_rare
-	ash -= Gacha.cost(1)
+	ash -= _pray_cost(pray_window.pray_plus)
 	var draw: Dictionary = result.draws[0]
 	draw.new = not seen.has(draw.id)
 	seen[draw.id] = true
@@ -353,9 +380,9 @@ func _draw_card() -> void:
 	else:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
-	_hud.show_ash(ash)
+	_show_ash()
 	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level)
-	pray_window.dim_again(ash < Gacha.cost(1))
+	pray_window.dim_again(ash < _pray_cost(pray_window.pray_plus))
 	_show_deck()
 
 
@@ -471,7 +498,7 @@ func _set_slot(slot: int, id: String, level: int) -> void:
 func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
-	_hud.show_ash(ash)
+	_show_ash()
 	if not _campfire.lit:
 		_hud.pray_button.modulate.a = 1.0
 		_refresh()
@@ -533,6 +560,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
 	scroll_x += _scroll_speed() * _rush * delta
 	_board.scroll_to(scroll_x, _view_width())
+	_backdrop.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	popups.position = (_player.position + Vector2(0, -Player.SIZE.y / 2.0 - SkillPopups.SIZE / 2.0 - 6.0)).round()
 	popups.step(delta)
@@ -610,7 +638,7 @@ func _ignite() -> void:
 	if _over or _campfire.lit:
 		return
 	_campfire.lit = true
-	_hud.show_ash(ash)
+	_show_ash()
 	_hud.show_phase(1)
 	# 数値設定でフェーズが長く、火種だけで金・虹に届いても着火の演出だけを出す。
 	var pace := Rules.EMBER_HEAT / (Rules.target_heat(phase) / _phase_seconds() * MOMENTUM_SECONDS)
@@ -637,7 +665,7 @@ func add_heat(amount: float) -> void:
 		var gain := Rules.clear_ash(maxf(time_left, 0.0), phase, Cards.ash_multiplier(cards))
 		ash += gain
 		ash_earned += gain
-		_hud.show_ash(ash)
+		_show_ash()
 		_hud.float_ash(gain)
 		_inflow.clear()
 		_effects.ring(_campfire.position, 120.0, CLEAR_COLOR, 0.6)
@@ -857,6 +885,7 @@ func _revive_caught() -> void:
 			_board.clear_block(Vector2i(x, y))
 	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
+	_backdrop.scroll_to(scroll_x, _view_width())
 	_revived()
 
 

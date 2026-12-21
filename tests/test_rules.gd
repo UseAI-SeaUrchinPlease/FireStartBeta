@@ -7,6 +7,7 @@ func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
 	_run_card_table()
 	_run_card_sheet()
+	_run_backdrop()
 	_check(Rules.EMBER_HEAT == 10.0 and Rules.EMBER_DIG_SECONDS == 2.0, "the ember gives ten heat in two seconds")
 	_check(Rules.dig_seconds[Rules.Block.HARD] == 10.0 and Rules.heat[Rules.Block.HARD] == 10.0, "a hard block takes ten seconds and gives ten heat")
 	var ember_board := Board.new()
@@ -94,7 +95,7 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 34, "the 34 cards are all defined")
+	_check(Cards.ALL.size() == 35, "the 35 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
@@ -115,9 +116,9 @@ func _init() -> void:
 	_check(crushers_ok, "every material has its own crusher, and only the N ones got stronger")
 	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
 		"harder materials have rarer crushers")
-	# 採掘範囲は R、連鎖は N（0118）。入れ替えても枚数は N 12・R 7 のまま。
+	# 採掘範囲は R、連鎖は N（0118）。金の目利きを加えて N 12・R 8（0146）。
 	_check(Cards.find("range").rarity == "R" and Cards.find("chain").rarity == "N"
-		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 7, "range is R and chain is N, with 12 N and 7 R cards")
+		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 8, "range is R and chain is N, with 12 N and 8 R cards")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.82), "tailwind Lv5 slows the scroll by 18%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 3.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
@@ -169,6 +170,12 @@ func _init() -> void:
 			late_copper += count
 	_check(late_copper > early_copper, "copper grows deeper in")
 	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 4.0, "copper eye adds to copper")
+	_check(Cards.find("goldb") in Gacha._cards_of("R"), "gold eye is in the R pool")
+	_check(Rules.heat[Rules.Block.GOLD] + Cards.heat_bonus({"goldb": 1}, Rules.Block.GOLD) == 10.0, "gold eye Lv1 gives 10 heat")
+	_check(Rules.heat[Rules.Block.GOLD] + Cards.heat_bonus({"goldb": 5}, Rules.Block.GOLD) == 14.0, "gold eye Lv5 gives 14 heat")
+	for material in [Rules.Block.WOOD, Rules.Block.STONE, Rules.Block.COPPER]:
+		_check(Cards.heat_bonus({"goldb": 5}, material) == 0.0, "gold eye does not heat wood, stone or copper")
+	_check(Cards.describe("goldb", 1) == "金の温度 10℃", "gold eye shows total heat")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 
@@ -235,6 +242,29 @@ func _init() -> void:
 		for card in Gacha._cards_of(rarity):
 			all_rare.append(card.id)
 	_check(Gacha._lowest_rare(all_rare) == "N" and Gacha._lowest_rare(all_r) == "SR", "with no rare card left the guarantee keeps N")
+
+	var plus_rng := RandomNumberGenerator.new()
+	plus_rng.seed = 123
+	var plus := Gacha.pull({}, 6000, plus_rng, 0, false, [], "SR")
+	var ssr_count := 0
+	var sr_count := 0
+	for draw in plus.draws:
+		ssr_count += int(draw.rarity == "SSR")
+		sr_count += int(draw.rarity == "SR")
+	_check(sr_count + ssr_count == 6000 and abs(ssr_count - 1000) < 120, "PRAY+ draws only SR and SSR at 10:2")
+	var excluded_plus: Array[String] = []
+	for excluded_rarity in ["SR", "SSR"]:
+		var excluded_ids: Array[String] = []
+		for card in Gacha._cards_of(excluded_rarity):
+			excluded_ids.append(card.id)
+		excluded_plus.append_array(excluded_ids)
+		var remaining := Gacha.pull({}, 100, plus_rng, 0, false, excluded_ids, "SR")
+		var expected := "SR" if excluded_rarity == "SSR" else "SSR"
+		_check(remaining.draws.all(func(d: Dictionary) -> bool: return d.rarity == expected), "PRAY+ skips capped " + excluded_rarity)
+	_check(not Gacha.can_pull(excluded_plus, "SR") and Gacha.can_pull(excluded_plus, "N"), "only regular pulls remain")
+	var mixed := Gacha.pull({}, 1, plus_rng, 8, false, [], "SR")
+	_check(mixed.got_rare and not Gacha.pull({}, 1, plus_rng, 9, mixed.got_rare).got_rare, "PRAY+ counts toward the same ten pulls")
+	_check(Gacha.pull({}, 1, plus_rng, 19, false).draws[0].rarity != "N", "the next ten still guarantee R or better")
 
 	# デッキの枠（#152）: 5 から始め、フェーズ 11・21… に入るたびに1つ増え、10 で止まる。
 	_check(Rules.deck_slots_at(1, 5) == 5 and Rules.deck_slots_at(10, 5) == 5 and Rules.deck_slots_at(11, 5) == 6 and Rules.deck_slots_at(21, 5) == 7,
@@ -410,6 +440,33 @@ func _run_hard_walls() -> void:
 		for i: int in found[1] + 1:
 			cells = generator.column(i)
 		_check(cells[found[2]] == Rules.Block.STONE, "seed %d leaves a way through the hard blocks" % found[0])
+
+
+## ラン画面の上の景色（#128）。近い層ほど速く流れ、scroll_x が止まれば止まり、絵の幅で切れ目なく巻き戻る。
+func _run_backdrop() -> void:
+	var backdrop := Backdrop.new()
+	backdrop.scroll_to(0.0, 640.0)
+	var start: Array[float] = []
+	for sprite in backdrop._sprites:
+		start.append(sprite.region_rect.position.x)
+	backdrop.scroll_to(100.0, 640.0)
+	var moved: Array[float] = []
+	for i in backdrop._sprites.size():
+		moved.append(backdrop._sprites[i].region_rect.position.x - start[i])
+	_check(moved[0] > 0.0 and moved[0] < moved[1] and moved[1] < moved[2] and moved[2] < 100.0, "nearer backdrop layers scroll faster, all slower than the board")
+	backdrop.scroll_to(100.0, 640.0)
+	var still := true
+	for i in backdrop._sprites.size():
+		still = still and backdrop._sprites[i].region_rect.position.x - start[i] == moved[i]
+	_check(still, "the backdrop stays put while scroll_x does not change")
+	var wraps := true
+	for i in backdrop._sprites.size():
+		var sprite: Sprite2D = backdrop._sprites[i]
+		var rate: float = Backdrop.LAYERS[i].rate
+		backdrop.scroll_to(sprite.texture.get_width() / rate, 640.0)
+		wraps = wraps and sprite.region_rect.position.x == 0.0 and sprite.region_rect.size == Vector2(640, sprite.texture.get_height())
+	_check(wraps, "each backdrop layer loops back after one picture width")
+	backdrop.free()
 
 
 ## 全カードの一覧の画像（0148）。カードを足したり、名前・レア度・絵を変えたりしたら、作り直すまで落ちる。
