@@ -1,5 +1,5 @@
 # docs/cards.png に載せたカードと、描いたときの絵の指紋（0148）。tools/make_card_sheet.tscn が書くので手で直さない。
-card_view.gd	e4c9a51f520ca8b7abd0e3499b4132b1
+card_view.gd	3058c70a32468f7593a8a30b241f0295
 frame_SSR	c13f9b9f70c2b03096b6b78463a63fb8
 frame_SR	fb86cc2fa22c02fb9d3d3a2f8286db0c
 frame_R	d47a09fbc5b6dbef3aadc8ee2b837521
