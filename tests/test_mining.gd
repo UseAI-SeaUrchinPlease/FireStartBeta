@@ -1291,7 +1291,76 @@ func _run_card_art() -> void:
 	_check(not pray.tip.visible and pray.get_node("%InfoEffect").text == "", "drawing again clears the tip and band")
 	pray.queue_free()
 	MetaProgress.reset_progress()
+	_run_card_gloss()
 	await _run_closeup()
+
+
+## SR・SSR の光沢: カードの形の中に光を走らせ、大写しと図鑑で使う（#224、0145）。
+func _run_card_gloss() -> void:
+	var view := CardView.new().setup(Cards.find("blast"), 1)
+	add_child(view)
+	view.shine()
+	var gloss := view._gloss
+	_check(gloss.visible and gloss.texture == view.get_child(0).texture and gloss.size == CardView.SIZE
+		and gloss.mouse_filter == Control.MOUSE_FILTER_IGNORE, "gloss covers the frame without taking input")
+	view._shine.custom_step(0.2)
+	_check(is_equal_approx(gloss.material.get_shader_parameter("progress"), 0.5), "gloss is halfway at 0.2s")
+	view.shine()
+	_check(is_equal_approx(gloss.material.get_shader_parameter("progress"), 0.5), "shine does not rewind")
+	view._shine.custom_step(0.2)
+	_check(not gloss.visible, "gloss hides at 0.4s")
+	view.free()
+
+	var book: Zukan = ZUKAN.instantiate()
+	add_child(book)
+	for id: String in ["mspd", "bless", "blast", "drill"]:
+		var info := Cards.find(id)
+		var rare := id in ["blast", "drill"]
+		var tile := book._tile(info, 1)
+		book.add_child(tile)
+		tile.mouse_entered.emit()
+		_check((tile._shine != null) == rare, "book hover checks rarity for " + id)
+		if rare:
+			tile._shine.custom_step(0.1)
+			tile.mouse_exited.emit()
+			_check(tile._gloss.visible, "gloss keeps running after leaving")
+			tile._shine.custom_step(0.3)
+			_check(not tile._gloss.visible, "gloss finishes after leaving")
+			tile.mouse_entered.emit()
+			_check(tile._gloss.visible, "hover shines again for " + id)
+		var zoom := CardCloseup.new().setup({"id": id, "rarity": info.rarity, "level": 1})
+		add_child(zoom)
+		_check(zoom.card._shine == null, "no gloss before arrival")
+		zoom._intro.custom_step(CardCloseup.ARRIVE_SECONDS)
+		_check((zoom.card._shine != null) == rare, "arrival checks rarity for " + id)
+		if rare:
+			zoom.card._shine.custom_step(0.4)
+			zoom._intro.custom_step(CardCloseup.INTRO_SECONDS)
+			zoom._gloss_repeat.custom_step(1.9)
+			_check(not zoom.card._gloss.visible, "READY waits for two seconds")
+			zoom._gloss_repeat.custom_step(0.101)
+			_check(zoom.card._gloss.visible, "READY repeats gloss")
+			zoom.card._shine.custom_step(0.4)
+			zoom._gloss_repeat.custom_step(2.0)
+			_check(zoom.card._gloss.visible, "READY keeps repeating")
+			zoom.close()
+			_check(not zoom._gloss_repeat.is_valid() and zoom.card._gloss.visible, "closing stops only future passes")
+		zoom.free()
+	var unknown := book._tile(Cards.find("blast"), 0)
+	book.add_child(unknown)
+	unknown.mouse_entered.emit()
+	_check(unknown._shine == null, "hidden SR stays dark")
+	book.free()
+
+	for arrived in [false, true]:
+		var zoom := CardCloseup.new().setup({"id": "blast", "rarity": "SR", "level": 1})
+		add_child(zoom)
+		if arrived:
+			zoom._intro.custom_step(CardCloseup.ARRIVE_SECONDS)
+			zoom.card._shine.custom_step(0.4)
+		zoom.press()
+		_check(zoom.card._gloss.visible == (not arrived), "skip shines only before arrival")
+		zoom.free()
 
 
 ## 初めてのカードは並べる途中で真ん中に2倍で出し、閉じてから続ける。飛ばしても大写しは飛ばさない（0084）。
@@ -1308,6 +1377,8 @@ func _run_closeup() -> void:
 	pray._show_tiles(fake)
 	var tiles := pray.get_node("%Results").find_children("*", "CardView", true, false)
 	await get_tree().create_timer(Pray.TILE_DELAY + Pray.POP_SECONDS + 0.1).timeout
+	tiles[1].mouse_entered.emit()
+	_check(tiles[1]._shine == null, "the SR in the result row stays dark")
 	var closeup := pray.closeup
 	tiles[0].gui_input.emit(InputEventMouseMotion.new())
 	_check(not pray.tip.visible, "a close-up suppresses tips")

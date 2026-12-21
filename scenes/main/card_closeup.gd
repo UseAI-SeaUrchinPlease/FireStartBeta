@@ -18,6 +18,7 @@ const STAMP_SECONDS := 0.15
 const SLIDE_AT := 0.5
 const SLIDE_SECONDS := 0.2
 const INTRO_SECONDS := SLIDE_AT + SLIDE_SECONDS
+const GLOSS_INTERVAL := 2.0
 const CLOSE_SECONDS := 0.15
 ## 着いてから演出の終わりまでに収める（途中で切れないように）。
 const BURST_SECONDS := INTRO_SECONDS - ARRIVE_SECONDS
@@ -43,6 +44,8 @@ var _halo := Control.new()
 var _text := VBoxContainer.new()
 var _hint := Label.new()
 var _intro: Tween
+var _gloss_repeat: Tween
+var _arrived := false
 var _burst: PrayBurst
 var _glow := 0.0
 var _spin := 0.0
@@ -154,6 +157,8 @@ func press() -> void:
 
 func close() -> void:
 	state = State.CLOSING
+	if _gloss_repeat:
+		_gloss_repeat.kill()
 	var tween := create_tween().set_parallel()
 	for node: CanvasItem in [_dim, _text, _hint, stamp]:
 		tween.tween_property(node, "modulate:a", 0.0, CLOSE_SECONDS)
@@ -183,6 +188,10 @@ func _show_text() -> void:
 	_glow = 1.0
 	_hint.modulate.a = 1.0
 	state = State.READY
+	if not _arrived:
+		card.shine()
+	_gloss_repeat = create_tween().set_loops()
+	_gloss_repeat.tween_callback(card.shine).set_delay(GLOSS_INTERVAL)
 
 
 func _finish() -> void:
@@ -194,6 +203,8 @@ func _finish() -> void:
 
 ## 着いた瞬間に広がる輪と光線（SSR・SR の光と同じ部品）。
 func _start_burst() -> void:
+	_arrived = true
+	card.shine()
 	_burst = PrayBurst.new().setup(PrayBurst.Mode.BURST, Pray.RARITY_COLORS[drawn.rarity], true)
 	_burst.position = _holder.position + _holder.pivot_offset
 	_burst.scale = Vector2.ONE * CARD_SCALE
