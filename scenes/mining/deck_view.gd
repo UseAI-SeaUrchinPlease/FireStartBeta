@@ -35,6 +35,11 @@ var _icons: Dictionary = {}
 var _tip: CardTip
 ## マウスを重ねている枠（PRAY の結果の窓）。白い枠で描く。なければ -1。
 var hovered := -1
+## PRAY でつまんだ枠はアイコンと LvN を薄く残す。つまんでいなければ -1。
+var lifted := -1:
+	set(value):
+		lifted = value
+		queue_redraw()
 ## ホールドの枠を出すか、ホールドしているカードの id（空きは ""）。
 var with_hold := false
 var held := ""
@@ -137,10 +142,11 @@ func _draw() -> void:
 			var card := Cards.find(id)
 			draw_rect(rect, FILL_COLOR)
 			var icon: Texture2D = _icons[id]
-			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0)
+			var tint := Color(1, 1, 1, 0.35) if i == lifted else Color.WHITE
+			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0, tint)
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。
-			_draw_under(font, rect, Cards.level_text(id, levels.get(id, 1)))
+			_draw_under(font, rect, Cards.level_text(id, levels.get(id, 1)), tint)
 		# 入れ替えを使い切ったホールドは、押せないボタンのように暗くする。
 		if dimmed:
 			draw_rect(Rect2(rect.position, Vector2(SLOT, SLOT + LEVEL_HEIGHT)), DIM_COLOR)
@@ -151,10 +157,10 @@ func _draw() -> void:
 
 
 ## 枠の下の真ん中に小さい文字（LvN・HOLD）。
-func _draw_under(font: Font, rect: Rect2, text: String) -> void:
+func _draw_under(font: Font, rect: Rect2, text: String, tint := Color.WHITE) -> void:
 	var at := Vector2(rect.position.x, rect.position.y + SLOT + LEVEL_HEIGHT - 1)
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK * tint)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT * tint)
 
 
 ## i 番目の枠（LvN の行を除く）の、この部品の中の位置。

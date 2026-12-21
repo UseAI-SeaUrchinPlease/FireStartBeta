@@ -1525,7 +1525,7 @@ func _run_window_moves() -> void:
 
 
 ## 本物のマウスでドラッグして、ホールド・デッキ・捨てる枠のあいだでカードを動かす（0127）。
-## ドラッグの見た目（つまんだアイコン）は確かめない。
+## つまんだアイコンは、押した点がマウスの下に来る位置・影・窓より手前に出ることを確かめる（0129）。
 func _run_window_drag() -> void:
 	var mining := _start({"meteor": 1, "mspd": 1, "move": 1, "wood": 1, "stoneb": 1})
 	for card in Cards.ALL:
@@ -1546,6 +1546,7 @@ func _run_window_drag() -> void:
 	await _mouse_move(window.slot_center(bin))
 	_check(window.tip.visible and window.get_viewport_rect().encloses(window.tip.get_global_rect()), "the discard tip fits the screen")
 	await _mouse_drag(window.slot_center(bin), window.slot_center(hold))
+	_check(window.discard_view.lifted == -1, "dropping restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").name)
 		and window.get_node("%InfoName").text == "ホールド", "dropping restores the new hold card's tip and the hold explanation")
 	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1}, "dragging the discard slot onto the hold swaps them")
@@ -1556,6 +1557,25 @@ func _run_window_drag() -> void:
 	await _mouse_drag(window.slot_center(2), window.slot_center(hold))
 	_check(mining.deck[2] == "mspd" and mining.held == {"move": 1} and mining.swaps_left == 0 and mining.pray_window == window,
 		"dragging a deck card onto the hold swaps them and uses the swap")
+	# 隣の枠まで動いても、縁を押しても、押した点がマウスの下に残る。
+	for offset: Vector2 in [Vector2(27, 26), Vector2(3, 4), Vector2(-1, -1)]:
+		await _mouse_move(window.slot_center(2))
+		var press := window.slot_center(2) - Vector2(15, 15) + offset
+		await _mouse_button(press, true)
+		await _mouse_move(window.slot_center(3), true)
+		_check(window.deck_view.lifted == 2, "the pressed slot fades during the drag")
+		var icon: TextureRect = window.drag_preview.get_node("Icon")
+		var shadow: TextureRect = window.drag_preview.get_node("Shadow")
+		_check(icon.position.is_equal_approx(-offset), "the pressed point stays under the mouse (%s vs %s)" % [icon.position, -offset])
+		_check(icon.size == Vector2(30, 30) and shadow.size == icon.size, "the icon and shadow keep their slot size")
+		_check(shadow.get_index() < icon.get_index() and shadow.texture == icon.texture
+			and shadow.position == icon.position + Vector2(2, 2) and shadow.modulate == Color(0, 0, 0, 0.4),
+			"the icon casts a translucent black shadow down and right")
+		_check(window.drag_preview.z_index > window.z_index, "the dragged icon is drawn above the result window")
+		var outside := window.slot_center(2) - Vector2(0, 60)
+		await _mouse_move(outside, true)
+		await _mouse_button(outside, false)
+		_check(window.deck_view.lifted == -1, "releasing outside restores the source")
 	# ドラッグ中の Space・Enter は引き直さず閉じない（落とす先の中身が変わらないように）。
 	var again := [false]
 	window.again_pressed.connect(func(_by_button: bool) -> void: again[0] = true)
@@ -1577,8 +1597,10 @@ func _run_window_drag() -> void:
 		await get_tree().process_frame
 	_check(not again[0] and window.get_node("%ResultLayer").visible, "Space and Enter do nothing while dragging")
 	await _mouse_button(window.slot_center(3), false)
+	_check(window.deck_view.lifted == -1, "releasing on the same slot restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").name), "releasing over the source restores its tip")
 	await _mouse_drag(window.slot_center(hold), window.slot_center(3))
+	_check(window.hold_view.lifted == -1, "a refused swap restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").name)
 		and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "refusal keeps the warning beside the destination tip")
 	await _mouse_move(window.slot_center(hold) + Vector2(0, -60))
