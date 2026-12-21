@@ -567,7 +567,8 @@ func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[
 		var draw := draws[i]
 		var ssr: bool = draw.rarity == "SSR"
 		var flip := _destination >= 0
-		if flip:
+		# 開く途中に飛ばしたら溜めない。溜めると裏が枠に残る（PR #247 のレビュー）。
+		if flip and _sequence:
 			await _charge(slots[i], again)
 			if run != _run:
 				return

@@ -975,7 +975,8 @@ func _run_pray_fade() -> void:
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	window._input(click)
-	_check(is_equal_approx(window.get_node("ResultLayer/Dim").color.a, 0.92) and not window.is_presenting() and window.closeup != null,
+	_check(is_equal_approx(window.get_node("ResultLayer/Dim").color.a, 0.92) and not window.is_presenting() and window.closeup != null
+		and window._back == null and not window._charge_player.playing,
 		"click skips opening and cards but keeps the first closeup")
 	window.close_results()
 	window._closing.custom_step(0.2)
