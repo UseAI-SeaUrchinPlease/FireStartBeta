@@ -15,6 +15,8 @@ var _result: Dictionary = {}
 
 func _ready() -> void:
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
+	Rules.pray_open_seconds = 0.0
+	Rules.pray_close_seconds = 0.0
 	Rules.phase_seconds = 10.0
 	Rules.base_scroll_speed = 0.0
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2, Rules.Block.HARD: 0.2}
@@ -272,6 +274,7 @@ func _run() -> void:
 	_run_banners()
 	await _run_perfect()
 	_run_center_fire()
+	_run_pray_fade()
 	await _run_run_pray()
 	await _run_flight()
 	await _run_deck()
@@ -917,6 +920,109 @@ func _run_banners() -> void:
 	_check(hud.card_banners.size() == 2 and hud.card_banners.all(func(banner: Variant) -> bool: return is_instance_valid(banner)),
 		"freed card banners drop out of the list")
 	mining.queue_free()
+
+
+## PRAY の結果の窓を開く・閉じるとき、幕と窓と曲を一緒に切り替える（#226、0144）。
+func _run_pray_fade() -> void:
+	Rules.pray_open_seconds = 0.3
+	Rules.pray_music_fade_in_seconds = 1.0
+	Rules.pray_close_seconds = 0.2
+	Audio.set_process(false)
+	var mining := _start()
+	mining.ash = 100
+	Audio.step(Rules.music_fade_seconds)
+	var state := Audio.rng.state
+	mining.pray()
+	var window := mining.pray_window
+	var dim: ColorRect = window.get_node("ResultLayer/Dim")
+	var tile: CardView = window.get_node("%Results").find_children("*", "CardView", true, false)[0]
+	_check(is_zero_approx(dim.color.a) and window.is_presenting(), "PRAY opens from transparent")
+	window._opening.custom_step(0.15)
+	_check(is_equal_approx(dim.color.a, 0.46) and is_zero_approx(tile.modulate.a) and window._presenting.is_empty() and window._window_ash._tween == null,
+		"the card and the ash count wait for the curtain")
+	window._opening.custom_step(0.15)
+	_check(is_equal_approx(dim.color.a, 0.92), "the curtain reaches its full opacity")
+	var song := Audio.music
+	var player: AudioStreamPlayer = Audio._music_players[song]
+	Audio.step(0.3)
+	_check(Audio.music_level(&"mining") == 0.0 and Audio.music_playing(&"mining"), "the run keeps playing silently")
+	Audio.step(0.2)
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(song) - 20.0), "PRAY fades linearly in dB")
+	Audio.step(0.5)
+	_check(is_equal_approx(player.volume_db, Audio.gain_db(song)), "PRAY reaches full volume")
+	window.close_results()
+	_check(get_tree().paused and mining.pray_window == window, "the run waits for the closing fade")
+	var ash := mining.ash
+	window.get_node("%AgainButton").pressed.emit()
+	_check(mining.ash == ash and window._drag_from(window.slot_center(0) - window.deck_view.global_position, window.deck_view) == null,
+		"closing blocks another draw and dragging")
+	Audio.step(0.2)
+	_check(not player.playing and is_equal_approx(Audio._music_players[&"mining"].volume_db, Audio.gain_db(&"mining")),
+		"closing restores the run song without pause attenuation")
+	window._closing.custom_step(0.2)
+	_check(not get_tree().paused and not mining.pray_window and mining.get_node("%Hud").deck_view._glow[0] > 0.0,
+		"the run resumes and the slot glows after the fade")
+	_check(not Audio._pray_window, "a pause right after closing dims the music again")
+	Audio.set_rainbow(true, 0.01)
+	Audio.step(Rules.music_fade_seconds * 0.5)
+	_check(is_equal_approx(Audio.music_level(&"miningdopa"), 0.5), "rainbow still uses the normal fade")
+	Audio.rng.state = state
+	mining.seen.clear()
+	_pull(mining)
+	window = mining.pray_window
+	_check(Audio.music == song and player.playing and player.get_playback_position() < 0.1, "the next draw restarts the song")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	window._input(click)
+	_check(is_equal_approx(window.get_node("ResultLayer/Dim").color.a, 0.92) and not window.is_presenting() and window.closeup != null,
+		"click skips opening and cards but keeps the first closeup")
+	window.close_results()
+	window._closing.custom_step(0.2)
+	Audio.step(0.2)
+	_pull(mining)
+	window = mining.pray_window
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	window._unhandled_input(escape)
+	_check(window._closing != null and not window.closeup, "Escape during opening starts closing without a closeup")
+	window._closing.custom_step(0.2)
+	Audio.step(0.2)
+	# 開き切ってからカードが飛び、飛んでいる途中に閉じると飛ぶのを止めて消す（0141・0144）。
+	_pull(mining)
+	window = mining.pray_window
+	window._opening.custom_step(0.15)
+	_check(window._flying == null and window._wait_tween == null, "the card waits to fly until the window opens")
+	window._opening.custom_step(0.15)
+	# 弾み・待ち（大写しがあれば閉じる）を進め、飛び始めるところまで行く。
+	for step in 4:
+		if window._flying:
+			break
+		if window.closeup:
+			window.closeup._finish()
+		for tween in window._presenting.duplicate():
+			tween.custom_step(1.0)
+		if window._wait_tween:
+			window._wait_tween.custom_step(0.51)
+	_check(window._flying != null, "the card flies after the window opens")
+	window.close_results()
+	_check(window._flying == null and window._closing != null, "closing stops the flying card before the fade")
+	window._closing.custom_step(0.2)
+	Audio.step(0.2)
+	# 閉じる秒数が 0 でも、ガチャの曲は次の step で消えて止まる（次に開くと頭から鳴る）。
+	Rules.pray_close_seconds = 0.0
+	_pull(mining)
+	window = mining.pray_window
+	song = Audio.music
+	window.close_results()
+	Audio.step(0.02)
+	_check(not Audio._music_players[song].playing, "a zero-second close still stops the PRAY song")
+	mining.queue_free()
+	Audio.set_process(true)
+	Rules.pray_open_seconds = 0.0
+	Rules.pray_music_fade_in_seconds = 0.0
+	Rules.pray_close_seconds = 0.0
 
 
 ## 引いたカードが枠にぶつかるまでと、飛ばしたときの見せ方（0141）。

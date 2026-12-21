@@ -48,6 +48,9 @@ static var restore_delay := 0.5
 static var max_frame_seconds := 0.1
 ## BGM（0060）: 曲ごとの大きさをこの LUFS にそろえる。入れ替えと止める秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量（dB）。
 static var music_lufs := -28.0
+static var pray_open_seconds := 0.3
+static var pray_music_fade_in_seconds := 1.0
+static var pray_close_seconds := 0.2
 static var music_fade_seconds := 0.5
 static var rainbow_music_hold_seconds := 2.0
 static var music_pause_db := -10.0
