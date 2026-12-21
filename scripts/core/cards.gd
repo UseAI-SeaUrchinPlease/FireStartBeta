@@ -337,7 +337,7 @@ static func describe(id: String, lv: int) -> String:
 		"blast":
 			return "%d%%で周囲3×3を一斉に破壊" % (5 * lv)
 		"pierce":
-			return "カーソルから右へ%dマスも掘る（採掘範囲と重なると増えない）" % pierce(only)
+			return "カーソルから右へ%dマスも掘る（採掘範囲と重なるマスは増えない）" % pierce(only)
 		"goldw":
 			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":

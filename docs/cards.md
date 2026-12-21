@@ -19,7 +19,7 @@
 | 5 | magnet | SSR | 磁石 | 05_SSR_magnet.png | 1.15秒ごとに近くのブロックが勝手に焚き火へ |
 | 6 | phoenix | SSR | 不死鳥 | 06_SSR_phoenix.png | ゲームオーバーから1回復活 |
 | 7 | blast | SR | 爆裂採掘 | 07_SR_blast.png | 5%で周囲3×3を一斉に破壊 |
-| 8 | pierce | SR | 貫通掘り | 08_SR_pierce.png | カーソルから右へ2マスも掘る（採掘範囲と重なると増えない） |
+| 8 | pierce | SR | 貫通掘り | 08_SR_pierce.png | カーソルから右へ2マスも掘る（採掘範囲と重なるマスは増えない） |
 | 9 | goldw | SR | 黄金の木 | 09_SR_goldw.png | 木の10%が金ブロック（8℃） |
 | 10 | alch | SR | 錬金術 | 10_SR_alch.png | 掘るたび5%で上位素材の温度になる |
 | 11 | combo | SR | コンボ炎 | 11_SR_combo.png | コンボ1つにつき温度 +5%（最大×3） |
