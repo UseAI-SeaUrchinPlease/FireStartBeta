@@ -125,7 +125,7 @@ func _init() -> void:
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
-		and held[1].level == 2 and held[1].effect == "1ブロックで3個ドロップ",
+		and held[1].level == 2 and held[1].effect == "ブロックを壊した時、温度が3倍上がる",
 		"abilities go from SSR down, with their level and effect")
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
@@ -174,7 +174,7 @@ func _init() -> void:
 	var bless := Cards.find("bless")
 	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未発見"]), "a card you have not found stays hidden")
 	var shown := Cards.book_lines(bless, 2)
-	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("1ブロックで3個") and shown[3].ends_with("？？？"),
+	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("温度が3倍") and shown[3].ends_with("？？？"),
 		"the book shows effects up to your level and hides the rest")
 
 	_check(Gacha.cost(1) == 5 and Gacha.cost(10) == 50, "a pull costs 5 ash")
