@@ -11,6 +11,7 @@ extends Control
 ## カードの入った枠に落とすと入れ替わり、空いた枠に落とすとそこへ動く。窓は閉じない。動かしてよいかと入れ替えの回数は Mining が決める。
 
 ## 結果の窓を閉じた。
+signal closing
 signal closed
 ## from の枠のカードを to の枠に落とした（0127）。枠の番号はデッキが 0〜、ホールドが deck.size()、捨てる枠が deck.size() + 1。
 signal moved(from: int, to: int)
@@ -39,6 +40,8 @@ const NEW_BLINK_SECONDS := 0.9
 const AGAIN_SECONDS := 0.3
 
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
+var _opening: Tween
+var _closing: Tween
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
@@ -80,12 +83,36 @@ func _ready() -> void:
 	add_child(tip)
 	%ResultScroll.get_v_scroll_bar().value_changed.connect(tip.hide.unbind(1))
 	%OkButton.pressed.connect(_on_ok)
-	%AgainButton.pressed.connect(again_pressed.emit.bind(true))
+	%AgainButton.pressed.connect(func() -> void:
+		if not _opening and not _closing:
+			again_pressed.emit(true)
+	)
 	# 灰が足りないときは断る音だけにするので、引けたときの押した音は Mining が鳴らす（0099 の PRAY と同じ）。
 	%AgainButton.set_meta(Audio.OWN_PRESS_SOUND, true)
 	%Bottom.add_child(_window_ash.setup(0, true))
 	_window_ash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	%Bottom.move_child(_window_ash, %AgainButton.get_index())
+
+
+func open() -> void:
+	var seconds := Rules.pray_open_seconds
+	if seconds <= 0.0:
+		return
+	var margin: Control = $ResultLayer/Margin
+	var dim: ColorRect = $ResultLayer/Dim
+	var opacity := dim.color.a
+	dim.color.a = 0.0
+	margin.modulate.a = 0.0
+	margin.scale = Vector2.ONE * 0.95
+	margin.pivot_offset = size / 2.0
+	margin.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_opening = create_tween().set_parallel()
+	_opening.tween_property(dim, "color:a", opacity, seconds)
+	_opening.tween_property(margin, "modulate:a", 1.0, seconds)
+	_opening.tween_property(margin, "scale", Vector2.ONE, seconds).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await _opening.finished
+	_opening = null
+	margin.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 
 
 func _process(delta: float) -> void:
@@ -95,6 +122,9 @@ func _process(delta: float) -> void:
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
 ## 大写しの間は大写しに渡す（演出を飛ばすか閉じる）。
 func _input(event: InputEvent) -> void:
+	if _closing:
+		get_viewport().set_input_as_handled()
+		return
 	if not %ResultLayer.visible:
 		return
 	if closeup:
@@ -125,7 +155,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# 一時停止のキー（Esc）でも閉じる。
-	if %ResultLayer.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+	if not _closing and %ResultLayer.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
 		# 大写しの間は Esc で閉じない（0084）。
 		if not closeup:
@@ -138,6 +168,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> void:
 	_window_ash.show_value(ash_before)
 	show_results(result)
+	if _opening:
+		await _opening.finished
 	_window_ash.count_to(ash_after)
 
 
@@ -325,6 +357,8 @@ func _notification(what: int) -> void:
 
 ## ドラッグで動かす: カードの入った枠から始め、ほかの枠に落とす。
 func _drag_from(at: Vector2, view: DeckView) -> Variant:
+	if _opening or _closing:
+		return null
 	var slot := _slot_in(view, at)
 	if _id_at(slot) == "":
 		return null
@@ -340,10 +374,12 @@ func _drag_from(at: Vector2, view: DeckView) -> Variant:
 
 func _can_drop(at: Vector2, data: Variant, view: DeckView) -> bool:
 	var slot := _slot_in(view, at)
-	return data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
+	return not _opening and not _closing and data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
 
 
 func _drop(at: Vector2, data: Variant, view: DeckView) -> void:
+	if _opening or _closing:
+		return
 	Audio.play(&"card_select")
 	moved.emit(data.slot, _slot_in(view, at))
 
@@ -370,7 +406,8 @@ func deny_again() -> void:
 
 
 func show_results(result: Dictionary) -> void:
-	skip_presentation()
+	if not _opening:
+		skip_presentation()
 	# 「もう一度」で出し直すとき、前の並べる続きを止める。
 	_run += 1
 	_again_wait = AGAIN_SECONDS
@@ -383,9 +420,19 @@ func show_results(result: Dictionary) -> void:
 
 
 func close_results() -> void:
+	if _closing:
+		return
 	_run += 1
 	skip_presentation()
 	_reset_hover()
+	closing.emit()
+	var seconds := Rules.pray_close_seconds
+	if seconds > 0.0:
+		$ResultLayer/Margin.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		_closing = create_tween().set_parallel()
+		_closing.tween_property($ResultLayer/Dim, "color:a", 0.0, seconds)
+		_closing.tween_property($ResultLayer/Margin, "modulate:a", 0.0, seconds)
+		await _closing.finished
 	%ResultLayer.hide()
 	for child in %Results.get_children():
 		child.queue_free()
@@ -421,6 +468,10 @@ func _show_tiles(draws: Array[Dictionary]) -> void:
 func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary]) -> void:
 	var run := _run
 	_sequence = true
+	if _opening:
+		await _opening.finished
+		if run != _run:
+			return
 	for i in draws.size():
 		var draw := draws[i]
 		var ssr: bool = draw.rarity == "SSR"
@@ -478,7 +529,7 @@ func _is_new(draw: Dictionary) -> bool:
 
 
 func is_presenting() -> bool:
-	return _sequence or _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
+	return _opening != null or _sequence or _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
 
 
 ## 残りの見せ方を飛ばして、全部のカードをすぐ出す。初めてのカードの大写しは、このあと1枚ずつ出す。
@@ -497,6 +548,8 @@ func skip_presentation() -> void:
 		tile.scale = Vector2.ONE
 		tile.modulate.a = 1.0
 	# カードを出し終えてから並べる続きへ進める（大写しが持ち上げるカードを隠したままにするため）。
+	if _opening:
+		_opening.custom_step(3600.0)
 	if _wait_tween and _wait_tween.is_valid():
 		_wait_tween.custom_step(3600.0)
 
