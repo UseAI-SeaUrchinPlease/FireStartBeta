@@ -3,7 +3,7 @@ extends Node
 ## 遊ぶ人が決めた全体・BGM・効果音の音量をバスの音量で掛け、user:// に残す（0073）。
 
 const SOUNDS: Array[StringName] = [
-	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
+	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond", &"break_hard",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
 	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze", &"perfect",
 	&"menu_hover", &"card_select", &"card_hover",
@@ -16,6 +16,7 @@ const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.COPPER: &"break_copper",
 	Rules.Block.GOLD: &"break_gold",
 	Rules.Block.DIAMOND: &"break_diamond",
+	Rules.Block.HARD: &"break_hard",
 }
 ## 同時に鳴らせる効果音の数。素材が焚き火に着く音（0076）が増えたので 8 から増やした。
 const POOL_SIZE := 16

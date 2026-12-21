@@ -7,6 +7,7 @@ func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
 	_run_card_table()
 	_check(Rules.EMBER_HEAT == 10.0 and Rules.EMBER_DIG_SECONDS == 2.0, "the ember gives ten heat in two seconds")
+	_check(Rules.dig_seconds[Rules.Block.HARD] == 10.0 and Rules.heat[Rules.Block.HARD] == 10.0, "a hard block takes ten seconds and gives ten heat")
 	var ember_board := Board.new()
 	ember_board.setup(1)
 	ember_board.clear_block(Vector2i(5, 2))
@@ -55,7 +56,7 @@ func _init() -> void:
 		plain_diamonds += plain.column(i).count(Rules.Block.DIAMOND)
 		shiny_diamonds += shiny.column(i).count(Rules.Block.DIAMOND)
 	_check(shiny_diamonds > plain_diamonds, "the diamond bonus gives more diamonds")
-	# 銅は石の分から取り、乱数は増やさない（0043）: 銅を足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
+	# 銅・硬いブロック・金は石の分から取り、乱数は増やさない（0043・0138・0140）: 足す前の引き方で、空き・ダイヤ・木の位置が同じになる。
 	var before := RandomNumberGenerator.new()
 	before.seed = 42
 	var generated := ColumnGenerator.new(42)
@@ -75,8 +76,10 @@ func _init() -> void:
 					expected = Rules.Block.DIAMOND
 				elif roll < diamond_rate + wood_rate:
 					expected = Rules.Block.WOOD
-			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] == Rules.Block.COPPER)
-	_check(kept, "copper only replaces stone, so empty, diamond and wood cells stay where they were")
+			kept = kept and (cells[row] == expected or expected == Rules.Block.STONE and cells[row] in [Rules.Block.COPPER, Rules.Block.HARD, Rules.Block.GOLD])
+	_check(kept, "copper, hard blocks and gold only replace stone, so empty, diamond and wood cells stay where they were")
+	_run_hard_columns()
+	_run_gold_columns()
 
 	var sizes: Array[int] = []
 	var inside := true
@@ -122,7 +125,7 @@ func _init() -> void:
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
-		and held[1].level == 2 and held[1].effect == "1ブロックで3個ドロップ",
+		and held[1].level == 2 and held[1].effect == "ブロックを壊した時、温度が3倍上がる",
 		"abilities go from SSR down, with their level and effect")
 	_check(Cards.sanitize({"mspd": 2.0, "range": 9, "move": 0, "wood": "x", "zzz": 3, "time": -1}) == {"mspd": 2, "range": 5},
 		"loading keeps known cards and clamps levels to 1-5")
@@ -146,8 +149,13 @@ func _init() -> void:
 	_check(drill_sizes == [1, 5, 9, 13, 21], "the drill path grows with its level only")
 	var golden := ColumnGenerator.new(42, 0.0, 1.0)
 	var gold_only := true
+	var converted := 0
 	for i in 40:
-		gold_only = gold_only and not golden.column(i).has(Rules.Block.WOOD)
+		var cells := golden.column(i)
+		gold_only = gold_only and not cells.has(Rules.Block.WOOD)
+		if i <= ColumnGenerator.OPEN_COLUMNS + 20:
+			converted += cells.count(Rules.Block.GOLD)
+	_check(converted > 0, "golden wood produces gold before natural gold starts")
 	_check(gold_only, "golden wood turns every wood into gold at 100%")
 	var ore := ColumnGenerator.new(42)
 	var early_copper := 0
@@ -166,7 +174,7 @@ func _init() -> void:
 	var bless := Cards.find("bless")
 	_check(Cards.book_lines(bless, 0) == PackedStringArray(["R　？？？　未発見"]), "a card you have not found stays hidden")
 	var shown := Cards.book_lines(bless, 2)
-	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("1ブロックで3個") and shown[3].ends_with("？？？"),
+	_check(shown.size() == 1 + Cards.MAX_LEVEL and shown[2].contains("温度が3倍") and shown[3].ends_with("？？？"),
 		"the book shows effects up to your level and hides the rest")
 
 	_check(Gacha.cost(1) == 5 and Gacha.cost(10) == 50, "a pull costs 5 ash")
@@ -300,6 +308,107 @@ func _run_cracks() -> void:
 	for x in 20:
 		used[Board.crack_variant(Vector2i(x, 0))] = true
 	_check(used.size() > 1, "neighbouring blocks crack differently")
+
+
+func _run_gold_columns() -> void:
+	_check(Rules.gold_rate(20) == 0.0 and is_equal_approx(Rules.gold_rate(21), 0.001)
+		and is_equal_approx(Rules.gold_rate(100), 0.08) and is_equal_approx(Rules.gold_rate(1000), 0.08),
+		"natural gold starts at d = 21 and stops at 8% from d = 100")
+	var generated := ColumnGenerator.new(42)
+	var before := ColumnGenerator.new(42)
+	before._gold_rate_step = 0.0
+	var shallow := 0
+	var deep := 0
+	var total := 0
+	var kept := true
+	for i in 1300:
+		var d := i - ColumnGenerator.OPEN_COLUMNS
+		var cells := generated.column(i)
+		var original := before.column(i)
+		if d <= 20:
+			shallow += cells.count(Rules.Block.GOLD)
+		elif d >= 100:
+			deep += cells.count(Rules.Block.GOLD)
+			total += cells.size()
+		for row in ColumnGenerator.ROWS:
+			if cells[row] != original[row]:
+				kept = kept and original[row] == Rules.Block.STONE and cells[row] == Rules.Block.GOLD
+	# 率が低いうちは1つの seed では気づけないので、浅い所はたくさんの seed で見る。
+	for seed_value in 400:
+		var many := ColumnGenerator.new(seed_value)
+		for i in ColumnGenerator.OPEN_COLUMNS + 21:
+			shallow += many.column(i).count(Rules.Block.GOLD)
+	_check(shallow == 0, "no natural gold through d = 20")
+	var share := float(deep) / total
+	_check(share >= 0.06 and share <= 0.10, "gold without golden wood among all deep cells (%.3f)" % share)
+	_check(kept, "natural gold only replaces stone and preserves hard block positions")
+
+
+## 硬いブロック（0138）: d が 40 までは出ず、d = 240 で 10% になって止まる。1列 2 個までで、3 個目からは石になる。
+func _run_hard_columns() -> void:
+	_check(Rules.hard_rate(0) == 0.0 and Rules.hard_rate(40) == 0.0 and is_equal_approx(Rules.hard_rate(140), 0.05)
+		and is_equal_approx(Rules.hard_rate(240), 0.1) and is_equal_approx(Rules.hard_rate(1000), 0.1),
+		"hard blocks start past d = 40 and stop at 10% from d = 240")
+	var rolls := RandomNumberGenerator.new()
+	rolls.seed = 42
+	var generated := ColumnGenerator.new(42)
+	var shallow := 0
+	var deep := 0
+	var most := 0
+	var overflow := 0
+	var overflow_is_stone := true
+	for i in range(ColumnGenerator.OPEN_COLUMNS, 1300):
+		var d := i - ColumnGenerator.OPEN_COLUMNS
+		var cells := generated.column(i)
+		var count := cells.count(Rules.Block.HARD)
+		most = maxi(most, count)
+		if d <= 40:
+			shallow += count
+		elif d >= 240:
+			deep += count
+		var from := minf(0.26, 0.015 + 0.0018 * d) + maxf(0.12, 0.72 - 0.012 * d) + minf(0.18, 0.02 + 0.002 * d)
+		var rolled := 0
+		for row in ColumnGenerator.ROWS:
+			if rolls.randf() < ColumnGenerator.EMPTY_CHANCE:
+				continue
+			var roll := rolls.randf()
+			if roll >= from and roll < from + Rules.hard_rate(d):
+				rolled += 1
+				if rolled > 2:
+					overflow += 1
+					overflow_is_stone = overflow_is_stone and cells[row] == Rules.Block.STONE
+	_check(shallow == 0, "no hard blocks up to d = 40")
+	var share := float(deep) / ((1300 - ColumnGenerator.OPEN_COLUMNS - 240) * ColumnGenerator.ROWS)
+	_check(share > 0.07 and share < 0.11, "about a tenth of the deep cells are hard (%.3f)" % share)
+	_check(most == 2, "a column holds at most two hard blocks")
+	_check(overflow > 0 and overflow_is_stone, "a third hard block in a column becomes stone")
+	_run_hard_walls()
+
+
+## 硬いブロックだけで上の端から下の端まで（斜めも）ふさぐ壁はできない（0138）。列ごとに置こうとする行を渡し、最後の1個だけが断られる。
+func _run_hard_walls() -> void:
+	var shapes: Dictionary[String, Array] = {
+		"a staircase": [[0, 1], [2, 3], [4, 5]],
+		"one per column": [[0], [1], [2], [3], [4], [5]],
+		"two arms joined by an earlier column": [[2, 3], [1, 4], [0, 5]],
+	}
+	for shape in shapes:
+		var generator := ColumnGenerator.new(1)
+		var placed: Array[bool] = []
+		for column: Array in shapes[shape]:
+			var walls: Array[int] = []
+			walls.resize(ColumnGenerator.ROWS)
+			for row: int in column:
+				placed.append(generator._join_wall(walls, row))
+			generator._walls = walls
+		_check(placed.count(false) == 1 and not placed[-1], "%s of hard blocks cannot close the board" % shape)
+	# 盤面を作るときにも効くこと。どちらも、断らなければ本当の率で壁ができる seed と列・行。
+	for found: Array in [[150, 252, 5], [81, 360, 1]]:
+		var generator := ColumnGenerator.new(found[0])
+		var cells: Array[Rules.Block] = []
+		for i: int in found[1] + 1:
+			cells = generator.column(i)
+		_check(cells[found[2]] == Rules.Block.STONE, "seed %d leaves a way through the hard blocks" % found[0])
 
 
 ## docs/cards.md が正（0074）。全カードの名前・レア度・アイコン・Lv1 の説明が、ゲームの定義と同じ。
