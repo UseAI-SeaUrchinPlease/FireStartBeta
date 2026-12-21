@@ -221,8 +221,8 @@ res://
 ├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd、ember.png（火種のブロックの仮の絵。石の絵を熾火の色に塗り替える。[0132](docs/decisions/0132-ランは火種のブロックを掘って焚き火に火をつけてから始める.md)）は tools/make_ember_block.gd、hard.png（硬いブロック。黒い岩の塊をひび割れで区切った 16×16 ドット。[0138](docs/decisions/0138-盤面に掘るのに10秒かかる硬いブロックを足す.md)）は tools/make_hard_block.gd で描く。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る。砕きの5枚は tools/make_crush_icons.gd で石砕きのハンマーの後ろに素材のブロックを、素材の明るさのまま置く（[0136](docs/decisions/0136-砕きの5枚はハンマーの後ろに素材のブロックを置いた絵にする.md)、[0143](docs/decisions/0143-砕きのアイコンのブロックは暗くせず素材の明るさのままにする.md)）。銅の目利きは tools/make_copper_icon.gd で石の目利きの絵を銅の色に塗り替える（0131）
 ├── art_src/       届いた元の絵（.gdignore で Godot に読ませない）
 ├── tests/
-├── tools/         素材を作るスクリプト（Web の書き出しには入れない）
-└── docs/          決定の記録・仮決めとキービジュアル（.gdignore で Godot に読ませない）
+├── tools/         素材を作るスクリプト（Web の書き出しには入れない）。全カードの一覧の画像を書き出す make_card_sheet.tscn もここ
+└── docs/          決定の記録・仮決めとキービジュアル・カードの表と全カードの一覧の画像（.gdignore で Godot に読ませない）
 ```
 
 - Autoload は `MetaProgress`（図鑑の記録・最高フェーズ・遊び方を見たか。`user://beta_meta.json`）、`Audio`（効果音と BGM。`assets/sounds/` と `assets/bgm/` の wav を鳴らす。全体・BGM・効果音の音量をバスに掛け、`user://settings.json` に残す。木に入ったボタンに押した音と乗った音をつなぐ。[0099](docs/decisions/0099-ボタンとカードの押した音と乗った音をAudioが1か所でつなぐ.md)）、`MouseOnly`（ボタンとスライダーにキーボードの選択を取らせない。[0083](docs/decisions/0083-ボタンとカードとスライダーはキーボードで選ばずマウスで押す.md)）だけ
@@ -257,6 +257,7 @@ res://
 - 確率の判定（火の粉・連鎖）は `Mining.roll` を差し替えて確かめる。ガチャの前のカードの確かめはテストだけ（[0029](docs/decisions/0029-ガチャの前のカードの確かめはテストだけにする.md)）
 - 数値に頼るテストは、テストの中で固定値を差し込む
 - CI では回さない
+- 開発者向けの全カードの一覧の画像 `docs/cards.png`（図鑑と同じ SSR → N の段、1行に最大12枚、Lv1 のカードの絵の下に id）は、カードの絵を描くので headless では作れない。カードを足したときや、名前・レア度・アイコン・枠・`CardView` のコードを変えたときは `godot --path . res://tools/make_card_sheet.tscn` を窓を開いて走らせ、`docs/cards.png` と指紋の `docs/cards_sheet.txt` を一緒にコミットする。作り直し忘れは `tests/test_rules.gd` が指紋を比べて落とす（[0148](docs/decisions/0148-全カードの一覧の画像をdocs_cards.pngに置き作り直し忘れをテストで落とす.md)）
 
 ### ブランチと公開（[0004](docs/decisions/0004-公開リポジトリでdevを既定ブランチにする.md)、[0005](docs/decisions/0005-devとmainの両方をPagesに公開する.md)）
 
