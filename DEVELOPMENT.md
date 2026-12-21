@@ -250,7 +250,7 @@ res://
 画面の文に絵（カードのアイコンなど）を混ぜるときは、次のやり方にそろえる。
 
 - Label の代わりに RichTextLabel を使う。`bbcode_enabled = true`、`fit_content = true`（Label と同じく中身に合わせた大きさになる）、`scroll_active = false`。折り返しは Label と同じく `autowrap_mode`。クリックを奥へ通す所では `mouse_filter = MOUSE_FILTER_IGNORE`（RichTextLabel は初期値でクリックを止める）
-- 薄い字は、テーマの `Note` の代わりに `NoteRich`（12px・不透明度 0.6）を使う。RichTextLabel ではテーマの名前が違う（`font_size` → `normal_font_size`、`font_color` → `default_color`）
+- 本文の色は、テーマの `RichTextLabel/colors/default_color` で Label と同じ色にしてある。薄い字は、テーマの `Note` の代わりに `NoteRich`（12px・不透明度 0.6）を使う。RichTextLabel ではテーマの名前が違う（`font_size` → `normal_font_size`、`font_color` → `default_color`）
 - カードのアイコンは、文に `{id}`（例: `{range}`）と書き、`Cards.rich_text(文, 大きさ)` で BBCode にして `text` に入れる。`{id}` は `[img=大きさx大きさ]res://images/cards/icon_<id>.png[/img]` になり、文の中の `[` は `[lb]` にして文字のまま出す。カードの説明文（docs/cards.md の表と `Cards.describe()`）にも `{id}` と書ける。`tests/test_rules.gd` が、説明文の `{id}` がカードのアイコンを指しているかを確かめる
 - アイコンの大きさは字より 2〜4px 大きくする。吹き出しと図鑑の小窓（12px の字）は 14px（`CardTip.ICON_SIZE`）、初めてのカードの大写し（16px の字）は 20px
 - カード以外の絵（灰の絵など）は、BBCode の `[img=幅x高さ]res://….png[/img]` を直接書く。何か所でも使うなら、`Cards.rich_text` と同じく置き換えの印を足す

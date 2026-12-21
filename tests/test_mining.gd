@@ -426,6 +426,14 @@ func _run_text_tiers() -> void:
 	var note: RichTextLabel = zukan.get_node("%DetailLabel")
 	_check(zukan.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
 	_check(note.get_theme_font_size("normal_font_size") == 12 and is_equal_approx(note.get_theme_color("default_color").a, 0.6), "a note is 12 and faint")
+	# 文の中にアイコンを入れる RichTextLabel も、本文の色は Label と同じ（0152）。
+	var rich := RichTextLabel.new()
+	var plain := Label.new()
+	add_child(rich)
+	add_child(plain)
+	_check(rich.get_theme_color("default_color") == plain.get_theme_color("font_color") and plain.get_theme_color("font_color") != Color.WHITE, "rich text uses the body colour")
+	rich.free()
+	plain.free()
 	zukan.queue_free()
 	# カードの絵の中の文字は絵の一部なので、本文の色にしない。
 	var card := CardView.new().setup(Cards.find("drill"), 1)
