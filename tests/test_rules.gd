@@ -175,6 +175,9 @@ func _init() -> void:
 	_check(Rules.heat[Rules.Block.GOLD] + Cards.heat_bonus({"goldb": 5}, Rules.Block.GOLD) == 14.0, "gold eye Lv5 gives 14 heat")
 	for material in [Rules.Block.WOOD, Rules.Block.STONE, Rules.Block.COPPER]:
 		_check(Cards.heat_bonus({"goldb": 5}, material) == 0.0, "gold eye does not heat wood, stone or copper")
+	for lv in range(1, Cards.MAX_LEVEL + 1):
+		_check(is_equal_approx(Cards.streak_cap({"streak": lv}), float(lv)), "streak caps at +100% per level")
+		_check(Cards.describe("streak", lv) == "掘り続けるほど採掘速度UP（20秒で最大+%d%%）" % (100 * lv), "streak shows its cap")
 	_check(Cards.describe("goldb", 1) == "金の温度 10℃", "gold eye shows total heat")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")

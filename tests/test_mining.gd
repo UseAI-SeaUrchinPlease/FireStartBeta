@@ -1295,7 +1295,9 @@ func _run_run_pray() -> void:
 	await get_tree().create_timer(0.2).timeout
 	_check(mining.time_left < time_left and mining.scroll_x > scroll, "the run moves on after the result closes")
 	await get_tree().create_timer(Mining.PRAY_AGAIN_SECONDS).timeout
+	mining._streak = 3.0
 	mining.pray()
+	_check(mining._streak == 0.0, "opening PRAY resets streak")
 	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
 	mining.pray_window.skip_presentation()
 	var window := mining.pray_window
@@ -2714,9 +2716,14 @@ func _run_cards() -> void:
 	cell = _block_cell(board, 5)
 	for i in 3:
 		mining.step(1.0, Vector2.ZERO, cell)
-	_check(is_equal_approx(mining.dig_rate(), 1.3), "streak speeds up digging while digging")
-	mining.step(5.0, Vector2.ZERO, cell)
-	_check(is_equal_approx(mining.dig_rate(), 1.5), "streak stops at its cap")
+	_check(is_equal_approx(mining.dig_rate(), 1.15), "streak speeds up digging while digging")
+	mining.time_left = 100.0
+	mining.step(16.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 1.95), "streak is below its cap at 19 seconds")
+	mining.step(1.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 2.0), "streak reaches its cap at 20 seconds")
+	mining.step(1.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 2.0), "streak stops at its cap")
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(mining.dig_rate(), 1.0), "streak resets after a pause")
 	mining.queue_free()
@@ -2977,10 +2984,16 @@ func _run_freeze() -> void:
 	for x in range(4, 40):
 		full.append(x)
 	_wall(mining, full)
+	mining._streak = 3.0
+	mining._idle = 0.0
 	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._streak == 0.0, "freeze resets streak")
 	var frozen_at := mining.scroll_x
 	_check(mining._freeze_left > 0.0, "a waiting freeze starts as soon as the blocks reach the border")
 	_check(is_equal_approx(mining._freeze_wait, Cards.freeze_interval(cards)), "the next freeze is counted from when it started")
+	for i in 3:
+		mining.step(0.01, Vector2.ZERO, Vector2i(5, 1))
+	_check(mining._streak > 0.025, "digging builds streak during freeze")
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.scroll_x == frozen_at, "the freeze stops the scroll")
 	# 解くボーダー（20%）と起動のボーダー（50%）のあいだ（6列 / 20列 = 30%）では解けない。
@@ -3000,7 +3013,12 @@ func _run_freeze() -> void:
 	mining.time_left = 100.0
 	_wall(mining, full)
 	mining.step(Cards.freeze_interval(cards) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	mining._streak = 3.0
 	mining._revive_caught()
+	_check(mining._streak == 0.0, "revival stop resets streak")
+	for i in 3:
+		mining.step(0.01, Vector2.ZERO, Vector2i(12, 1))
+	_check(mining._streak > 0.025, "digging builds streak during revival stop")
 	_wall(mining, [])
 	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
 	frozen_at = mining.scroll_x

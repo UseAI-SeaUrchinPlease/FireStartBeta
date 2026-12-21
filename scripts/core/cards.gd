@@ -175,7 +175,7 @@ static func spark_chance(cards: Dictionary) -> float:
 
 
 static func streak_cap(cards: Dictionary) -> float:
-	return 0.5 * level(cards, "streak")
+	return float(level(cards, "streak"))
 
 
 static func diamond_bonus(cards: Dictionary) -> float:
@@ -327,7 +327,7 @@ static func describe(id: String, lv: int) -> String:
 		"spark":
 			return "掘るたび%d%%で焚き火に+%d℃" % [10 * lv, int(SPARK_HEAT)]
 		"streak":
-			return "掘り続けるほど採掘速度UP（最大+%d%%）" % (50 * lv)
+			return "掘り続けるほど採掘速度UP（20秒で最大+%d%%）" % roundi(100.0 * streak_cap(only))
 		"dia":
 			return "ダイヤの出現率 +%d%%" % (3 * lv)
 		"chain":
