@@ -6,6 +6,7 @@ var _failures := 0
 func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
 	_run_card_table()
+	_run_card_sheet()
 	_check(Rules.EMBER_HEAT == 10.0 and Rules.EMBER_DIG_SECONDS == 2.0, "the ember gives ten heat in two seconds")
 	_check(Rules.dig_seconds[Rules.Block.HARD] == 10.0 and Rules.heat[Rules.Block.HARD] == 10.0, "a hard block takes ten seconds and gives ten heat")
 	var ember_board := Board.new()
@@ -415,6 +416,12 @@ func _run_hard_walls() -> void:
 		for i: int in found[1] + 1:
 			cells = generator.column(i)
 		_check(cells[found[2]] == Rules.Block.STONE, "seed %d leaves a way through the hard blocks" % found[0])
+
+
+## 全カードの一覧の画像（0148）。カードを足したり、名前・レア度・絵を変えたりしたら、作り直すまで落ちる。
+func _run_card_sheet() -> void:
+	var manifest: GDScript = load("res://tools/card_sheet_manifest.gd")
+	_check(manifest.is_current(), "docs/cards.png shows the cards and art as they are now (if not, run: godot --path . res://tools/make_card_sheet.tscn)")
 
 
 ## docs/cards.md が正（0074）。全カードの名前・レア度・アイコン・Lv1 の説明が、ゲームの定義と同じ。

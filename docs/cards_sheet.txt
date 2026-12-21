@@ -1,0 +1,41 @@
+# docs/cards.png に載せたカードと、描いたときの絵の指紋（0148）。tools/make_card_sheet.tscn が書くので手で直さない。
+card_view.gd	e4c9a51f520ca8b7abd0e3499b4132b1
+frame_SSR	c13f9b9f70c2b03096b6b78463a63fb8
+frame_SR	fb86cc2fa22c02fb9d3d3a2f8286db0c
+frame_R	d47a09fbc5b6dbef3aadc8ee2b837521
+frame_N	3ab26271b7e681a8ffa17980019b861a
+meteor	SSR	流星群	95d0750af5ec755e16095d55758f36e6
+drill	SSR	ドリルラッシュ	4e3ad0853165a8221d98f27d905ff1ae
+erupt	SSR	大噴火	b9ba5686d4d555a5258d3a5aff0bdb56
+golden	SSR	黄金時代	c736de5f4cdbe811117c42a97ba2055d
+magnet	SSR	磁石	03f52499e31aa502a08029b7200f289a
+phoenix	SSR	不死鳥	3b0a2071d7f521be9d2845e961b115d9
+blast	SR	爆裂採掘	a3b68331d8e7fbad438e1ac542a7dcea
+pierce	SR	貫通掘り	7a3519da3269c636b688f6d0db190d0d
+goldw	SR	黄金の木	15e31cdfcc679581825e7e3422cf182c
+alch	SR	錬金術	8ef9a7454e4efc9daf994e208f5545be
+combo	SR	コンボ炎	7648e8eb763c50255630fe4e5b7854da
+sand	SR	時の砂	d568e5540297ed37c0a51065d37b501d
+rain	SR	ダイヤの雨	7260ccd793f7034b8cf6c3ee8f91b742
+freeze	SR	氷結	d7102841f5b2775e88bcd382f4ffd247
+crushd	SR	ダイヤ砕き	7bbf2c7d0d35d4d5ae3a9f1dc1f9ba04
+bless	R	祝福	e8d91bf3cf30f488bab6f1cea23dec18
+spark	R	火の粉	0c1a6fd4a47b956527c593c60b69ea63
+streak	R	連続採掘	89a3dd85bc718e9c737b90c4d95b58d2
+dia	R	ダイヤの輝き	98f44202dee3d95e1074b780a20f7ae4
+range	R	採掘範囲	aba49c6df062ac0de93403274aa8bdfc
+ashr	R	灰の恵み	4cbe5d55a135d2c65383a9f1c4520846
+crushg	R	金砕き	8a8b7e5295ac5c92c83ec05c809bd905
+goldb	R	金の目利き	693fb0ad9b3657261a1b2fd130a8e276
+mspd	N	採掘速度	60966c70cbe8d86b0ad284b58878049e
+chain	N	連鎖	bfeb6b89b89180d7339abd9779bfe944
+move	N	軽い足取り	149bba58a12b7fd8a7336dc052e14cd0
+wood	N	木の目利き	4ebb9241b42119d84442c264aac6edae
+stoneb	N	石の目利き	f7f70dcb188f03cf1666a040a7681c7c
+copperb	N	銅の目利き	6abf4b7976f2d4962047a2ddaa874601
+time	N	延長	4fb59795adc7b9d2688e34c311ba9e5a
+wind	N	追い風	f66172eadb046aef004a583b1cc5acad
+ash	N	灰拾い	79b373e0a7cd7bb874ed9c30b2520a3f
+crush	N	石砕き	e40ec278fb6b79d36793ff32eba4b2cc
+crushw	N	木砕き	aee546c66872a6d070ebca864f171ade
+crushc	N	銅砕き	3281e68a9a1d64e2d77f22a86d76c774

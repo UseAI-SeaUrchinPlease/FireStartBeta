@@ -51,6 +51,9 @@ static var music_lufs := -28.0
 static var pray_open_seconds := 0.3
 static var pray_music_fade_in_seconds := 1.0
 static var pray_close_seconds := 0.2
+## PRAY の結果の窓で、出し終えてから Space の「もう一度」を受けるまでの秒数（連打で灰を使い切らないように。0112、0147）。
+## 押しっぱなし（キーの繰り返し）は、秒数にかかわらず受けない。
+static var pray_again_seconds := 0.1
 static var music_fade_seconds := 0.5
 static var rainbow_music_hold_seconds := 2.0
 static var music_pause_db := -10.0
