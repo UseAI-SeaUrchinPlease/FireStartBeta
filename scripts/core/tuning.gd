@@ -32,6 +32,7 @@ const ROWS: Array[Dictionary] = [
 	{"key": "pray_open_seconds", "label": "PRAY の窓が開く（秒）", "step": 0.05, "min": 0.0},
 	{"key": "pray_music_fade_in_seconds", "label": "ガチャの曲のフェードイン（秒）", "step": 0.05, "min": 0.0},
 	{"key": "pray_close_seconds", "label": "PRAY の窓が閉じる（秒）", "step": 0.05, "min": 0.0},
+	{"key": "pray_again_seconds", "label": "PRAY の「もう一度」を Space で受けるまで（秒）", "step": 0.05, "min": 0.0, "note": "押しっぱなしは秒数にかかわらず受けない"},
 	{"key": "music_fade_seconds", "label": "BGM の入れ替え（秒）", "step": 0.1, "min": 0.1},
 	{"key": "rainbow_music_hold_seconds", "label": "虹のあと盛り上がる曲を続ける（秒）", "step": 0.5, "min": 0.0},
 	{"key": "music_pause_db", "label": "一時停止で BGM を絞る（dB）", "step": 1.0, "min": -60.0, "max": 0.0},
