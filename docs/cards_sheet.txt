@@ -26,6 +26,7 @@ dia	R	ダイヤの輝き	98f44202dee3d95e1074b780a20f7ae4
 range	R	採掘範囲	aba49c6df062ac0de93403274aa8bdfc
 ashr	R	灰の恵み	4cbe5d55a135d2c65383a9f1c4520846
 crushg	R	金砕き	8a8b7e5295ac5c92c83ec05c809bd905
+goldb	R	金の目利き	693fb0ad9b3657261a1b2fd130a8e276
 mspd	N	採掘速度	60966c70cbe8d86b0ad284b58878049e
 chain	N	連鎖	bfeb6b89b89180d7339abd9779bfe944
 move	N	軽い足取り	149bba58a12b7fd8a7336dc052e14cd0
