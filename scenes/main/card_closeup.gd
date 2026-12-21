@@ -21,10 +21,10 @@ const INTRO_SECONDS := SLIDE_AT + SLIDE_SECONDS
 const CLOSE_SECONDS := 0.15
 ## 着いてから演出の終わりまでに収める（途中で切れないように）。
 const BURST_SECONDS := INTRO_SECONDS - ARRIVE_SECONDS
-## 左へ寄ったカードの左端と、右の説明の左端・幅（px）。
-const CARD_LEFT := 80.0
-const TEXT_LEFT := 272.0
+## 右の説明の欄の幅と、カードとのすき間、欄の右に残す余白（px）。寄ったカードは、どのカードでも同じ位置に置く（0135）。
 const TEXT_WIDTH := 320.0
+const TEXT_GAP := 32.0
+const TEXT_MARGIN := 16.0
 ## 後ろの光: 回る光線の数と長さ、丸い光の大きさ。
 const RAY_COUNT := 12
 const RAY_FROM := 90.0
@@ -110,11 +110,11 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 
 func _ready() -> void:
 	var screen := get_viewport_rect().size
-	_text.position = Vector2(TEXT_LEFT, (screen.y - CardView.SIZE.y * CARD_SCALE) / 2.0)
+	_text.position = Vector2(_text_left(), (screen.y - CardView.SIZE.y * CARD_SCALE) / 2.0)
 	_text.size = Vector2(TEXT_WIDTH, CardView.SIZE.y * CARD_SCALE)
 	stamp.pivot_offset = stamp.get_combined_minimum_size() / 2.0
 	# 説明の下（カードの下の端の高さ）に出す。
-	_hint.position = Vector2(TEXT_LEFT, _text.position.y + _text.size.y - _hint.get_combined_minimum_size().y)
+	_hint.position = Vector2(_text_left(), _text.position.y + _text.size.y - _hint.get_combined_minimum_size().y)
 	if is_instance_valid(_from):
 		_holder.position = _at(_from.get_global_rect().get_center())
 		# 持ち上げている間は、並びの元のカードを隠す。
@@ -217,7 +217,16 @@ func _at(center: Vector2) -> Vector2:
 
 
 func _left_center() -> Vector2:
-	return Vector2(CARD_LEFT + CardView.SIZE.x * CARD_SCALE / 2.0, get_viewport_rect().size.y / 2.0)
+	return Vector2(card_left() + CardView.SIZE.x * CARD_SCALE / 2.0, get_viewport_rect().size.y / 2.0)
+
+
+## 左へ寄ったカードの左端。説明の欄の右に TEXT_MARGIN だけ残る位置で、どのカードでも同じ（640px の画面で 112）。テストが見る。
+func card_left() -> float:
+	return get_viewport_rect().size.x - (CardView.SIZE.x * CARD_SCALE + TEXT_GAP + TEXT_WIDTH + TEXT_MARGIN)
+
+
+func _text_left() -> float:
+	return card_left() + CardView.SIZE.x * CARD_SCALE + TEXT_GAP
 
 
 ## カードの後ろの丸い光と、ゆっくり回る光線（レア度の色）。
