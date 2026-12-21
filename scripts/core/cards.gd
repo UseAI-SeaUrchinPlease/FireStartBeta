@@ -331,13 +331,13 @@ static func describe(id: String, lv: int) -> String:
 		"dia":
 			return "ダイヤの出現率 +%d%%" % (3 * lv)
 		"chain":
-			return "隣の同じブロックが%d%%で連鎖して壊れる" % (10 * lv)
+			return "隣の同じブロックが%d%%で壊れ、そこからさらに連鎖する" % (10 * lv)
 		"ashr":
 			return "獲得する灰 +%d%%" % (25 * lv)
 		"blast":
 			return "%d%%で周囲3×3を一斉に破壊" % (5 * lv)
 		"pierce":
-			return "右隣%dマスも同時に掘る" % pierce(only)
+			return "カーソルから右へ%dマスも掘る（採掘範囲と重なると増えない）" % pierce(only)
 		"goldw":
 			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":
