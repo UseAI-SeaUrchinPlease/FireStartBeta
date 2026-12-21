@@ -58,6 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _tile(card: Dictionary, lv: int) -> CardView:
 	var tile := CardView.new().setup(card, lv)
+	tile.mouse_entered.connect(tile.shine)
 	tile.pressed.connect(_open_detail.bind(card, lv))
 	if lv > 0:
 		tile.mouse_entered.connect(func() -> void: tip.show_card(card.id, lv, tile.get_global_rect()))
