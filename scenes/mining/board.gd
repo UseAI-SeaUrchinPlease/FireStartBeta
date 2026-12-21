@@ -31,7 +31,7 @@ const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
 	Rules.Block.COPPER: Rect2(439, 436, 122, 128),
 	Rules.Block.GOLD: Rect2(439, 436, 122, 128),
 	Rules.Block.DIAMOND: Rect2(439, 436, 122, 128),
-	Rules.Block.HARD: Rect2(439, 436, 122, 128),
+	Rules.Block.HARD: Rect2(436, 436, 128, 128),
 }
 ## 掘っている途中のブロックに重ねる明るさ。
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
