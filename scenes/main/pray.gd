@@ -3,7 +3,8 @@ extends Control
 ## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK・Esc・出し終えたあとの Enter で閉じて closed を出す。
 ## 「もう一度」か、出し終えて 0.3秒たったあとの Space で、閉じずに次の1枚を引く（again_pressed。0112）。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
-## 見せている途中にクリック・Enter・Space で残りを飛ばす。
+## 引いた1枚は弾んだあとに入る枠へ飛ぶ。ぶつかったら枠を更新し、上がった Lv・回数を枠の上に出す（0141）。
+## 見せている途中にクリック・Enter・Space でぶつかったところまで飛ばす。
 ## 重ねたカードの名前・Lv・効果は吹き出しに、枠の説明と知らせは下の帯に出す（0128）。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
 ## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
@@ -12,6 +13,7 @@ extends Control
 ## カードの入った枠に落とすと入れ替わり、空いた枠に落とすとそこへ動く。窓は閉じない。動かしてよいかと入れ替えの回数は Mining が決める。
 
 ## 結果の窓を閉じた。
+signal closing
 signal closed
 ## from の枠のカードを to の枠に落とした（0127）。枠の番号はデッキが 0〜、ホールドが deck.size()、捨てる枠が deck.size() + 1。
 signal moved(from: int, to: int)
@@ -23,7 +25,7 @@ const RARITY_COLORS: Dictionary[String, Color] = {
 }
 const TILE_DELAY := 0.09
 const POP_SECONDS := 0.25
-## 「NEW」「UP」の色（試作の --hot）。
+## 「NEW」と上がった Lvの色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
 ## SSR の前ぶれと、出た瞬間の光の秒数。SSR のあとのカードは、この2つが終わるまで待つ。
 const SSR_GLOW_SECONDS := 0.45
@@ -40,6 +42,8 @@ const NEW_BLINK_SECONDS := 0.9
 const AGAIN_SECONDS := 0.3
 
 ## 見せている途中の Tween と光。飛ばすときに止めて消す。
+var _opening: Tween
+var _closing: Tween
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
@@ -71,6 +75,14 @@ var _shown_key := ""
 var _wait_tween: Tween
 ## 窓を開くたびに増やす。閉じたあとに前の並べる続きが動かないように見る。
 var _run := 0
+## ぶつかるまで引く前の中身を見せ、新しい中身は _apply_deck で出す。
+var _destination := -1
+var _from_level := 0
+var _apply_deck: Callable
+var _flying: CardView
+var _change: Label
+var _changed_slot := -1
+var _changed_id := ""
 ## 出している大写し。テストが見る。
 var closeup: CardCloseup
 var _effects: Array[Node] = []
@@ -87,12 +99,36 @@ func _ready() -> void:
 	add_child(tip)
 	%ResultScroll.get_v_scroll_bar().value_changed.connect(tip.hide.unbind(1))
 	%OkButton.pressed.connect(_on_ok)
-	%AgainButton.pressed.connect(again_pressed.emit.bind(true))
+	%AgainButton.pressed.connect(func() -> void:
+		if not _opening and not _closing:
+			again_pressed.emit(true)
+	)
 	# 灰が足りないときは断る音だけにするので、引けたときの押した音は Mining が鳴らす（0099 の PRAY と同じ）。
 	%AgainButton.set_meta(Audio.OWN_PRESS_SOUND, true)
 	%Bottom.add_child(_window_ash.setup(0, true))
 	_window_ash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	%Bottom.move_child(_window_ash, %AgainButton.get_index())
+
+
+func open() -> void:
+	var seconds := Rules.pray_open_seconds
+	if seconds <= 0.0:
+		return
+	var margin: Control = $ResultLayer/Margin
+	var dim: ColorRect = $ResultLayer/Dim
+	var opacity := dim.color.a
+	dim.color.a = 0.0
+	margin.modulate.a = 0.0
+	margin.scale = Vector2.ONE * 0.95
+	margin.pivot_offset = size / 2.0
+	margin.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_opening = create_tween().set_parallel()
+	_opening.tween_property(dim, "color:a", opacity, seconds)
+	_opening.tween_property(margin, "modulate:a", 1.0, seconds)
+	_opening.tween_property(margin, "scale", Vector2.ONE, seconds).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await _opening.finished
+	_opening = null
+	margin.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 
 
 func _process(delta: float) -> void:
@@ -102,6 +138,9 @@ func _process(delta: float) -> void:
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
 ## 大写しの間は大写しに渡す（演出を飛ばすか閉じる）。
 func _input(event: InputEvent) -> void:
+	if _closing:
+		get_viewport().set_input_as_handled()
+		return
 	if not %ResultLayer.visible:
 		return
 	if closeup:
@@ -132,7 +171,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# 一時停止のキー（Esc）でも閉じる。
-	if %ResultLayer.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+	if not _closing and %ResultLayer.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
 		# 大写しの間は Esc で閉じない（0084）。
 		if not closeup:
@@ -142,9 +181,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## 引いた結果を出す。窓の灰は払う前の数から、引いたあとの数へ数える。
-func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> void:
+func show_run_results(result: Dictionary, ash_before: int, ash_after: int, to_slot: int, from_level: int) -> void:
 	_window_ash.show_value(ash_before)
-	show_results(result)
+	show_results(result, to_slot, from_level)
+	if _opening:
+		await _opening.finished
 	_window_ash.count_to(ash_after)
 
 
@@ -154,6 +195,16 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int) -> vo
 func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: String, fresh: String, swaps_left: int) -> void:
 	if not deck_view:
 		_make_deck_row()
+	if _destination >= 0:
+		_apply_deck = show_deck.bind(deck, levels, held, discard, fresh, swaps_left)
+		if _from_level > 0:
+			levels = levels.duplicate()
+			levels[held if _destination == deck.size() else deck[_destination]] = _from_level
+		elif _destination < deck.size():
+			deck = deck.duplicate()
+			deck[_destination] = ""
+		else:
+			discard = ""
 	_fresh = fresh
 	_swaps_left = swaps_left
 	var one: Array[String] = [held]
@@ -161,6 +212,8 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 	deck_view.show_deck(deck, levels)
 	one = [discard]
 	discard_view.show_deck(one, levels)
+	if _change and _id_at(_changed_slot) != _changed_id:
+		_clear_change()
 	# 入れ替えを使い切り、引いて入ったカードもないときは、ホールドの枠を押せない見た目にする（空き枠とのやりとりはできる）。
 	hold_view.dimmed = _swaps_left <= 0 and _fresh == ""
 	hold_view.queue_redraw()
@@ -337,6 +390,8 @@ func _notification(what: int) -> void:
 
 ## ドラッグで動かす: カードの入った枠から始め、ほかの枠に落とす。
 func _drag_from(at: Vector2, view: DeckView) -> Variant:
+	if _destination >= 0 or _opening or _closing:
+		return null
 	# ドラッグ開始までに隣の枠へ動いても、押した位置を使う。
 	if get_viewport().gui_is_dragging():
 		at = _press_position
@@ -370,10 +425,12 @@ func _drag_from(at: Vector2, view: DeckView) -> Variant:
 
 func _can_drop(at: Vector2, data: Variant, view: DeckView) -> bool:
 	var slot := _slot_in(view, at)
-	return data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
+	return not _opening and not _closing and data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
 
 
 func _drop(at: Vector2, data: Variant, view: DeckView) -> void:
+	if _opening or _closing:
+		return
 	Audio.play(&"card_select")
 	moved.emit(data.slot, _slot_in(view, at))
 
@@ -399,10 +456,14 @@ func deny_again() -> void:
 		_deny_tween.tween_property(button, "position:x", _again_x + offset, 0.05)
 
 
-func show_results(result: Dictionary) -> void:
-	skip_presentation()
-	# 「もう一度」で出し直すとき、前の並べる続きを止める。
-	_run += 1
+func show_results(result: Dictionary, to_slot := -1, from_level := 0) -> void:
+	# 開く演出の間は出し直すものがないので、開く演出を終わらせないよう番号だけ進める（0144）。
+	if _opening:
+		_run += 1
+	else:
+		_cancel_result()
+	_destination = to_slot
+	_from_level = from_level
 	_again_wait = AGAIN_SECONDS
 	for child in %Results.get_children():
 		child.queue_free()
@@ -413,9 +474,18 @@ func show_results(result: Dictionary) -> void:
 
 
 func close_results() -> void:
-	_run += 1
-	skip_presentation()
+	if _closing:
+		return
+	_cancel_result()
 	_reset_hover()
+	closing.emit()
+	var seconds := Rules.pray_close_seconds
+	if seconds > 0.0:
+		$ResultLayer/Margin.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		_closing = create_tween().set_parallel()
+		_closing.tween_property($ResultLayer/Dim, "color:a", 0.0, seconds)
+		_closing.tween_property($ResultLayer/Margin, "modulate:a", 0.0, seconds)
+		await _closing.finished
 	%ResultLayer.hide()
 	for child in %Results.get_children():
 		child.queue_free()
@@ -451,6 +521,10 @@ func _show_tiles(draws: Array[Dictionary]) -> void:
 func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary]) -> void:
 	var run := _run
 	_sequence = true
+	if _opening:
+		await _opening.finished
+		if run != _run:
+			return
 	for i in draws.size():
 		var draw := draws[i]
 		var ssr: bool = draw.rarity == "SSR"
@@ -470,10 +544,97 @@ func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[
 			if run != _run:
 				return
 		else:
-			await _wait(BURST_SECONDS if ssr else TILE_DELAY)
+			await _wait(BURST_SECONDS if ssr else (POP_SECONDS if _destination >= 0 else TILE_DELAY))
 			if run != _run:
 				return
+	if _destination >= 0:
+		await _wait(0.5)
+		if run != _run:
+			return
+		var tile := tiles[0]
+		if _hovered < 0:
+			tip.hide()
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _sequence:
+			_flying = tile
+			tile.reparent(%ResultLayer)
+			var target := _slot_position(_destination) - tile.pivot_offset
+			_wait_tween = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			_wait_tween.tween_property(tile, "position", target, 0.4)
+			_wait_tween.tween_property(tile, "scale", Vector2.ONE * 0.25, 0.4)
+			await _wait_tween.finished
+			_wait_tween = null
+			if run != _run:
+				return
+		tile.hide()
+		tile.queue_free()
+		_flying = null
+		_land(draws[0])
 	_sequence = false
+
+
+func _slot_position(slot: int) -> Vector2:
+	return %ResultLayer.get_global_transform_with_canvas().affine_inverse() * slot_center(slot)
+
+
+func _land(draw: Dictionary) -> void:
+	var slot := _destination
+	_restore_deck()
+	var view := _view_of(slot)
+	view.impact(slot - _base(view))
+	Audio.play(&"card_select", 1.3)
+	_again_wait = AGAIN_SECONDS
+	if _from_level == 0:
+		return
+	_changed_slot = slot
+	_changed_id = draw.id
+	_change = Label.new()
+	_change.text = Cards.level_text(draw.id, _from_level) + "→" + Cards.level_text(draw.id, draw.level)
+	_change.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_change.add_theme_font_size_override("font_size", 12)
+	_change.add_theme_color_override("font_color", TAG_COLOR)
+	_change.add_theme_color_override("font_outline_color", Color.BLACK)
+	_change.add_theme_constant_override("outline_size", 3)
+	_change.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	%ResultLayer.add_child(_change)
+	_change.reset_size()
+	_position_change()
+	_position_change.call_deferred()
+
+
+func _position_change() -> void:
+	if _change:
+		var center := _slot_position(_changed_slot)
+		_change.position = Vector2(clampf(center.x - _change.size.x / 2, 0, %ResultLayer.size.x - _change.size.x),
+			center.y - DeckView.SLOT / 2 - 2 - _change.size.y)
+
+
+func _clear_change() -> void:
+	if _change:
+		_change.hide()
+		_change.queue_free()
+		_change = null
+
+
+func _restore_deck() -> void:
+	_destination = -1
+	if _apply_deck.is_valid():
+		_apply_deck.call()
+		_apply_deck = Callable()
+
+
+func _cancel_result() -> void:
+	_run += 1
+	skip_presentation()
+	if _flying:
+		_flying.hide()
+		_flying.queue_free()
+		_flying = null
+	_clear_change()
+	_restore_deck()
+	if deck_view:
+		for view: DeckView in [deck_view, hold_view, discard_view]:
+			view.clear_impact()
 
 
 func _pop(slot: Control, tile: CardView, draw: Dictionary) -> void:
@@ -501,6 +662,7 @@ func _wait(seconds: float) -> void:
 	_wait_tween = create_tween()
 	_wait_tween.tween_interval(seconds)
 	await _wait_tween.finished
+	_wait_tween = null
 
 
 func _is_new(draw: Dictionary) -> bool:
@@ -508,7 +670,7 @@ func _is_new(draw: Dictionary) -> bool:
 
 
 func is_presenting() -> bool:
-	return _sequence or _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
+	return _opening != null or _sequence or _presenting.any(func(tween: Tween) -> bool: return tween.is_valid() and tween.is_running())
 
 
 ## 残りの見せ方を飛ばして、全部のカードをすぐ出す。初めてのカードの大写しは、このあと1枚ずつ出す。
@@ -527,6 +689,8 @@ func skip_presentation() -> void:
 		tile.scale = Vector2.ONE
 		tile.modulate.a = 1.0
 	# カードを出し終えてから並べる続きへ進める（大写しが持ち上げるカードを隠したままにするため）。
+	if _opening:
+		_opening.custom_step(3600.0)
 	if _wait_tween and _wait_tween.is_valid():
 		_wait_tween.custom_step(3600.0)
 
@@ -581,20 +745,6 @@ func _tile(draw: Dictionary) -> CardView:
 	tile.mouse_exited.connect(tip.hide)
 	if _is_new(draw):
 		tile.add_child(_new_badge())
-		return tile
-	# 見つけたことはあるがデッキになかったカードは Lv1 で入るので、UP は付けない（#150）。
-	if draw.level <= 1:
-		return tile
-	var tag := Label.new()
-	# 不死鳥は Lv でなく回数が1つ増える（0120）。
-	tag.text = "+1" if draw.id == "phoenix" else "UP"
-	tag.add_theme_font_size_override("font_size", 10)
-	tag.add_theme_color_override("font_color", TAG_COLOR)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.position = Vector2(CardView.TEXT_RECT.position.x, CardView.TEXT_RECT.end.y - 28)
-	tag.size = Vector2(CardView.TEXT_RECT.size.x, 0)
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_child(tag)
 	return tile
 
 

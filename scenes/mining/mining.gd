@@ -284,10 +284,12 @@ func pray(by_button := false) -> void:
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
 	pray_window.z_index = 2
+	pray_window.closing.connect(Audio.resume_run_music)
 	pray_window.closed.connect(_on_pray_closed)
 	pray_window.again_pressed.connect(_pray_again)
 	pray_window.moved.connect(_move)
 	$Ui.add_child(pray_window)
+	pray_window.open()
 	_window_cards = cards.duplicate()
 	_draw_card()
 	get_tree().paused = true
@@ -336,6 +338,7 @@ func _draw_card() -> void:
 	if not picked:
 		card_found.emit(draw.id, draw.level)
 	_fresh = ""
+	var from_level := int(held.get(draw.id, cards.get(draw.id, 0)))
 	var slot := deck.size() if held.has(draw.id) else deck.find(draw.id)
 	if slot < 0:
 		_fresh = draw.id
@@ -351,7 +354,7 @@ func _draw_card() -> void:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
 	_hud.show_ash(ash)
-	pray_window.show_run_results(result, ash_before, ash)
+	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level)
 	pray_window.dim_again(ash < Gacha.cost(1))
 	_show_deck()
 
@@ -383,7 +386,7 @@ func _on_pray_closed() -> void:
 	_apply_cards(_window_cards)
 	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
-	Audio.resume_run_music()
+	Audio.end_run_pray_music()
 	# 同じ枠に何度入っても1回だけ光らせる。あとで外した・動かした枠は光らせない。
 	for slot in deck.size() + 1:
 		if _glow_slots.has(slot) and _id_at(slot) != "":
