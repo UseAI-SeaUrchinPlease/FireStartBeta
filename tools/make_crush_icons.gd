@@ -16,8 +16,6 @@ const BLOCKS: Dictionary[String, String] = {
 }
 const ICON := 30
 const BLOCK := 24
-## ハンマーが埋もれないように、後ろのブロックを暗くする割合。
-const DIM := 0.8
 const OUTLINE := Color8(26, 15, 10)
 
 
@@ -41,7 +39,7 @@ func _init() -> void:
 			for x in BLOCK:
 				var from := drawn.position + Vector2i((Vector2(x, y) + Vector2(0.5, 0.5)) * Vector2(drawn.size) / BLOCK)
 				var color := block.get_pixelv(from)
-				icon.set_pixel(corner + x, corner + y, Color(color.r * DIM, color.g * DIM, color.b * DIM))
+				icon.set_pixel(corner + x, corner + y, Color(color.r, color.g, color.b))
 		for y in ICON:
 			for x in ICON:
 				var color := hammer.get_pixel(x * HAMMER_DOT + HAMMER_DOT / 2, y * HAMMER_DOT + HAMMER_DOT / 2)
