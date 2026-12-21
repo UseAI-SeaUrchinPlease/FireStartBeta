@@ -19,6 +19,7 @@ const PRAY := preload("res://scenes/main/Pray.tscn")
 ## 素材が焚き火に着く音の高さ（0076）。高い素材ほど高い。
 const FEED_PITCH: Dictionary[Rules.Block, float] = {
 	Rules.Block.WOOD: 0.8, Rules.Block.STONE: 0.9, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.15, Rules.Block.DIAMOND: 1.3,
+	Rules.Block.HARD: 1.3,
 }
 ## 着く音を続けて鳴らさない間（秒）。
 const FEED_SOUND_GAP := 0.05
@@ -283,10 +284,12 @@ func pray(by_button := false) -> void:
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
 	pray_window.z_index = 2
+	pray_window.closing.connect(Audio.resume_run_music)
 	pray_window.closed.connect(_on_pray_closed)
 	pray_window.again_pressed.connect(_pray_again)
 	pray_window.moved.connect(_move)
 	$Ui.add_child(pray_window)
+	pray_window.open()
 	_window_cards = cards.duplicate()
 	_draw_card()
 	get_tree().paused = true
@@ -335,6 +338,7 @@ func _draw_card() -> void:
 	if not picked:
 		card_found.emit(draw.id, draw.level)
 	_fresh = ""
+	var from_level := int(held.get(draw.id, cards.get(draw.id, 0)))
 	var slot := deck.size() if held.has(draw.id) else deck.find(draw.id)
 	if slot < 0:
 		_fresh = draw.id
@@ -350,7 +354,7 @@ func _draw_card() -> void:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
 	_hud.show_ash(ash)
-	pray_window.show_run_results(result, ash_before, ash)
+	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level)
 	pray_window.dim_again(ash < Gacha.cost(1))
 	_show_deck()
 
@@ -382,7 +386,7 @@ func _on_pray_closed() -> void:
 	_apply_cards(_window_cards)
 	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
-	Audio.resume_run_music()
+	Audio.end_run_pray_music()
 	# 同じ枠に何度入っても1回だけ光らせる。あとで外した・動かした枠は光らせない。
 	for slot in deck.size() + 1:
 		if _glow_slots.has(slot) and _id_at(slot) != "":
@@ -680,7 +684,8 @@ func rain_diamonds() -> void:
 		tries += 1
 		var cell := Vector2i(rng.randi_range(left, right), rng.randi_range(0, ColumnGenerator.ROWS - 1))
 		var block := _board.block_at(cell)
-		if block in [Rules.Block.EMPTY, Rules.Block.DIAMOND, Rules.Block.EMBER]:
+		# 硬いブロックはダイヤに変えない（0138）。
+		if block in [Rules.Block.EMPTY, Rules.Block.DIAMOND, Rules.Block.EMBER, Rules.Block.HARD]:
 			continue
 		_board.set_block(cell, Rules.Block.DIAMOND)
 		if count == Cards.rain_count(cards):
@@ -900,7 +905,8 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	var amount := _block_heat(block)
 	if _golden_left > 0.0:
 		amount = maxf(amount, GOLDEN_HEAT)
-	if _rolls(Cards.alchemy_chance(cards)):
+	# 硬いブロックは錬金術でも上がらない。乱数は今どおり引く（0138）。
+	if _rolls(Cards.alchemy_chance(cards)) and block != Rules.Block.HARD:
 		amount = _alchemy_heat(block)
 		_announce("alch")
 	_combo += 1
