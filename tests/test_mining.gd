@@ -1395,19 +1395,15 @@ func _run_closeup() -> void:
 	pray._input(click)
 	_check(closeup.state == CardCloseup.State.READY and closeup._hint.modulate.a == 1.0 and closeup.card.scale == Vector2.ONE and closeup._holder.scale == Vector2.ONE * CardCloseup.CARD_SCALE
 		and closeup._holder.position.x + closeup._holder.pivot_offset.x == closeup.card_left() + CardView.SIZE.x
-		and is_equal_approx(closeup.card_left() + closeup._text.position.x + closeup.text_width, closeup.get_viewport_rect().size.x)
+		and is_equal_approx(closeup._text.position.x + CardCloseup.TEXT_WIDTH + CardCloseup.TEXT_MARGIN, closeup.get_viewport_rect().size.x)
 		and closeup._text.modulate.a == 1.0 and closeup.stamp.modulate.a == 1.0,
 		"a click skips to the big card on the left and its text on the right")
-	# 文の短いカードは実際の文の幅で、長いカードは欄の上限 320px で、かたまりを真ん中に置く（0135）。
-	for case: Array in [["dia", "R", true], ["freeze", "SR", false]]:
+	# 文の長さによらず、寄ったカードは同じ位置（640px の画面で左端 112px）に置く（0135）。
+	for case: Array in [["dia", "R"], ["freeze", "SR"]]:
 		var zoom := CardCloseup.new().setup({"id": case[0], "rarity": case[1], "level": 1})
 		add_child(zoom)
-		var screen := zoom.get_viewport_rect().size.x
-		var short: bool = case[2]
-		_check((zoom.text_width < CardCloseup.TEXT_WIDTH) == short and zoom.text_width > 0.0
-			and is_equal_approx(zoom.card_left() * 2.0 + CardView.SIZE.x * CardCloseup.CARD_SCALE + CardCloseup.TEXT_GAP + zoom.text_width, screen)
-			and is_equal_approx(zoom._text.size.x, zoom.text_width),
-			"the close-up centers the card with the real text width for " + case[0])
+		_check(zoom.card_left() == 112.0 and zoom._text.position.x == 112.0 + CardView.SIZE.x * CardCloseup.CARD_SCALE + CardCloseup.TEXT_GAP,
+			"the close-up puts every card at the same place: " + case[0])
 		zoom.free()
 	var enter := InputEventAction.new()
 	enter.action = "ui_accept"
