@@ -93,7 +93,7 @@ func _init() -> void:
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
 	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 34, "the 34 cards are all defined")
+	_check(Cards.ALL.size() == 35, "the 35 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
@@ -114,9 +114,9 @@ func _init() -> void:
 	_check(crushers_ok, "every material has its own crusher, and only the N ones got stronger")
 	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
 		"harder materials have rarer crushers")
-	# 採掘範囲は R、連鎖は N（0118）。入れ替えても枚数は N 12・R 7 のまま。
+	# 採掘範囲は R、連鎖は N（0118）。金の目利きを加えて N 12・R 8（0146）。
 	_check(Cards.find("range").rarity == "R" and Cards.find("chain").rarity == "N"
-		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 7, "range is R and chain is N, with 12 N and 7 R cards")
+		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 8, "range is R and chain is N, with 12 N and 8 R cards")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.82), "tailwind Lv5 slows the scroll by 18%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 3.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
@@ -168,6 +168,12 @@ func _init() -> void:
 			late_copper += count
 	_check(late_copper > early_copper, "copper grows deeper in")
 	_check(Cards.heat_bonus({"copperb": 3}, Rules.Block.COPPER) == 4.0, "copper eye adds to copper")
+	_check(Cards.find("goldb") in Gacha._cards_of("R"), "gold eye is in the R pool")
+	_check(Rules.heat[Rules.Block.GOLD] + Cards.heat_bonus({"goldb": 1}, Rules.Block.GOLD) == 10.0, "gold eye Lv1 gives 10 heat")
+	_check(Rules.heat[Rules.Block.GOLD] + Cards.heat_bonus({"goldb": 5}, Rules.Block.GOLD) == 14.0, "gold eye Lv5 gives 14 heat")
+	for material in [Rules.Block.WOOD, Rules.Block.STONE, Rules.Block.COPPER]:
+		_check(Cards.heat_bonus({"goldb": 5}, material) == 0.0, "gold eye does not heat wood, stone or copper")
+	_check(Cards.describe("goldb", 1) == "金の温度 10℃", "gold eye shows total heat")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
 

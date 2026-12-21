@@ -1214,18 +1214,21 @@ func _run_card_art() -> void:
 		crushers[CardView.icon_for(id).get_image().get_data()] = id
 	_check(crushers.size() == 5, "the five crushers have distinct icons")
 
-	# 銅の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131）。
+	# 銅・金の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131、0146）。
 	var stone := CardView.icon_for("stoneb").get_image()
-	var copper := CardView.icon_for("copperb").get_image()
-	_check(copper.get_size() == Vector2i(30, 30) and stone.get_size() == copper.get_size(), "both icons are 30 by 30")
-	_check(copper.get_data() != stone.get_data(), "copper and stone have distinct images")
-	for y in copper.get_height():
-		for x in copper.get_width():
-			var a := stone.get_pixel(x, y)
-			var b := copper.get_pixel(x, y)
-			_check(a.a == b.a, "copper preserves stone's opacity at %d,%d" % [x, y])
-			if a.a > 0:
-				_check(a != b, "copper recolors stone at %d,%d" % [x, y])
+	var eyes := {stone.get_data(): "stoneb"}
+	for id in ["copperb", "goldb"]:
+		var eye := CardView.icon_for(id).get_image()
+		eyes[eye.get_data()] = id
+		_check(eye.get_size() == Vector2i(30, 30) and stone.get_size() == eye.get_size(), "both icons are 30 by 30")
+		for y in eye.get_height():
+			for x in eye.get_width():
+				var a := stone.get_pixel(x, y)
+				var b := eye.get_pixel(x, y)
+				_check(a.a == b.a, "%s preserves stone's opacity at %d,%d" % [id, x, y])
+				if a.a > 0:
+					_check(a != b, "%s recolors stone at %d,%d" % [id, x, y])
+	_check(eyes.size() == 3, "stone, copper and gold eyes have distinct images")
 
 	var shown := CardView.new().setup(Cards.find("drill"), Cards.MAX_LEVEL)
 	_check(shown.name_label.text == "ドリルラッシュ" and shown.level_label.text == "MAX" and shown.icon_rect.self_modulate == Color.WHITE,
@@ -2881,6 +2884,16 @@ func _run_sr() -> void:
 		mining.step(0.25, Vector2.ZERO, cell)
 		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
+		mining.queue_free()
+	for block in [Rules.Block.GOLD, Rules.Block.COPPER]:
+		mining = _start({"goldb": 1} if block == Rules.Block.GOLD else {"goldb": 1, "alch": 1}, always)
+		board = mining.get_node("%Board")
+		board.setup(1)
+		cell = _block_cell(board, 5)
+		board.set_block(cell, block)
+		mining.step(0.25, Vector2.ZERO, cell)
+		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+		_check(mining.heat == 10.0, "gold eye gives 10 heat from %s" % Rules.Block.find_key(block))
 		mining.queue_free()
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0, Rules.Block.HARD: 1.0}
 

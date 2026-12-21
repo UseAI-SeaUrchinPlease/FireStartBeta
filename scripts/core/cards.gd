@@ -44,6 +44,7 @@ const ALL: Array[Dictionary] = [
 	{"id": "range", "name": "採掘範囲", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
 	{"id": "crushg", "name": "金砕き", "rarity": "R"},
+	{"id": "goldb", "name": "金の目利き", "rarity": "R"},
 	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
 	{"id": "pierce", "name": "貫通掘り", "rarity": "SR"},
 	{"id": "goldw", "name": "黄金の木", "rarity": "SR"},
@@ -97,6 +98,7 @@ static func art_level_text(id: String, lv: int) -> String:
 
 
 ## N の11枚（連鎖のほかの N）の式に入れる Lv（0119）。持っていれば Lv+1（Lv1 で前の Lv2 の値）、なければ 0。
+## R の金の目利きも同じ式を使う（0146）。
 static func n_level(cards: Dictionary, id: String) -> int:
 	var lv := level(cards, id)
 	return lv + 1 if lv > 0 else 0
@@ -141,6 +143,8 @@ static func heat_bonus(cards: Dictionary, block: Rules.Block) -> float:
 			return n_level(cards, "stoneb")
 		Rules.Block.COPPER:
 			return n_level(cards, "copperb")
+		Rules.Block.GOLD:
+			return n_level(cards, "goldb")
 	return 0.0
 
 
@@ -310,6 +314,8 @@ static func describe(id: String, lv: int) -> String:
 			return "石の温度 %d℃" % roundi(Rules.heat[Rules.Block.STONE] + heat_bonus(only, Rules.Block.STONE))
 		"copperb":
 			return "銅の温度 %d℃" % roundi(Rules.heat[Rules.Block.COPPER] + heat_bonus(only, Rules.Block.COPPER))
+		"goldb":
+			return "金の温度 %d℃" % roundi(Rules.heat[Rules.Block.GOLD] + heat_bonus(only, Rules.Block.GOLD))
 		"time":
 			return "制限時間 +%d秒" % roundi(extra_seconds(only))
 		"wind":
