@@ -1,26 +1,30 @@
 extends SceneTree
-## 銅の目利きの絵が届くまで、石の目利きの濃淡を盤面の銅の色に置き換える（0131）。
+## 銅・金の目利きの絵が届くまで、石の目利きの濃淡を盤面の銅・金の色に置き換える（0131、0146）。
 ##   godot --headless --path . --script res://tools/make_copper_icon.gd
 ##   godot --headless --path . --import
 
 const STONE := "res://images/cards/icon_stoneb.png"
-const COPPER := "res://images/copper.png"
-const OUT := "res://images/cards/icon_copperb.png"
 
 
 func _init() -> void:
+	for mineral in ["copper", "gold"]:
+		if not _recolor("res://images/%s.png" % mineral, "res://images/cards/icon_%sb.png" % mineral):
+			quit(1)
+			return
+	quit(0)
+
+
+func _recolor(source: String, output: String) -> bool:
 	var stone := Image.new()
-	var copper := Image.new()
+	var block := Image.new()
 	if stone.load(ProjectSettings.globalize_path(STONE)) != OK:
 		push_error("読み込めません: " + STONE)
-		quit(1)
-		return
-	if copper.load(ProjectSettings.globalize_path(COPPER)) != OK:
-		push_error("読み込めません: " + COPPER)
-		quit(1)
-		return
+		return false
+	if block.load(ProjectSettings.globalize_path(source)) != OK:
+		push_error("読み込めません: " + source)
+		return false
 
-	var palette := _colors(copper)
+	var palette := _colors(block)
 	var shades := _colors(stone)
 	var gradient := Gradient.new()
 	var offsets := PackedFloat32Array()
@@ -35,11 +39,10 @@ func _init() -> void:
 				var tint := gradient.sample(_position(pixel, shades))
 				tint.a = pixel.a
 				stone.set_pixel(x, y, tint)
-	if stone.save_png(ProjectSettings.globalize_path(OUT)) != OK:
-		push_error("書き出せません: " + OUT)
-		quit(1)
-		return
-	quit(0)
+	if stone.save_png(ProjectSettings.globalize_path(output)) != OK:
+		push_error("書き出せません: " + output)
+		return false
+	return true
 
 
 func _colors(image: Image) -> Array[Color]:

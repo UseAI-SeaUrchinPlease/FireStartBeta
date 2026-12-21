@@ -39,12 +39,11 @@ const FLASH_ALPHA := 0.6
 const FLASH_SECONDS := 0.25
 const STACK_ROWS := 2
 ## PRAY のボタンの高さと、デッキの枠とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
-const PRAY_HEIGHT := 36.0
+const PRAY_HEIGHT := 44.0
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
 const DENY_SHAKE := 4.0
-## PRAY のボタンの中のキーの札「Space」（0115）: 値段とのすき間（px）と、枠の色。
-const KEY_GAP := 6.0
+## PRAY のボタンの中のキーの札「Space」（0115）: 枠の色。
 const KEY_BORDER := Color(1, 1, 1, 0.6)
 ## フェーズクリアでもらった灰の「+N」が浮かぶ高さ（px）と秒数。
 const GAIN_RISE := 16.0
@@ -63,6 +62,7 @@ const HEAT_BOUNCE_SECONDS := 0.15
 
 signal pause_pressed
 signal pray_pressed
+signal pray_plus_pressed
 
 var pause_button := Button.new()
 var pray_button := Button.new()
@@ -71,7 +71,8 @@ var pray_ash := AshCount.new()
 ## PRAY のボタンの中のキーの札「Space」（0115）。
 var pray_key := PanelContainer.new()
 var _deny_tween: Tween
-var _pray_width := 0.0
+var pray_plus_button := Button.new()
+var _plus_price := AshCount.new()
 var _pray_price := Label.new()
 var deck_view := DeckView.new()
 var _band_shift := 0.0
@@ -149,28 +150,7 @@ func _place_deck() -> void:
 	deck_view.position = Vector2(DECK_X, DECK_Y + _band_shift)
 
 
-## 「PRAY [灰]10 / 5 Space」: 持っている灰と1回の値段と、Space でも引けることを示すキーの札（0115）。値段は灰の部品と同じ数の色で出す。
 func _make_pray_button() -> void:
-	pray_button.focus_mode = Control.FOCUS_NONE
-	# 灰が足りないときは断る音だけにするので、引けたときの音は Mining.pray が鳴らす（0099）。
-	pray_button.set_meta(Audio.OWN_PRESS_SOUND, true)
-	pray_button.pressed.connect(pray_pressed.emit)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 0)
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var title := Label.new()
-	title.text = "PRAY "
-	_pray_price.text = " / %d" % Gacha.cost(1)
-	_pray_price.theme_type_variation = &"Number"
-	row.add_child(title)
-	# 幅は灰が3桁でもはみ出さないように測る。
-	row.add_child(pray_ash.setup(999))
-	row.add_child(_pray_price)
-	var gap := Control.new()
-	gap.custom_minimum_size.x = KEY_GAP
-	row.add_child(gap)
-	row.add_child(pray_key)
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color.TRANSPARENT
 	frame.border_color = KEY_BORDER
@@ -184,14 +164,67 @@ func _make_pray_button() -> void:
 	key.text = "Space"
 	key.theme_type_variation = &"Note"
 	pray_key.add_child(key)
-	for child: Control in [row, title, _pray_price, gap, pray_key, key]:
-		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pray_button.add_child(row)
-	pray_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_pray_width = row.get_combined_minimum_size().x + 12.0
-	pray_ash.show_value(0)
-	add_child(pray_button)
+	var note := Label.new()
+	note.text = "SR以上確定"
+	note.theme_type_variation = &"Note"
+	note.add_theme_font_size_override("font_size", 10)
+	_pray_price.theme_type_variation = &"Number"
+	_pray_price.text = " / %d" % Gacha.cost(1)
+	_pray_price.add_theme_font_size_override("font_size", 14)
+	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, 20))
+	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, 20))
+	pray_button.pressed.connect(pray_pressed.emit)
+	pray_plus_button.pressed.connect(pray_plus_pressed.emit)
+	pray_plus_button.hide()
 	_place_pray_button()
+
+
+func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) -> void:
+	button.focus_mode = Control.FOCUS_NONE
+	button.set_meta(Audio.OWN_PRESS_SOUND, true)
+	add_child(button)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", -2)
+	column.set_anchors_preset(Control.PRESET_FULL_RECT)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(column)
+	var label := Label.new()
+	label.text = title
+	var top := HBoxContainer.new()
+	var bottom := HBoxContainer.new()
+	for row in [top, bottom]:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 2)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(row)
+	top.add_child(label)
+	top.add_child(badge)
+	bottom.add_child(count)
+	if button == pray_button:
+		bottom.add_child(_pray_price)
+	for child in [label, badge, _pray_price]:
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func reveal_pray_plus() -> void:
+	pray_plus_button.show()
+	pray_plus_button.scale = Vector2.ONE * 0.3
+	var glow := Panel.new()
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color.TRANSPARENT
+	frame.border_color = Color.WHITE
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(4)
+	glow.add_theme_stylebox_override("panel", frame)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pray_plus_button.add_child(glow)
+	var tween := pray_plus_button.create_tween()
+	tween.tween_property(pray_plus_button, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(glow, "modulate:a", 0.0, 0.6)
+	tween.tween_callback(glow.queue_free)
+	Audio.play(&"rarity_SR")
 
 
 ## time_full はゲージのいっぱい（フェーズの始めの制限時間）。超えた分はいっぱいで止まる（0113）。
@@ -243,26 +276,32 @@ func _place_pray_button() -> void:
 	var rows := maxi(2, ceili(float(deck_view.deck.size()) / DECK_COLUMNS))
 	var height := rows * (DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP) - DeckView.GAP
 	pray_button.position = Vector2(DECK_X, DECK_Y + _band_shift + height + PRAY_GAP)
-	pray_button.size = Vector2(_pray_width, PRAY_HEIGHT)
+	pray_button.size = Vector2(100, 40 if _band_shift > 0 else PRAY_HEIGHT)
+	pray_plus_button.position = pray_button.position + Vector2(104, 0)
+	pray_plus_button.size = pray_button.size
+	pray_plus_button.pivot_offset = pray_plus_button.size / 2.0
 
 
 ## 持っているランの灰を数えて出す。1回引けなければボタンを薄くする（押せはする。押すと揺れて断る）。
 func show_ash(ash: int) -> void:
 	pray_ash.count_to(ash)
+	_plus_price.show_value(Rules.pray_plus_cost)
+	pray_plus_button.modulate.a = 1.0 if ash >= Rules.pray_plus_cost else PRAY_DIM
 	# 値段は数値設定で変わる。
 	_pray_price.text = " / %d" % Gacha.cost(1)
 	pray_button.modulate.a = 1.0 if ash >= Gacha.cost(1) else PRAY_DIM
 
 
 ## 灰が足りないのに PRAY を押した。ボタンを左右に揺らす。
-func deny_pray() -> void:
+func deny_pray(plus := false) -> void:
+	var button := pray_plus_button if plus else pray_button
 	if _deny_tween:
 		_deny_tween.kill()
 	_place_pray_button()
-	var x := pray_button.position.x
-	_deny_tween = pray_button.create_tween()
+	var x := button.position.x
+	_deny_tween = button.create_tween()
 	for offset: float in [DENY_SHAKE, -DENY_SHAKE, DENY_SHAKE / 2.0, 0.0]:
-		_deny_tween.tween_property(pray_button, "position:x", x + offset, 0.05)
+		_deny_tween.tween_property(button, "position:x", x + offset, 0.05)
 
 
 ## フェーズクリアでもらった灰を、PRAY のボタンの灰の数の真上に「+[灰]N」と浮かべて消す（0071）。

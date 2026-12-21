@@ -276,6 +276,7 @@ func _run() -> void:
 	_run_center_fire()
 	_run_pray_fade()
 	await _run_run_pray()
+	await _run_pray_plus()
 	await _run_flight()
 	await _run_deck()
 	_run_window_moves()
@@ -1183,6 +1184,66 @@ func _run_flight() -> void:
 	pray.queue_free()
 
 
+func _run_pray_plus() -> void:
+	var mining := _start()
+	var hud: Hud = mining.get_node("%Hud")
+	var button := hud.pray_plus_button
+	for card in Cards.ALL:
+		mining.seen[card.id] = true
+	mining.ash = 99
+	mining.apply_tuning()
+	_check(not button.visible, "99 ash keeps PRAY+ hidden")
+	mining.ash = 100
+	mining.apply_tuning()
+	_check(button.visible and button.scale == Vector2.ONE * 0.3 and _last_player().stream == Audio._streams[&"rarity_SR"], "100 ash announces PRAY+")
+	mining.ash = 99
+	mining.apply_tuning()
+	button.pressed.emit()
+	_check(button.visible and is_equal_approx(button.modulate.a, Hud.PRAY_DIM) and hud._deny_tween.is_running()
+		and mining.ash == 99 and not mining.pray_window, "PRAY+ stays dim and shakes without spending")
+	var at := Audio._next_player
+	mining.ash = 310
+	mining.apply_tuning()
+	_check(at == Audio._next_player, "crossing the price again is silent")
+	button.pressed.emit()
+	var window := mining.pray_window
+	var again: Button = window.get_node("%AgainButton")
+	_check(mining.ash == 210 and Cards.find(mining.deck[0]).rarity in ["SR", "SSR"] and again.text == "もう一度+ [Space]", "PRAY+ spends 100 for SR or better")
+	window.skip_presentation()
+	again.pressed.emit()
+	_check(mining.ash == 110, "the button repeats PRAY+")
+	window.skip_presentation()
+	await _press_key(KEY_SPACE)
+	_check(mining.ash == 110, "Space waits after PRAY+")
+	await get_tree().create_timer(Rules.pray_again_seconds + 0.05).timeout
+	await _press_key(KEY_SPACE)
+	_check(mining.ash == 10 and is_equal_approx(again.modulate.a, Hud.PRAY_DIM), "Space repeats PRAY+ and dims the button")
+	window.skip_presentation()
+	again.pressed.emit()
+	_check(mining.ash == 10 and mining._pulls == 3 and window._deny_tween.is_running(), "another PRAY+ is refused")
+	window.close_results()
+	mining.pray_plus()
+	mining.pray()
+	_check(not mining.pray_window and mining.ash == 10, "both draws wait after PRAY+")
+	mining._pray_lock = 0.0
+	await _press_key(KEY_SPACE)
+	_check(mining.ash == 5 and not mining.pray_window.pray_plus, "Space opens ordinary PRAY after closing PRAY+")
+	mining.pray_window.skip_presentation()
+	mining.pray_window.get_node("%AgainButton").pressed.emit()
+	_check(mining.ash == 0, "ordinary repeats still cost five")
+	mining.pray_window.close_results()
+	mining.queue_free()
+
+	mining = _start()
+	hud = mining.get_node("%Hud")
+	mining.ash = 50
+	Rules.pray_plus_cost = 50
+	mining.apply_tuning()
+	_check(hud.pray_plus_button.visible and hud._plus_price.value == 50 and _last_player().stream == Audio._streams[&"rarity_SR"], "a new run announces the tuned price")
+	Rules.pray_plus_cost = 100
+	mining.queue_free()
+
+
 ## ラン中の PRAY（#149）: ランの灰で1回引き、結果の窓を閉じるまでゲームを止める。
 func _run_run_pray() -> void:
 	Rules.base_scroll_speed = 24.0
@@ -1193,11 +1254,11 @@ func _run_run_pray() -> void:
 	var mining := _start(given)
 	var hud: Hud = mining.get_node("%Hud")
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
-	# Space でも引けることを、ボタンの中の値段の右にキーの札で示す（0115）。
+	# Space でも引けることを、ボタンの中の1段目にキーの札で示す（0149）。
 	await get_tree().process_frame
 	var key_rect := hud.pray_key.get_global_rect()
-	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.x >= hud._pray_price.get_global_rect().end.x
-		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag right of the price")
+	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.y < hud._pray_price.get_global_rect().position.y
+		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag above the price")
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
 	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
 	mining.add_heat(Rules.target_heat(1))
@@ -1503,18 +1564,21 @@ func _run_card_art() -> void:
 		crushers[CardView.icon_for(id).get_image().get_data()] = id
 	_check(crushers.size() == 5, "the five crushers have distinct icons")
 
-	# 銅の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131）。
+	# 銅・金の目利きの絵が届くまで、石の目利きと同じ形で色だけを変える（0131、0146）。
 	var stone := CardView.icon_for("stoneb").get_image()
-	var copper := CardView.icon_for("copperb").get_image()
-	_check(copper.get_size() == Vector2i(30, 30) and stone.get_size() == copper.get_size(), "both icons are 30 by 30")
-	_check(copper.get_data() != stone.get_data(), "copper and stone have distinct images")
-	for y in copper.get_height():
-		for x in copper.get_width():
-			var a := stone.get_pixel(x, y)
-			var b := copper.get_pixel(x, y)
-			_check(a.a == b.a, "copper preserves stone's opacity at %d,%d" % [x, y])
-			if a.a > 0:
-				_check(a != b, "copper recolors stone at %d,%d" % [x, y])
+	var eyes := {stone.get_data(): "stoneb"}
+	for id in ["copperb", "goldb"]:
+		var eye := CardView.icon_for(id).get_image()
+		eyes[eye.get_data()] = id
+		_check(eye.get_size() == Vector2i(30, 30) and stone.get_size() == eye.get_size(), "both icons are 30 by 30")
+		for y in eye.get_height():
+			for x in eye.get_width():
+				var a := stone.get_pixel(x, y)
+				var b := eye.get_pixel(x, y)
+				_check(a.a == b.a, "%s preserves stone's opacity at %d,%d" % [id, x, y])
+				if a.a > 0:
+					_check(a != b, "%s recolors stone at %d,%d" % [id, x, y])
+	_check(eyes.size() == 3, "stone, copper and gold eyes have distinct images")
 
 	var shown := CardView.new().setup(Cards.find("drill"), Cards.MAX_LEVEL)
 	_check(shown.name_label.text == "ドリルラッシュ" and shown.level_label.text == "MAX" and shown.icon_rect.self_modulate == Color.WHITE,
@@ -2886,7 +2950,16 @@ func _run_pray_layout() -> void:
 	var hud: Hud = mining.get_node("%Hud")
 	var deck := hud.deck_view
 	var button := hud.pray_button
+	var plus := hud.pray_plus_button
+	hud.pray_ash.show_value(9999)
+	plus.show()
 	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(button.size == Vector2(100, 44) and plus.size == button.size and plus.position == button.position + Vector2(104, 0),
+		"PRAY and PRAY+ sit four pixels apart")
+	for b: Button in [button, plus]:
+		var column: VBoxContainer = b.get_child(0)
+		_check(column.get_combined_minimum_size().x <= b.size.x, "PRAY rows fit with four digits and the guarantee label (%s)" % column.get_combined_minimum_size())
 	var slots: Array[String] = [""]
 	hud.show_deck(slots, {})
 	var origin := button.position
@@ -2897,6 +2970,7 @@ func _run_pray_layout() -> void:
 	_check(button.position == origin and button.position.y == deck.get_rect().end.y + 4.0,
 		"ten slots leave four pixels above PRAY without moving it")
 	hud.shift_for_band(true)
+	_check(button.size.y == 40 and plus.size == button.size and plus.get_rect().end.y == 168, "both buttons shrink above the board")
 	_check(button.position.y == origin.y + 20.0 and button.get_rect().end.y <= Mining.BOARD_TOP,
 		"the tuning band shifts PRAY down above the board")
 	hud.shift_for_band(false)
@@ -3200,6 +3274,16 @@ func _run_sr() -> void:
 		mining.step(0.25, Vector2.ZERO, cell)
 		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
+		mining.queue_free()
+	for block in [Rules.Block.GOLD, Rules.Block.COPPER]:
+		mining = _start({"goldb": 1} if block == Rules.Block.GOLD else {"goldb": 1, "alch": 1}, always)
+		board = mining.get_node("%Board")
+		board.setup(1)
+		cell = _block_cell(board, 5)
+		board.set_block(cell, block)
+		mining.step(0.25, Vector2.ZERO, cell)
+		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+		_check(mining.heat == 10.0, "gold eye gives 10 heat from %s" % Rules.Block.find_key(block))
 		mining.queue_free()
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0, Rules.Block.HARD: 1.0}
 

@@ -14,7 +14,7 @@ var _tween: Tween
 
 
 ## framed なら持っている灰の枠に入れる。prefix は絵の前に置く文字（得た灰の「+」）。
-func setup(start: int, framed := false, prefix := "", font_size := 16) -> AshCount:
+func setup(start: int, framed := false, prefix := "", font_size := 16, icon_size := 30) -> AshCount:
 	var style: StyleBox = StyleBoxEmpty.new()
 	if framed:
 		var box := StyleBoxFlat.new()
@@ -36,10 +36,14 @@ func setup(start: int, framed := false, prefix := "", font_size := 16) -> AshCou
 		row.add_child(plus)
 	# 箱は並べ直すたびに子の scale を 1 に戻すので、弾ませる絵はただの Control に入れる。
 	var holder := Control.new()
-	holder.custom_minimum_size = ICON.get_size()
+	holder.custom_minimum_size = Vector2.ONE * icon_size
 	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon_rect.texture = ICON
-	icon_rect.pivot_offset = Vector2(ICON.get_size()) / 2.0
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.size = holder.custom_minimum_size
+	icon_rect.pivot_offset = icon_rect.size / 2.0
+	if icon_size < 30:
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	holder.add_child(icon_rect)
 	row.add_child(holder)
 	number.theme_type_variation = &"Number"
