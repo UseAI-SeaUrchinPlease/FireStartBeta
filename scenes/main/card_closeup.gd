@@ -21,7 +21,7 @@ const INTRO_SECONDS := SLIDE_AT + SLIDE_SECONDS
 const CLOSE_SECONDS := 0.15
 ## 着いてから演出の終わりまでに収める（途中で切れないように）。
 const BURST_SECONDS := INTRO_SECONDS - ARRIVE_SECONDS
-## 右の説明の欄の幅と、カードとのすき間（px）。寄ったカード・すき間・欄の幅を合わせたかたまりを、画面の左右の真ん中に置く（0135）。
+## 右の説明の欄の幅の上限と、カードとのすき間（px）。寄ったカード・すき間・実際の文の幅を合わせたかたまりを、画面の左右の真ん中に置く（0135）。
 const TEXT_WIDTH := 320.0
 const TEXT_GAP := 32.0
 ## 後ろの光: 回る光線の数と長さ、丸い光の大きさ。
@@ -43,6 +43,8 @@ var _halo := Control.new()
 var _text := VBoxContainer.new()
 var _hint := Label.new()
 var _intro: Tween
+## 説明の欄の幅。名前・レア度と Lv・効果のうち一番長い行の幅で、TEXT_WIDTH を超えない（0135）。テストが見る。
+var text_width := TEXT_WIDTH
 var _burst: PrayBurst
 var _glow := 0.0
 var _spin := 0.0
@@ -109,8 +111,14 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 
 func _ready() -> void:
 	var screen := get_viewport_rect().size
+	text_width = 0.0
+	for label: Label in _text.get_children():
+		var line := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size"))
+		text_width = maxf(text_width, ceilf(line.x))
+	text_width = minf(text_width, TEXT_WIDTH)
+	_text.get_child(-1).custom_minimum_size.x = text_width
 	_text.position = Vector2(_text_left(), (screen.y - CardView.SIZE.y * CARD_SCALE) / 2.0)
-	_text.size = Vector2(TEXT_WIDTH, CardView.SIZE.y * CARD_SCALE)
+	_text.size = Vector2(text_width, CardView.SIZE.y * CARD_SCALE)
 	stamp.pivot_offset = stamp.get_combined_minimum_size() / 2.0
 	# 説明の下（カードの下の端の高さ）に出す。
 	_hint.position = Vector2(_text_left(), _text.position.y + _text.size.y - _hint.get_combined_minimum_size().y)
@@ -219,9 +227,9 @@ func _left_center() -> Vector2:
 	return Vector2(card_left() + CardView.SIZE.x * CARD_SCALE / 2.0, get_viewport_rect().size.y / 2.0)
 
 
-## 左へ寄ったカードの左端。カード・すき間・説明の欄の幅のかたまりが真ん中に来る位置（640px の画面で 64）。テストが見る。
+## 左へ寄ったカードの左端。カード・すき間・説明の欄の幅のかたまりが真ん中に来る位置（640px の画面で、欄が 320px なら 64）。テストが見る。
 func card_left() -> float:
-	return (get_viewport_rect().size.x - (CardView.SIZE.x * CARD_SCALE + TEXT_GAP + TEXT_WIDTH)) / 2.0
+	return (get_viewport_rect().size.x - (CardView.SIZE.x * CARD_SCALE + TEXT_GAP + text_width)) / 2.0
 
 
 func _text_left() -> float:
