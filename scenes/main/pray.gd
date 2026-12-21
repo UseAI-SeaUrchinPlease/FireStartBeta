@@ -86,6 +86,8 @@ var _changed_id := ""
 ## 出している大写し。テストが見る。
 var closeup: CardCloseup
 var _effects: Array[Node] = []
+## 引き直しもこの窓を開いたときと同じ種類にする（0149）。
+var pray_plus := false
 ## 結果の窓の中の残りの灰（0071）。
 var _window_ash := AshCount.new()
 ## Space の「もう一度」を受けるまでの残り秒数。見せている間は AGAIN_SECONDS に戻す。
@@ -111,6 +113,8 @@ func _ready() -> void:
 
 
 func open() -> void:
+	if pray_plus:
+		%AgainButton.text = "もう一度+ [Space]"
 	var seconds := Rules.pray_open_seconds
 	if seconds <= 0.0:
 		return

@@ -1,7 +1,7 @@
 # 0115 PRAY のボタンに「Space」のキーの札を添える
 
 - 日付: 2026-12-19
-- 状態: 置き換え: 0130（ボタンの右端を右上の文字にそろえる配置）。ほかは確定のまま
+- 状態: 置き換え: 0130（ボタンの右端を右上の文字にそろえる配置）。ほかは確定のまま。0149 で札を値段の右から PRAY の右へ移す
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#187](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/187)
 
