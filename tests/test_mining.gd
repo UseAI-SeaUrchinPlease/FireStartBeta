@@ -976,7 +976,8 @@ func _run_pray_fade() -> void:
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	window._input(click)
-	_check(is_equal_approx(window.get_node("ResultLayer/Dim").color.a, 0.92) and not window.is_presenting() and window.closeup != null,
+	_check(is_equal_approx(window.get_node("ResultLayer/Dim").color.a, 0.92) and not window.is_presenting() and window.closeup != null
+		and window._back == null and not window._charge_player.playing,
 		"click skips opening and cards but keeps the first closeup")
 	window.close_results()
 	window._closing.custom_step(0.2)
@@ -994,7 +995,8 @@ func _run_pray_fade() -> void:
 	_pull(mining)
 	window = mining.pray_window
 	window._opening.custom_step(0.15)
-	_check(window._flying == null and window._wait_tween == null, "the card waits to fly until the window opens")
+	_check(window._flying == null and window._wait_tween == null and not window._charge_player.playing,
+		"the card waits to charge and fly until the window opens")
 	window._opening.custom_step(0.15)
 	# 弾み・待ち（大写しがあれば閉じる）を進め、飛び始めるところまで行く。
 	for step in 4:
@@ -1034,7 +1036,17 @@ func _run_flight() -> void:
 	var start := func() -> void:
 		pray.show_run_results({"draws": draws}, 5, 0, 0, 2)
 		pray.show_deck(["mspd", "move"], {"mspd": 3, "move": 1}, "", "", "", 1)
+	var charge := Audio._streams[&"pray_charge"]
+	Audio._streams[&"pray_charge"] = Audio._streams[&"feed"]
 	start.call()
+	_check(pray._charge_player.playing and pray._charge_player.stream == Audio._streams[&"feed"]
+		and pray._charge_player.pitch_scale == 1.0 and pray._charge_player.bus == &"SE", "the back plays pray_charge on SE")
+	Audio._streams[&"pray_charge"] = charge
+	var face: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
+	pray._wait_tween.custom_step(0.39)
+	_check(not face.visible and absf(pray._back.position.x) > 0 and pray._back.scale == Vector2.ONE, "only the shaking back shows before 0.4s")
+	pray._wait_tween.custom_step(0.011)
+	_check(pray._back.position.x == 0 and not pray._charge_player.playing, "the charge ends centered and silent")
 	var started := Time.get_ticks_msec()
 	# 待ちが短くなって先に飛んでも落ちるよう、出た直後に取っておく。
 	var tile: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
@@ -1053,9 +1065,9 @@ func _run_flight() -> void:
 	var original := Audio._streams[&"card_select"]
 	Audio._streams[&"card_select"] = Audio._streams[&"feed"]
 	await pray._wait_tween.finished
-	# 弾み 0.25 秒 + 待ち 0.5 秒 + 飛ぶ 0.4 秒 = 1.15 秒でぶつかる。
+	# めくり 0.25 秒 + 待ち 0.5 秒 + 飛ぶ 0.4 秒 = 1.15 秒でぶつかる。
 	var landed := (Time.get_ticks_msec() - started) / 1000.0
-	_check(landed > 0.95 and landed < 1.35, "the tile lands about 1.15 seconds after it pops (%.2f)" % landed)
+	_check(landed > 0.95 and landed < 1.35, "the tile lands about 1.15 seconds after the flip starts (%.2f)" % landed)
 	_check(_last_player().stream == Audio._streams[&"feed"] and is_equal_approx(_last_player().pitch_scale, 1.3), "impact raises card_select pitch")
 	Audio._streams[&"card_select"] = original
 	_check(not tile.visible and not pray.is_presenting() and pray.deck_view.levels.mspd == 3 and pray.tip._name.text.ends_with("Lv3")
@@ -1077,10 +1089,21 @@ func _run_flight() -> void:
 	for event in [click, enter, space]:
 		start.call()
 		_check(not pray._change and pray.deck_view._glow[0] == 0 and pray.deck_view.bounce_scale == 1, "redrawing clears impact")
-		# 前の並びは消す途中で残っているので、いちばん新しいタイルを見る。
+		var back := pray._back
+		if event != click:
+			pray._wait_tween.custom_step(0.41)
+			pray._wait_tween.custom_step(0.05)
+			_check(back.scale.x > 0 and back.scale.x < 1, "the back folds horizontally")
+		if event == space:
+			pray._wait_tween.custom_step(0.06)
+			pray._presenting.back().custom_step(0.075)
 		var skipped: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[-1]
-		_check(not skipped.is_queued_for_deletion() and skipped.visible, "the new tile is showing before the skip")
+		_check(not skipped.is_queued_for_deletion() and (skipped.visible if event == space else back.visible),
+			"the new tile is showing before the skip")
+		if event == space:
+			_check(is_equal_approx(skipped.scale.x, 0.5) and not back.visible, "the face opens horizontally")
 		pray._input(event)
+		_check(not back.visible and not pray._charge_player.playing and pray._effects.is_empty(), "skip clears back, sound and effects")
 		_check(not is_instance_valid(skipped) or not skipped.visible, "skipping removes the tile at once")
 		_check(not pray.is_presenting() and pray._change.text == "Lv2→Lv3" and pray.deck_view.levels.mspd == 3
 			and pray.deck_view.bounce_scale > 1 and pray.deck_view._glow[0] > 0, "skipping lands immediately")
@@ -1096,12 +1119,60 @@ func _run_flight() -> void:
 			esc.action = "ui_cancel"
 			esc.pressed = true
 			pray._unhandled_input(esc)
+		_check(not pray._back and not pray._charge_player.playing and not pray.is_presenting(), "closing cancels the charge")
 		_check(pray.deck_view._glow[0] == 0 and (Audio._next_player == at or Audio._players[at].stream != original), "closing before impact suppresses feedback")
+	# 溜めの途中と、裏をつぶしている途中に次を引いたら、前の裏・音・光・表を残さない。
+	for steps: Array in [[0.2], [0.41, 0.05]]:
+		start.call()
+		var replaced := pray._back
+		for step: float in steps:
+			pray._wait_tween.custom_step(step)
+		var at := Audio._next_player
+		start.call()
+		var fresh := pray._back
+		await get_tree().process_frame
+		_check(fresh != replaced and (not is_instance_valid(replaced) or not replaced.visible) and fresh.visible and pray._back == fresh
+			and pray._charge_player.playing, "drawing again at once leaves only the new back")
+		var faces := pray.get_node("%Results").find_children("*", "CardView", true, false)
+		_check(faces.all(func(face: CardView) -> bool: return not face.visible) and pray._effects.is_empty() and Audio._next_player == at,
+			"the replaced draw shows no face, light or rarity sound")
+	draws[0].rarity = "SSR"
+	draws[0].new = true
+	start.call()
+	var old_back := pray._back
+	_check(pray._effects.is_empty(), "SSR gives no hint during charge")
+	pray._wait_tween.custom_step(0.41)
+	pray._wait_tween.custom_step(0.44)
+	_check(pray._effects.size() == 1 and old_back.scale == Vector2.ONE, "SSR glows on the back after charge")
+	pray._wait_tween.custom_step(0.011)
+	pray._wait_tween.custom_step(0.11)
+	_check(not pray._back and pray._effects.size() == 3 and _last_player().stream == Audio._streams[&"rarity_SSR"],
+		"SSR sound and burst start at the face swap")
+	pray._wait_tween.custom_step(0.54)
+	_check(not pray.closeup, "SSR waits for the burst")
+	pray._wait_tween.custom_step(0.011)
+	_check(pray.closeup != null, "SSR discovery follows the burst")
+	pray.closeup._finish()
+	pray.show_run_results({"draws": draws}, 5, 0, 0, 2, true)
+	pray.show_deck(["mspd"], {"mspd": 3}, "", "", "", 1)
+	pray._wait_tween.custom_step(0.19)
+	_check(not old_back.visible and pray._effects.is_empty() and pray._charge_player.pitch_scale == 2.0,
+		"again clears old effects and doubles charge pitch")
+	pray._wait_tween.custom_step(0.011)
+	_check(pray._effects.size() == 1 and not pray._charge_player.playing, "again glows after 0.2s")
+	pray.skip_presentation()
+	_check(pray.closeup != null and not pray._back and pray._effects.is_empty(), "skipping keeps discovery alone")
+	pray.closeup._finish()
+	_check(pray._change != null, "skipped discovery lands after close-up")
+	draws[0].rarity = "N"
 	draws[0].level = 1
 	for slot in [0, 2]:
 		draws[0].new = slot == 0
 		pray.show_run_results({"draws": draws}, 5, 0, slot, 0)
 		pray.show_deck(["mspd" if slot == 0 else "move"], {"mspd": 1, "move": 1}, "", "mspd" if slot == 2 else "", "mspd", 1)
+		pray._wait_tween.custom_step(0.41)
+		pray._wait_tween.custom_step(0.11)
+		pray._presenting.back().custom_step(0.16)
 		pray._wait_tween.custom_step(1.0)
 		if slot == 0:
 			_check(pray.closeup != null and not pray._flying, "first discovery waits for its close-up")
@@ -1250,6 +1321,7 @@ func _run_run_pray() -> void:
 	await _press_key(KEY_SPACE)
 	_check(mining.pray_window == window and get_tree().paused and mining.ash == Gacha.cost(1) and Audio.music == music,
 		"Space on a shown result pulls once more in the same window")
+	_check(window._charge_player.pitch_scale == 2.0, "Mining marks the repeat draw")
 	window.skip_presentation()
 	var at := Audio._next_player
 	await _press_key(KEY_ENTER)
@@ -1418,6 +1490,7 @@ func _run_deck() -> void:
 	var up_slot := -1
 	# 結果の窓に出たカードの id。上限のカードが出たかを見る。
 	var drawn_ids := func(pray: Pray) -> Array:
+		pray.skip_presentation()
 		return pray.get_node("%Results").find_children("*", "CardView", true, false).map(func(tile: CardView) -> String: return tile.get_meta("id"))
 	var maxed_drawn := false
 	for i in 60:
@@ -1428,7 +1501,6 @@ func _run_deck() -> void:
 		for slot in mining.deck.size():
 			if levels.has(mining.deck[slot]) and mining.cards[mining.deck[slot]] == levels[mining.deck[slot]] + 1:
 				up_slot = slot
-		window.skip_presentation()
 		var change := window._change.text if window._change else ""
 		window.close_results()
 		if up_slot >= 0:

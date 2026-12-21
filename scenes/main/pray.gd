@@ -3,7 +3,7 @@ extends Control
 ## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK・Esc・出し終えたあとの Enter で閉じて closed を出す。
 ## 「もう一度」か、出し終えて 0.3秒たったあとの Space で、閉じずに次の1枚を引く（again_pressed。0112）。
 ## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
-## 引いた1枚は弾んだあとに入る枠へ飛ぶ。ぶつかったら枠を更新し、上がった Lv・回数を枠の上に出す（0141）。
+## 引いた1枚は裏向きで震えてからめくれ（0142）、そのあとに入る枠へ飛ぶ。ぶつかったら枠を更新し、上がった Lv・回数を枠の上に出す（0141）。
 ## 見せている途中にクリック・Enter・Space でぶつかったところまで飛ばす。
 ## 重ねたカードの名前・Lv・効果は吹き出しに、枠の説明と知らせは下の帯に出す（0128）。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
@@ -24,6 +24,9 @@ const RARITY_COLORS: Dictionary[String, Color] = {
 	"N": Color("a7b0bb"), "R": Color("4aa8ff"), "SR": Color("b878ff"), "SSR": Color("ffc53d"),
 }
 const TILE_DELAY := 0.09
+const CHARGE_SECONDS := 0.4
+const FOLD_SECONDS := 0.1
+const OPEN_SECONDS := 0.15
 const POP_SECONDS := 0.25
 ## 「NEW」と上がった Lvの色（試作の --hot）。
 const TAG_COLOR := Color("ffe27a")
@@ -45,6 +48,8 @@ var _closing: Tween
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
+var _back: TextureRect
+var _charge_player := AudioStreamPlayer.new()
 ## 窓の下のホールド・デッキ・捨てる枠（show_deck で作る）。
 var hold_view: DeckView
 var deck_view: DeckView
@@ -96,6 +101,8 @@ var _again_x := 0.0
 
 
 func _ready() -> void:
+	_charge_player.bus = Audio.VOLUME_BUSES["se"]
+	add_child(_charge_player)
 	add_child(tip)
 	%ResultScroll.get_v_scroll_bar().value_changed.connect(tip.hide.unbind(1))
 	%OkButton.pressed.connect(_on_ok)
@@ -183,9 +190,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## 引いた結果を出す。窓の灰は払う前の数から、引いたあとの数へ数える。
-func show_run_results(result: Dictionary, ash_before: int, ash_after: int, to_slot: int, from_level: int) -> void:
+func show_run_results(result: Dictionary, ash_before: int, ash_after: int, to_slot: int, from_level: int, again := false) -> void:
 	_window_ash.show_value(ash_before)
-	show_results(result, to_slot, from_level)
+	show_results(result, to_slot, from_level, again)
 	if _opening:
 		await _opening.finished
 	_window_ash.count_to(ash_after)
@@ -458,7 +465,7 @@ func deny_again() -> void:
 		_deny_tween.tween_property(button, "position:x", _again_x + offset, 0.05)
 
 
-func show_results(result: Dictionary, to_slot := -1, from_level := 0) -> void:
+func show_results(result: Dictionary, to_slot := -1, from_level := 0, again := false) -> void:
 	# 開く演出の間は出し直すものがないので、開く演出を終わらせないよう番号だけ進める（0144）。
 	if _opening:
 		_run += 1
@@ -468,10 +475,11 @@ func show_results(result: Dictionary, to_slot := -1, from_level := 0) -> void:
 	_from_level = from_level
 	_again_wait = Rules.pray_again_seconds
 	for child in %Results.get_children():
+		child.hide()
 		child.queue_free()
 	_reset_hover()
 	var draws: Array[Dictionary] = result.draws
-	_show_tiles(draws)
+	_show_tiles(draws, again)
 	%ResultLayer.show()
 
 
@@ -490,11 +498,12 @@ func close_results() -> void:
 		await _closing.finished
 	%ResultLayer.hide()
 	for child in %Results.get_children():
+		child.hide()
 		child.queue_free()
 	closed.emit()
 
 
-func _show_tiles(draws: Array[Dictionary]) -> void:
+func _show_tiles(draws: Array[Dictionary], again := false) -> void:
 	var grid := GridContainer.new()
 	grid.columns = mini(draws.size(), 5)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -513,14 +522,45 @@ func _show_tiles(draws: Array[Dictionary]) -> void:
 		tile.pivot_offset = CardView.SIZE / 2.0
 		tile.scale = Vector2(0.3, 0.3)
 		tile.modulate.a = 0.0
+		if _destination >= 0:
+			tile.hide()
 		slots.append(slot)
 		tiles.append(tile)
-	_present_tiles(slots, tiles, draws)
+	_present_tiles(slots, tiles, draws, again)
 
 
-## カードを順に弾ませて出す。SSR は前ぶれを光らせてから出し、あとのカードは光が終わるまで待つ（0063）。
+func _charge(slot: Control, again: bool) -> void:
+	_back = TextureRect.new()
+	_back.texture = preload("res://images/cards/back.png")
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.pivot_offset = CardView.SIZE / 2.0
+	slot.add_child(_back)
+	_charge_player.stream = Audio._streams[&"pray_charge"]
+	_charge_player.pitch_scale = 2.0 if again else 1.0
+	_charge_player.play()
+	var seconds := CHARGE_SECONDS / _charge_player.pitch_scale
+	var steps := roundi(seconds * 30)
+	_wait_tween = create_tween()
+	for i in steps:
+		var offset := (3.0 if i % 2 == 0 else -3.0) * (i + 1) / steps
+		_wait_tween.tween_property(_back, "position:x", offset, seconds / steps)
+	await _wait_tween.finished
+	_wait_tween = null
+	_charge_player.stop()
+	if _back:
+		_back.position.x = 0.0
+
+
+func _remove_back() -> void:
+	if _back:
+		_back.hide()
+		_back.queue_free()
+		_back = null
+
+
+## ランの1枚はめくり、行き先のないカードは順に弾ませて出す。SSR は前ぶれを光らせてから出し、あとのカードは光が終わるまで待つ（0063）。
 ## 初めてのカードは着いたところで大写しを出し、閉じてから続ける（0084）。
-func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary]) -> void:
+func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary], again: bool) -> void:
 	var run := _run
 	_sequence = true
 	if _opening:
@@ -530,23 +570,33 @@ func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[
 	for i in draws.size():
 		var draw := draws[i]
 		var ssr: bool = draw.rarity == "SSR"
+		var flip := _destination >= 0
+		# 開く途中に飛ばしたら溜めない。溜めると裏が枠に残る（PR #247 のレビュー）。
+		if flip and _sequence:
+			await _charge(slots[i], again)
+			if run != _run:
+				return
 		if _sequence and ssr:
 			_glow(slots[i])
 			await _wait(SSR_GLOW_SECONDS)
 			if run != _run:
 				return
-		# 前ぶれの間に飛ばしたら、カードはもう出ている。
+		if _sequence and flip:
+			_wait_tween = create_tween()
+			_wait_tween.tween_property(_back, "scale:x", 0.0, FOLD_SECONDS)
+			await _wait_tween.finished
+			_wait_tween = null
+			if run != _run:
+				return
+			_remove_back()
 		if _sequence:
-			_pop(slots[i], tiles[i], draw)
+			_pop(slots[i], tiles[i], draw, flip)
+		var delay := OPEN_SECONDS if flip else (POP_SECONDS if _is_new(draw) else TILE_DELAY)
+		await _wait(BURST_SECONDS if ssr else delay)
+		if run != _run:
+			return
 		if _is_new(draw):
-			await _wait(BURST_SECONDS if ssr else POP_SECONDS)
-			if run != _run:
-				return
 			await _show_closeup(draw, tiles[i])
-			if run != _run:
-				return
-		else:
-			await _wait(BURST_SECONDS if ssr else (POP_SECONDS if _destination >= 0 else TILE_DELAY))
 			if run != _run:
 				return
 	if _destination >= 0:
@@ -639,12 +689,18 @@ func _cancel_result() -> void:
 			view.clear_impact()
 
 
-func _pop(slot: Control, tile: CardView, draw: Dictionary) -> void:
+func _pop(slot: Control, tile: CardView, draw: Dictionary, flip: bool) -> void:
 	Audio.play(StringName("rarity_" + draw.rarity))
 	if draw.rarity == "SR" or draw.rarity == "SSR":
 		_burst(slot, draw.rarity)
 	var tween := tile.create_tween()
 	_presenting.append(tween)
+	if flip:
+		tile.scale = Vector2(0, 1)
+		tile.modulate.a = 1.0
+		tile.show()
+		tween.tween_property(tile, "scale:x", 1.0, OPEN_SECONDS)
+		return
 	tween.tween_property(tile, "scale", Vector2.ONE, POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
 
@@ -678,16 +734,21 @@ func is_presenting() -> bool:
 ## 残りの見せ方を飛ばして、全部のカードをすぐ出す。初めてのカードの大写しは、このあと1枚ずつ出す。
 func skip_presentation() -> void:
 	_sequence = false
+	_charge_player.stop()
+	_remove_back()
 	for tween in _presenting:
 		if tween.is_valid():
 			tween.kill()
 	_presenting.clear()
 	for effect in _effects:
 		if is_instance_valid(effect):
+			effect.hide()
 			effect.queue_free()
 	_effects.clear()
 	$ResultLayer/Margin.position = Vector2.ZERO
 	for tile in %Results.find_children("*", "CardView", true, false):
+		if not tile.is_queued_for_deletion() and not closeup:
+			tile.show()
 		tile.scale = Vector2.ONE
 		tile.modulate.a = 1.0
 	# カードを出し終えてから並べる続きへ進める（大写しが持ち上げるカードを隠したままにするため）。

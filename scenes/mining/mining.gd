@@ -329,7 +329,7 @@ func _pray_again(by_button: bool) -> void:
 		Audio.play(&"menu_select")
 	# 捨てる枠に残したカードは、次を引く前に捨てる（0127）。効果を当て直すのは窓を閉じたとき。
 	discard.clear()
-	_draw_card()
+	_draw_card(true)
 
 
 ## 灰が足りないか、デッキで全部のカードが上限で引けるカードがない（#175）。
@@ -353,7 +353,7 @@ func _maxed() -> Array[String]:
 
 ## 灰を払って1枚引き、結果の窓に出す。デッキかホールドにあれば Lv が上がる。なければ空き枠の左から入れ、いっぱいなら捨てる枠に置く。
 ## ランに効かせるのは窓を閉じたとき（0127）。
-func _draw_card() -> void:
+func _draw_card(again := false) -> void:
 	var ash_before := ash
 	var result := Gacha.pull(cards.merged(held), 1, rng, _pulls, _got_rare, _maxed(), "SR" if pray_window.pray_plus else "N")
 	_pulls += 1
@@ -381,7 +381,7 @@ func _draw_card() -> void:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
 	_show_ash()
-	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level)
+	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level, again)
 	pray_window.dim_again(ash < _pray_cost(pray_window.pray_plus))
 	_show_deck()
 
