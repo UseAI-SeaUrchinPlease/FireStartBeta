@@ -1167,10 +1167,24 @@ func _run_run_pray() -> void:
 	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
 	mining.pray_window.skip_presentation()
 	var window := mining.pray_window
-	# 出し終えて 0.3秒は、連打の Space でもう一度を引かない（0112）。
+	# 出し終えてしばらく（Rules.pray_again_seconds）は、連打の Space でもう一度を引かない（0112、0147）。
 	await _press_key(KEY_SPACE)
 	_check(mining.pray_window == window and mining.ash == Gacha.cost(1) * 2, "Space right after the result shows does not pull again")
-	await get_tree().create_timer(Pray.AGAIN_SECONDS + 0.05).timeout
+	await get_tree().create_timer(Rules.pray_again_seconds + 0.05).timeout
+	# 押しっぱなしのキーの繰り返しは、待ちが明けても引かない（0147）。
+	var held := InputEventKey.new()
+	held.keycode = KEY_SPACE
+	held.physical_keycode = KEY_SPACE
+	held.pressed = true
+	held.echo = true
+	Input.parse_input_event(held)
+	await get_tree().process_frame
+	held = held.duplicate()
+	held.pressed = false
+	held.echo = false
+	Input.parse_input_event(held)
+	await get_tree().process_frame
+	_check(mining.pray_window == window and mining.ash == Gacha.cost(1) * 2, "holding Space down does not pull again")
 	var music := Audio.music
 	await _press_key(KEY_SPACE)
 	_check(mining.pray_window == window and get_tree().paused and mining.ash == Gacha.cost(1) and Audio.music == music,
@@ -1658,7 +1672,7 @@ func _run_result_keys() -> void:
 	var space := InputEventAction.new()
 	space.action = "pray"
 	space.pressed = true
-	await get_tree().create_timer(Pray.AGAIN_SECONDS + 0.05).timeout
+	await get_tree().create_timer(Rules.pray_again_seconds + 0.05).timeout
 	pray._input(space)
 	_check(again[0] == 1 and closed[0] == 1, "Space asks for one more pull on a shown result")
 	pray.show_deck(deck, {}, "", "", "", 1)
