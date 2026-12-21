@@ -7,6 +7,7 @@ func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
 	_run_card_table()
 	_run_card_sheet()
+	_run_backdrop()
 	_check(Rules.EMBER_HEAT == 10.0 and Rules.EMBER_DIG_SECONDS == 2.0, "the ember gives ten heat in two seconds")
 	_check(Rules.dig_seconds[Rules.Block.HARD] == 10.0 and Rules.heat[Rules.Block.HARD] == 10.0, "a hard block takes ten seconds and gives ten heat")
 	var ember_board := Board.new()
@@ -410,6 +411,33 @@ func _run_hard_walls() -> void:
 		for i: int in found[1] + 1:
 			cells = generator.column(i)
 		_check(cells[found[2]] == Rules.Block.STONE, "seed %d leaves a way through the hard blocks" % found[0])
+
+
+## ラン画面の上の景色（#128）。近い層ほど速く流れ、scroll_x が止まれば止まり、絵の幅で切れ目なく巻き戻る。
+func _run_backdrop() -> void:
+	var backdrop := Backdrop.new()
+	backdrop.scroll_to(0.0, 640.0)
+	var start: Array[float] = []
+	for sprite in backdrop._sprites:
+		start.append(sprite.region_rect.position.x)
+	backdrop.scroll_to(100.0, 640.0)
+	var moved: Array[float] = []
+	for i in backdrop._sprites.size():
+		moved.append(backdrop._sprites[i].region_rect.position.x - start[i])
+	_check(moved[0] > 0.0 and moved[0] < moved[1] and moved[1] < moved[2] and moved[2] < 100.0, "nearer backdrop layers scroll faster, all slower than the board")
+	backdrop.scroll_to(100.0, 640.0)
+	var still := true
+	for i in backdrop._sprites.size():
+		still = still and backdrop._sprites[i].region_rect.position.x - start[i] == moved[i]
+	_check(still, "the backdrop stays put while scroll_x does not change")
+	var wraps := true
+	for i in backdrop._sprites.size():
+		var sprite: Sprite2D = backdrop._sprites[i]
+		var rate: float = Backdrop.LAYERS[i].rate
+		backdrop.scroll_to(sprite.texture.get_width() / rate, 640.0)
+		wraps = wraps and sprite.region_rect.position.x == 0.0 and sprite.region_rect.size == Vector2(640, sprite.texture.get_height())
+	_check(wraps, "each backdrop layer loops back after one picture width")
+	backdrop.free()
 
 
 ## 全カードの一覧の画像（0148）。カードを足したり、名前・レア度・絵を変えたりしたら、作り直すまで落ちる。
