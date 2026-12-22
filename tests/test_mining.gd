@@ -1377,6 +1377,8 @@ func _run_deck() -> void:
 		and started.get_node("%Player").speed == Rules.player_speed and started._meteor_wait == 0.0,
 		"a run from the title starts with an empty deck and the saved cards do not work")
 	_skip_ember(started)
+	# 図鑑にもう高い Lv である移動速度・流星群を引くと保存しないので、下の「保存した」が確かめられない。それ以外を引く種にする（#266）。
+	started.rng.seed = 2
 	started.pray()
 	var found: String = started.deck[0]
 	var on_disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
