@@ -1,10 +1,13 @@
 class_name Effects
 extends Node2D
-## 壊れたマスの白い光（0161）、広がって消える光の輪（爆裂・フェーズクリアなど）、流星、ドリル中の範囲の枠、カーソルの周りの採掘範囲の線。輪の位置は Mining のローカル座標。
-## 流星と枠は盤面のローカル座標で持ち、origin（盤面の位置）を足して描く。
+## 壊れたブロックの膨らみと破片（0161）、広がって消える光の輪（爆裂・フェーズクリアなど）、流星、ドリル中の範囲の枠、カーソルの周りの採掘範囲の線。輪の位置は Mining のローカル座標。
+## 壊れたマスと流星と枠は盤面のローカル座標で持ち、origin（盤面の位置）を足して描く。
 
-const FLASH_SECONDS := 0.08
-const FLASH_COLOR := Color.WHITE
+const POP_SECONDS := 0.08
+const POP_GROW := 0.3
+const DEBRIS_SECONDS := 0.4
+const DEBRIS_COUNT := 7
+const DEBRIS_GRAVITY := 700.0
 const WIDTH := 3.0
 const SEGMENTS := 48
 const METEOR_COLOR := Color("ffb347")
@@ -31,9 +34,10 @@ const OUTLINE_COLOR := Color("7df9ff")
 const RANGE_COLOR := Color(1, 1, 1, 0.5)
 const RANGE_WIDTH := 2.0
 
-var flashes: Array[Dictionary] = []
-var _flash_frame := -1
-var _first_new_flash := 0
+static var _avg_colors: Dictionary = {}
+var breaks: Array[Dictionary] = []
+var _break_frame := -1
+var _first_new_break := 0
 var origin := Vector2.ZERO
 ## ドリル中に囲むマス（盤面のローカル座標の四角）。
 var outline: Array[Rect2] = []
@@ -45,16 +49,12 @@ var _meteors: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
 
 
-func flash(cell: Vector2i) -> void:
-	if _flash_frame != Engine.get_process_frames():
-		_flash_frame = Engine.get_process_frames()
-		_first_new_flash = flashes.size()
-	flashes.append({"cell": cell, "t": 0.0})
+func break_fx(cell: Vector2i, block: Rules.Block) -> void:
+	if _break_frame != Engine.get_process_frames():
+		_break_frame = Engine.get_process_frames()
+		_first_new_break = breaks.size()
+	breaks.append({"cell": cell, "t": 0.0, "block": block})
 	queue_redraw()
-
-
-func _flash_color(t: float) -> Color:
-	return Color(FLASH_COLOR, 1.0 - t / FLASH_SECONDS)
 
 
 func ring(center: Vector2, radius: float, color: Color, seconds: float) -> void:
@@ -67,11 +67,11 @@ func meteor(target: Vector2, delay: float, seconds: float, on_hit: Callable) -> 
 
 
 func _process(delta: float) -> void:
-	# このフレームで足した光は、まず不透明度 1 で描く。
-	var count := _first_new_flash if _flash_frame == Engine.get_process_frames() else flashes.size()
+	# このフレームで足した演出は、まず t = 0 で描く。
+	var count := _first_new_break if _break_frame == Engine.get_process_frames() else breaks.size()
 	for i in count:
-		flashes[i].t += delta
-	flashes.assign(flashes.filter(func(f: Dictionary) -> bool: return f.t < FLASH_SECONDS))
+		breaks[i].t += delta
+	breaks.assign(breaks.filter(func(f: Dictionary) -> bool: return f.t < DEBRIS_SECONDS))
 	for ring_data in _rings:
 		ring_data.t += delta
 	_rings.assign(_rings.filter(func(ring_data: Dictionary) -> bool: return ring_data.t < ring_data.seconds))
@@ -89,9 +89,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	for f in flashes:
-		var at := origin + Vector2(f.cell) * Board.CELL
-		draw_rect(Rect2(at, Vector2.ONE * Board.CELL), _flash_color(f.t))
+	for f in breaks:
+		_draw_break(f)
 	for ring_data in _rings:
 		var k: float = ring_data.t / ring_data.seconds
 		var color: Color = ring_data.color
@@ -164,6 +163,51 @@ static func trail_dots(head: Vector2) -> Array[Vector2]:
 ## 落ちる点（盤面のローカル座標）が入るマスの真ん中。予告のかぎはここを囲む（壊れる 3×3 の真ん中のマス）。
 static func bracket_center(target: Vector2) -> Vector2:
 	return ((target / Board.CELL).floor() + Vector2(0.5, 0.5)) * Board.CELL
+
+
+static func _avg_color(block: Rules.Block) -> Color:
+	if not _avg_colors.has(block):
+		var image: Image = Board.TEXTURES[block].get_image().get_region(Rect2i(Board.TEXTURE_REGIONS[block]))
+		image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		_avg_colors[block] = image.get_pixel(0, 0)
+	return _avg_colors[block]
+
+
+static func _pop_side(k: float) -> float:
+	return roundf(Board.CELL * (1.0 + POP_GROW * (1.0 - pow(1.0 - k, 2.0))))
+
+
+## 膨らむ絵の四角。POP_SECONDS を過ぎたら空の四角（描かない）。
+static func _pop_rect(center: Vector2, t: float) -> Rect2:
+	if t >= POP_SECONDS:
+		return Rect2()
+	var side := _pop_side(t / POP_SECONDS)
+	return Rect2((center - Vector2.ONE * side / 2.0).round(), Vector2.ONE * side)
+
+
+static func _debris_position(center: Vector2, velocity: Vector2, t: float) -> Vector2:
+	var p := center + velocity * t + Vector2(0, 0.5 * DEBRIS_GRAVITY * t * t)
+	return (p / DOT).floor() * DOT
+
+
+func _draw_break(f: Dictionary) -> void:
+	var center := origin + (Vector2(f.cell) + Vector2.ONE * 0.5) * Board.CELL
+	var t: float = f.t
+	var block: Rules.Block = f.block
+	var rect := _pop_rect(center, t)
+	if rect.has_area():
+		draw_texture_rect_region(Board.TEXTURES[block], rect, Board.TEXTURE_REGIONS[block], Color(1.3, 1.3, 1.3, 1.0 - t / POP_SECONDS))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(f.cell)
+	var base := _avg_color(block)
+	for i in DEBRIS_COUNT:
+		var angle := -PI / 2.0 + rng.randf_range(-1.3, 1.3)
+		var speed := rng.randf_range(70.0, 150.0)
+		var velocity := Vector2.from_angle(angle) * speed
+		var p := _debris_position(center, velocity, t)
+		var color := base.lightened(0.35) if i % 2 == 0 else base
+		color.a = clampf(2.0 * (1.0 - t / DEBRIS_SECONDS), 0.0, 1.0)
+		draw_rect(Rect2(p, Vector2(DOT, DOT)), color)
 
 
 ## 着弾から k（0〜1）進んだときの、飛び散る点の左上。3px の格子にそろえる。

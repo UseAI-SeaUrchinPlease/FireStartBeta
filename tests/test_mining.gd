@@ -80,9 +80,10 @@ func _run_ember() -> void:
 	_check(board.progress_at(cell) == 0.25, "the ember recovers after the normal delay")
 	mining.step(1.5, Vector2.ZERO, cell)
 	_check(board.progress_at(cell) == 1.75, "speed cards do not shorten the dig")
-	_check(mining._effects.flashes.is_empty(), "partial digging does not flash")
+	_check(mining._effects.breaks.is_empty(), "partial digging has no break effect")
 	mining.step(0.25, Vector2.ZERO, cell)
-	_check(mining._effects.flashes.size() == 1 and mining._effects.flashes[0].cell == cell, "the ember flashes on breaking")
+	_check(mining._effects.breaks.size() == 1 and mining._effects.breaks[0].cell == cell
+		and mining._effects.breaks[0].block == Rules.Block.EMBER, "the ember has a break effect")
 	before[cell.x][cell.y] = Rules.Block.EMPTY
 	_check(board._columns == before and not mining._ember.visible and mining._combo == 0 and mining._streak == 0.0, "only the ember breaks")
 	var piece: Shards = mining.get_node("Ui/EmberShards").get_child(0)
@@ -101,32 +102,37 @@ func _run_ember() -> void:
 	Rules.base_scroll_speed = speed
 
 
-func _run_flashes() -> void:
+func _run_breaks() -> void:
 	await get_tree().process_frame
 	var mining := _start()
 	var effects := mining._effects
 	effects.set_process(false)
 	var board := mining._board
 	var cell := _block_cell(board, 5)
+	var block := board.block_at(cell)
 	board.break_block(cell)
-	_check(effects.flashes.size() == 1 and effects.flashes[0].cell == cell, "a broken block flashes at its cell")
+	_check(effects.breaks.size() == 1 and effects.breaks[0].cell == cell and effects.breaks[0].block == block, "the effect keeps the broken block and cell")
 	board.break_block(cell)
-	_check(effects.flashes.size() == 1, "an empty cell does not flash")
-	effects._process(Effects.FLASH_SECONDS)
-	_check(effects.flashes.size() == 1 and effects._flash_color(effects.flashes[0].t) == Color.WHITE, "a new flash starts opaque even on a long frame")
+	_check(effects.breaks.size() == 1, "an empty cell adds no effect")
+	effects._process(0.4)
+	_check(effects.breaks.size() == 1 and effects.breaks[0].t == 0.0, "a new break starts at zero even on a long frame")
 	await get_tree().process_frame
-	effects._process(Effects.FLASH_SECONDS / 2.0)
-	_check(effects.flashes.size() == 1 and effects._flash_color(effects.flashes[0].t).a == 0.5, "a flash is half opaque halfway through")
-	effects._process(Effects.FLASH_SECONDS / 2.0)
-	_check(effects.flashes.is_empty() and effects._flash_color(Effects.FLASH_SECONDS).a == 0.0, "a flash fades out and expires")
+	effects._process(0.08)
+	_check(effects.breaks.size() == 1 and effects.breaks[0].t == Effects.POP_SECONDS, "only debris remains after 0.08 seconds")
+	effects._process(0.32)
+	_check(effects.breaks.is_empty(), "debris expires after 0.4 seconds")
+	_check(Effects._pop_rect(Vector2(16, 16), 0.0) == Rect2(0, 0, 32, 32) and not Effects._pop_rect(Vector2(16, 16), Effects.POP_SECONDS).has_area(),
+		"the pop starts at the cell and is not drawn after 0.08 seconds")
+	_check(Effects._pop_side(0.0) == 32 and Effects._pop_side(0.5) == 39 and Effects._pop_side(0.999) == 42, "the pop eases out to 1.3 times the cell size")
+	_check(Effects._debris_position(Vector2(16, 16), Vector2(50, -100), 0.2) == Vector2(24, 9), "debris follows gravity and snaps to the 3px grid")
 	for x in range(6, 10):
 		board.break_block(_block_cell(board, x))
-	_check(effects.flashes.size() == 4, "all four simultaneous breaks flash")
+	_check(effects.breaks.size() == 4, "all four simultaneous breaks have effects")
 	mining.queue_free()
 
 
 func _run() -> void:
-	await _run_flashes()
+	await _run_breaks()
 	await _run_ember()
 	_run_scroll_teleport()
 	var mining := _start()

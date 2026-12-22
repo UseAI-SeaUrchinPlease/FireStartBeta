@@ -942,7 +942,7 @@ func _hovered_cell() -> Vector2i:
 
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
-	_effects.flash(cell)
+	_effects.break_fx(cell, block)
 	Audio.play(Audio.BREAK_SOUNDS[block])
 	if block == Rules.Block.EMBER:
 		_ember.hide()
