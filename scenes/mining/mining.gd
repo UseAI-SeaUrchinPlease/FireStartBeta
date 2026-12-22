@@ -173,7 +173,7 @@ var picked := false
 var _band := TuningBand.new()
 
 @onready var _board: Board = %Board
-## 上の領域の坑道の景色（#128、試作）。盤面より奥に描く。
+## 上の領域と盤面の後ろの坑道の景色（#128、#264）。盤面より奥に描く。
 var _backdrop := Backdrop.new()
 @onready var _player: Player = %Player
 @onready var _campfire: Campfire = %Campfire
