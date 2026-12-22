@@ -3074,12 +3074,14 @@ func _run_pause_button() -> void:
 	var button := hud.pause_button
 	var time_label: Label = mining.get_node("%TimeLabel")
 	await get_tree().process_frame
-	var font := time_label.get_theme_font(&"font")
-	var widest := font.get_string_size("残り 99秒", HORIZONTAL_ALIGNMENT_LEFT, -1, time_label.get_theme_font_size(&"font_size")).x
-	_check(button.get_global_rect().end.x <= time_label.get_global_rect().end.x - widest
-		and button.get_global_rect().position.y < time_label.get_global_rect().get_center().y
-		and button.get_global_rect().end.y > time_label.get_global_rect().get_center().y,
-		"the pause button sits left of the longest time text, on the time row")
+	var top_right: Control = hud.get_node("TopRight")
+	var rect := button.get_global_rect()
+	var time_rect := time_label.get_global_rect()
+	_check(rect.end.x == get_viewport().get_visible_rect().size.x - 8 and rect.position.y == 8,
+		"the pause button sits 8px from the top-right corner")
+	_check(top_right.offset_top == 44
+		and absf(time_rect.position.y - (rect.end.y + Hud.PAUSE_BELOW_GAP)) <= 1 and absf(time_rect.end.x - rect.end.x) <= 1,
+		"the time column starts 4px below the pause button and aligns with its right edge")
 	_check(button.focus_mode == Control.FOCUS_NONE and is_equal_approx(button.modulate.a, Hud.PAUSE_ALPHA), "the pause button is faint and takes no focus")
 	button.mouse_entered.emit()
 	_check(button.modulate.a == 1.0, "hovering the pause button makes it solid")
@@ -3087,7 +3089,9 @@ func _run_pause_button() -> void:
 	var top := button.offset_top
 	hud.shift_for_band(true)
 	_check(button.offset_top == top + TuningBand.HEIGHT, "the pause button moves down with the tuning band")
+	_check(top_right.offset_top == 44 + TuningBand.HEIGHT, "the time column moves down with the tuning band")
 	hud.shift_for_band(false)
+	_check(button.offset_top == 8 and top_right.offset_top == 44, "the pause button and time column return when the band hides")
 	var at := button.get_global_transform_with_canvas() * (button.size / 2.0)
 	for pressed in [true, false]:
 		var click := InputEventMouseButton.new()
