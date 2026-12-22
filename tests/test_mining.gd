@@ -423,9 +423,18 @@ func _run_text_tiers() -> void:
 	screen.queue_free()
 	var zukan: Zukan = ZUKAN.instantiate()
 	add_child(zukan)
-	var note: Label = zukan.get_node("%DetailLabel")
+	var note: RichTextLabel = zukan.get_node("%DetailLabel")
 	_check(zukan.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
-	_check(note.get_theme_font_size("font_size") == 12 and is_equal_approx(note.get_theme_color("font_color").a, 0.6), "a note is 12 and faint")
+	_check(note.get_theme_font_size("normal_font_size") == 12 and is_equal_approx(note.get_theme_color("default_color").a, 0.6), "a note is 12 and faint")
+	# 文の中にアイコンを入れる RichTextLabel も、本文の色は Label と同じ（0152）。
+	var rich := RichTextLabel.new()
+	var plain := Label.new()
+	add_child(rich)
+	add_child(plain)
+	_check(rich.get_theme_color("default_color") == plain.get_theme_color("font_color") and plain.get_theme_color("font_color") != Color.WHITE, "rich text uses the body colour")
+	_check(rich.get_theme_constant("line_separation") == plain.get_theme_constant("line_spacing"), "rich text keeps the label line spacing")
+	rich.free()
+	plain.free()
 	zukan.queue_free()
 	# カードの絵の中の文字は絵の一部なので、本文の色にしない。
 	var card := CardView.new().setup(Cards.find("drill"), 1)
@@ -590,7 +599,7 @@ func _run_game_over() -> void:
 	# デッキの枠に重ねると、その枠のカードの吹き出し（0103）。空き枠と枠の外では消す。
 	var view: DeckView = cells[3]
 	view.hover(view.slot_rect(1).position + Vector2(5.0, 5.0))
-	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
 	_check(screen.tip.visible and deck_tip == ["ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
 	view.hover(view.slot_rect(2).position + Vector2(5.0, 5.0))
 	_check(not screen.tip.visible, "an empty slot shows no tip")
@@ -2199,7 +2208,7 @@ func _run_zukan_sections() -> void:
 		"the book chooses no card with the keyboard (0083)")
 	# 吹き出し（0103）: 見つけたカードに重ねると、届いた最高 Lv の名前と効果。見つけていないカードは出さない。
 	tiles["drill"].mouse_entered.emit()
-	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
 	_check(zukan.tip.visible and tip_text == ["ドリルラッシュ Lv2", Cards.describe("drill", 2)], "a found card shows its best level in a tip")
 	_check(zukan.tip.get_global_rect().end.x <= zukan.get_viewport_rect().size.x and zukan.tip.get_global_rect().end.y <= zukan.get_viewport_rect().size.y,
 		"the tip stays on the screen")
@@ -2649,7 +2658,7 @@ func _run_cards() -> void:
 		"the pause window lines up the ability icons from the rarest, with their level")
 	_check(not menu.tip.visible, "no tip shows until the mouse is on an icon")
 	icons[0].mouse_entered.emit()
-	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
 	_check(menu.tip.visible and tip_text == ["祝福 Lv2", Cards.describe("bless", 2)]
 		and menu.tip.get_child(0).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"],
 		"hovering an icon shows its name, level and effect in the rarity colour")

@@ -93,10 +93,14 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 	var rarity := Label.new()
 	rarity.text = "%s　%s" % [info.rarity, level]
 	rarity.add_theme_color_override("font_color", color)
-	var effect := Label.new()
-	effect.text = Cards.describe(drawn.id, drawn.level)
+	var effect := RichTextLabel.new()
+	effect.bbcode_enabled = true
+	effect.fit_content = true
+	effect.scroll_active = false
+	effect.text = Cards.rich_text(Cards.describe(drawn.id, drawn.level), 20)
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	effect.custom_minimum_size = Vector2(TEXT_WIDTH, 0)
+	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for label in [name_label, rarity, effect]:
 		_text.add_child(label)
 	_text.add_theme_constant_override("separation", 8)

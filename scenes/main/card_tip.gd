@@ -7,9 +7,11 @@ extends PanelContainer
 ## 効果の文の幅（px）と、重ねた所との間（px）。
 const WIDTH := 200.0
 const GAP := 4.0
+## 説明文の中に出すカードのアイコンの大きさ（px）。
+const ICON_SIZE := 14
 
 var _name := Label.new()
-var _effect := Label.new()
+var _effect := RichTextLabel.new()
 
 
 func _init() -> void:
@@ -22,7 +24,10 @@ func _init() -> void:
 	add_child(column)
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_name)
-	_effect.theme_type_variation = &"Note"
+	_effect.theme_type_variation = &"NoteRich"
+	_effect.bbcode_enabled = true
+	_effect.fit_content = true
+	_effect.scroll_active = false
 	_effect.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_effect.custom_minimum_size = Vector2(WIDTH, 0)
 	_effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,7 +40,7 @@ func show_card(id: String, lv: int, rect: Rect2) -> void:
 	var card := Cards.find(id)
 	_name.text = "%s %s" % [card.name, Cards.level_text(id, lv)]
 	_name.add_theme_color_override("font_color", Pray.RARITY_COLORS[card.rarity])
-	_effect.text = Cards.describe(id, lv)
+	_effect.text = Cards.rich_text(Cards.describe(id, lv), ICON_SIZE)
 	reset_size()
 	show()
 	var screen := get_viewport_rect().size
