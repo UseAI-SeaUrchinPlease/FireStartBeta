@@ -112,10 +112,15 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_detail")
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="DetailLabel" type="Label" parent="Detail/Panel/Column"]
+[node name="DetailLabel" type="RichTextLabel" parent="Detail/Panel/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Note"
+mouse_filter = 2
+theme_type_variation = &"NoteRich"
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+autowrap_mode = 0
 size_flags_vertical = 3
 
 [node name="CloseButton" type="Button" parent="Detail/Panel/Column"]

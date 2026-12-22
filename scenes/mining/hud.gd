@@ -1,9 +1,9 @@
 class_name Hud
 extends Control
-## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上に 残り秒数とその下の減っていくゲージ・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
+## 上の真ん中の焚き火の下に 温度 / 目標温度（0102）、右上の一時停止のボタンの下に残り秒数とその下の減っていくゲージ・フェーズ・スクロール倍率。フェーズクリアやカードの発動で大きな文字を流す。
 ## 大きな文字（0075）は右の外から左の外へ流す。PHASE は真ん中で一瞬止め、いちばん手前に出す。
 ## カードの発動は止まらず真ん中のあたりで半分の速さになり、流れている途中に次が来たら少し下にずらして重ねる。
-## 残り秒数の左に一時停止のボタン「II」（0085）。デッキの枠の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0115）。左上にホールドの枠（#195）と、その右にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
+## 右上の角に一時停止のボタン「II」（0085、0159）。デッキの枠の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0115）。左上にホールドの枠（#195）と、その右にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の文字を揺らす。段 2 で画面の縁も脈打つ。警告の間は残り秒数のゲージも赤い（0113）。
 
 ## 警告の赤（キャラの挟まれと同じ）。
@@ -22,8 +22,8 @@ const EDGE_MAX := 0.45
 ## 一時停止のボタンの大きさ（px）と、ふだんの不透明度。マウスを重ねると 1 に戻す。
 const PAUSE_SIZE := 28.0
 const PAUSE_ALPHA := 0.6
-## ボタンと残り秒数の一番長い文字とのすき間（px）。
-const PAUSE_GAP := 6.0
+## 一時停止のボタンとその下の残り秒数の列とのすき間（px）。
+const PAUSE_BELOW_GAP := 4.0
 ## 大きな文字の上端（px）と、PHASE の入る・止まる・出る秒数、カードの発動の流れる秒数。
 const BANNER_Y := 56.0
 const PHASE_IN := 0.25
@@ -40,6 +40,8 @@ const FLASH_SECONDS := 0.25
 const STACK_ROWS := 2
 ## PRAY のボタンの高さと、デッキの枠とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
 const PRAY_HEIGHT := 44.0
+## 2段の中身が高さ 40px（赤い帯のとき）でも枠からはみ出さない灰の絵の大きさ（#276）。
+const PRAY_ASH_SIZE := 16
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
 const DENY_SHAKE := 4.0
@@ -112,14 +114,10 @@ func _ready() -> void:
 	pause_button.pressed.connect(pause_pressed.emit)
 	pause_button.mouse_entered.connect(func() -> void: pause_button.modulate.a = 1.0)
 	pause_button.mouse_exited.connect(func() -> void: pause_button.modulate.a = PAUSE_ALPHA)
-	# 桁で動かないよう、残り秒数の一番長い文字（2桁）の左に置く。
-	var font := _time_label.get_theme_font(&"font")
-	var widest := font.get_string_size("残り %d秒" % WIDEST_SECONDS, HORIZONTAL_ALIGNMENT_LEFT, -1, _time_label.get_theme_font_size(&"font_size")).x
-	pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	pause_button.offset_right = _top_right.offset_right - widest - PAUSE_GAP
-	pause_button.offset_left = pause_button.offset_right - PAUSE_SIZE
 	add_child(pause_button)
 	# ゲージは残り秒数の一番長い文字と同じ幅で、右端をそろえる。
+	var font := _time_label.get_theme_font(&"font")
+	var widest := font.get_string_size("残り %d秒" % WIDEST_SECONDS, HORIZONTAL_ALIGNMENT_LEFT, -1, _time_label.get_theme_font_size(&"font_size")).x
 	_time_gauge.custom_minimum_size.x = widest
 	var back := StyleBoxFlat.new()
 	back.bg_color = GAUGE_BACK
@@ -171,8 +169,8 @@ func _make_pray_button() -> void:
 	_pray_price.theme_type_variation = &"Number"
 	_pray_price.text = " / %d" % Gacha.cost(1)
 	_pray_price.add_theme_font_size_override("font_size", 14)
-	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, 20))
-	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, 20))
+	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, PRAY_ASH_SIZE))
+	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, PRAY_ASH_SIZE))
 	pray_button.pressed.connect(pray_pressed.emit)
 	pray_plus_button.pressed.connect(pray_plus_pressed.emit)
 	pray_plus_button.hide()
@@ -185,7 +183,7 @@ func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) 
 	add_child(button)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", -2)
+	column.add_theme_constant_override("separation", -5)
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(column)
@@ -265,9 +263,12 @@ func shift_for_band(shown: bool) -> void:
 	_place_pray_button()
 
 
-## 残り秒数の行と上下の真ん中をそろえる。
+## 右上の角に置き、下の残り秒数の列と右端をそろえる（0159）。
 func _place_pause_button() -> void:
-	pause_button.offset_top = _top_right.offset_top + (_time_label.get_combined_minimum_size().y - PAUSE_SIZE) / 2.0
+	pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.offset_right = _top_right.offset_right
+	pause_button.offset_left = pause_button.offset_right - PAUSE_SIZE
+	pause_button.offset_top = 8.0 + _band_shift
 	pause_button.offset_bottom = pause_button.offset_top + PAUSE_SIZE
 
 

@@ -49,13 +49,14 @@ const BLAST_COLOR := Color("ffb347")
 const FREEZE_COLOR := Color("9fe8ff")
 const RAIN_COLOR := Color("6ff3ff")
 const SHAKE_DECAY := 30.0
+const FIRST_DELAY := 0.5
 const METEOR_SECONDS := 0.5
 const METEOR_STAGGER := 0.12
 const ERUPT_COLOR := Color("ff7a1a")
 const REVIVE_COLOR := Color("ffb347")
 ## 黄金時代のあいだ、どの素材もこの温度より低くならない。
 const GOLDEN_HEAT := 10.0
-## 錬金術でダイヤが上がる先の温度。
+## 錬金術でダイヤとの差を求める基準の温度。
 const ALCHEMY_TOP_HEAT := 15.0
 ## 不死鳥で温度不足から戻ったときの残り時間（試作）。
 const REVIVE_SECONDS := 15.0
@@ -240,8 +241,8 @@ func _ready() -> void:
 		$Ui.add_child(intro)
 
 
-## カードが変わったら（ランの始めと PRAY の結果の窓を閉じたとき）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
-## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
+## カードが変わったら、毎フレームは読まない効果を当て直す。old は変わる前のカード。
+## 延長は今のフェーズの残りにも足す。時間で発動するカードは、新しく入ったときと Lv が上がったときに最初の待ちを短くする。
 ## 盤面の素材の率はこれから作る列から効く。
 func _apply_cards(old: Dictionary) -> void:
 	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
@@ -257,6 +258,18 @@ func _apply_cards(old: Dictionary) -> void:
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
 	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
 	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
+	# 流れる文字は2段。3枚目が出るまでに1段目を空けるため、表示時間の半分ずつずらす。
+	var delay := FIRST_DELAY
+	if Cards.level(cards, "freeze") > Cards.level(old, "freeze"):
+		_freeze_wait = minf(minf(_freeze_wait, delay), Cards.freeze_interval(cards))
+		delay += Hud.CARD_SECONDS / 2.0
+	if Cards.level(cards, "meteor") > Cards.level(old, "meteor"):
+		_meteor_wait = minf(minf(_meteor_wait, delay), Cards.meteor_interval(cards))
+		delay += Hud.CARD_SECONDS / 2.0
+	if Cards.level(cards, "golden") > Cards.level(old, "golden"):
+		_golden_wait = minf(minf(_golden_wait, delay), Cards.golden_interval(cards))
+	if Cards.level(cards, "magnet") > Cards.level(old, "magnet"):
+		_magnet_wait = minf(minf(_magnet_wait, FIRST_DELAY), Cards.magnet_interval(cards))
 	# 入れ替えで外れたら、発動中の効果もその場で消す（#172）。もう落ちている隕石はそのまま落とす。
 	if Cards.level(cards, "golden") == 0:
 		_golden_left = 0.0
@@ -267,7 +280,7 @@ func _apply_cards(old: Dictionary) -> void:
 		_drill_count = 0
 
 
-## 時間で発動するカードの待ち。入ったら間隔を丸ごと待ち、外れたら 0、入ったままなら今の待ちを続ける。
+## 最初の待ちを短くする前の値。入ったら間隔を返し、外れたら 0、入ったままなら今の待ちを続ける。
 func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 	if interval <= 0.0:
 		return 0.0
@@ -302,6 +315,7 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 	if by_button:
 		Audio.play(&"menu_select")
 	_glow_slots.clear()
+	_streak = 0.0
 	pray_window = PRAY.instantiate()
 	pray_window.pray_plus = plus
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
@@ -698,7 +712,7 @@ func momentum() -> float:
 
 ## 採掘速度の倍率（採掘速度と連続採掘のカード）。
 func dig_rate() -> float:
-	return Cards.dig_speed(cards) * (1.0 + minf(Cards.streak_cap(cards), 0.1 * _streak))
+	return Cards.dig_speed(cards) * (1.0 + Cards.streak_cap(cards) * minf(1.0, _streak / 20.0))
 
 
 ## 見えている列のどこかのブロックをダイヤに変える（カード「ダイヤの雨」）。
@@ -781,6 +795,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 		# 周期が来てもブロックが少なければ保留し、割合が上がった時点で止める。次の周期は止めた時刻から。
 		if _freeze_wait <= 0.0 and ratio >= Rules.freeze_start_ratio:
 			_freeze_wait = Cards.freeze_interval(cards)
+			_streak = 0.0
 			_freeze_left = Cards.freeze_seconds(cards)
 			_hud.show_banner("FREEZE", "スクロール停止")
 			_announce("freeze")
@@ -883,6 +898,7 @@ func _revive_caught() -> void:
 	for x in range(column - 1, column + 4):
 		for y in ColumnGenerator.ROWS:
 			_board.clear_block(Vector2i(x, y))
+	_streak = 0.0
 	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
 	_backdrop.scroll_to(scroll_x, _view_width())
@@ -936,7 +952,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		amount = maxf(amount, GOLDEN_HEAT)
 	# 硬いブロックは錬金術でも上がらない。乱数は今どおり引く（0138）。
 	if _rolls(Cards.alchemy_chance(cards)) and block != Rules.Block.HARD:
-		amount = _alchemy_heat(block)
+		amount += _alchemy_heat(block) - Rules.heat[block]
 		_announce("alch")
 	_combo += 1
 	_combo_left = COMBO_SECONDS
@@ -974,7 +990,7 @@ func _block_heat(block: Rules.Block) -> float:
 	return Rules.heat[block] + Cards.heat_bonus(cards, block)
 
 
-## 錬金術で上がった温度。木→石→銅→金→ダイヤ→15。
+## 錬金術で差を求める上位素材の温度（目利きを含む）。木→石→銅→金→ダイヤ→15。
 func _alchemy_heat(block: Rules.Block) -> float:
 	match block:
 		Rules.Block.WOOD:
