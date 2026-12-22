@@ -499,6 +499,12 @@ func _run_card_table() -> void:
 		else:
 			var drawn := Array(DirAccess.get_files_at("res://art_src/cards/icons")).any(func(file: String) -> bool: return file.ends_with("_%s.png" % card.id))
 			_check(icon.begins_with("未着") and not drawn, "%s borrows an icon only while its art has not come" % card.id)
+	# 説明文の {id} はそのカードのアイコンにし、[ は文字のまま出す（0152）。
+	_check(Cards.rich_text("a{range}[b]", 14) == "a[img=14x14]res://images/cards/icon_range.png[/img][lb]b]", "{id} in a description becomes that card's icon")
+	for card in Cards.ALL:
+		for token in Cards.describe(card.id, 1).split("{").slice(1):
+			var id := token.get_slice("}", 0)
+			_check(not Cards.find(id).is_empty() and FileAccess.file_exists("res://images/cards/icon_%s.png" % id), "%s names a card icon: %s" % [card.id, id])
 
 
 func _check(condition: bool, message: String) -> void:
