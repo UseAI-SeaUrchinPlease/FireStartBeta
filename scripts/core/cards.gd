@@ -41,12 +41,12 @@ const ALL: Array[Dictionary] = [
 	{"id": "spark", "name": "火の粉", "rarity": "R"},
 	{"id": "streak", "name": "連続採掘", "rarity": "R"},
 	{"id": "dia", "name": "ダイヤの輝き", "rarity": "R"},
-	{"id": "range", "name": "採掘範囲", "rarity": "R"},
+	{"id": "pierce", "name": "貫通掘り", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
 	{"id": "crushg", "name": "金砕き", "rarity": "R"},
 	{"id": "goldb", "name": "金の目利き", "rarity": "R"},
 	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
-	{"id": "pierce", "name": "貫通掘り", "rarity": "SR"},
+	{"id": "range", "name": "採掘範囲", "rarity": "SR"},
 	{"id": "goldw", "name": "黄金の木", "rarity": "SR"},
 	{"id": "alch", "name": "錬金術", "rarity": "SR"},
 	{"id": "combo", "name": "コンボ炎", "rarity": "SR"},
@@ -61,15 +61,15 @@ const ALL: Array[Dictionary] = [
 	{"id": "magnet", "name": "磁石", "rarity": "SSR"},
 	{"id": "phoenix", "name": "不死鳥", "rarity": "SSR"},
 ]
-## 採掘範囲のレベルごとに足すマス（カーソルのマスからのずれ）。Lv0 1・Lv1 5・Lv2 9・Lv3 13・Lv4 21・Lv5 25マス。
+## 採掘範囲のレベルごとに足すマス。Lv0 から順に 1・3・5・9・13・21マス。
 const RANGE_STEPS := [
 	[Vector2i(0, 0)],
-	[Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)],
+	[Vector2i(0, 1), Vector2i(0, -1)],
+	[Vector2i(1, 0), Vector2i(-1, 0)],
 	[Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)],
 	[Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)],
 	[Vector2i(2, 1), Vector2i(2, -1), Vector2i(-2, 1), Vector2i(-2, -1),
 		Vector2i(1, 2), Vector2i(-1, 2), Vector2i(1, -2), Vector2i(-1, -2)],
-	[Vector2i(2, 2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2)],
 ]
 
 
@@ -117,9 +117,9 @@ static func range_shape(cards: Dictionary) -> Array[Vector2i]:
 	return shape
 
 
-## ドリルラッシュが通り道の1点ごとに壊す形。Lv l は採掘範囲 Lv(l−1) の形で、採掘範囲と貫通掘りでは広げない（0056）。
+## ドリルの道は採掘範囲カードの形で、貫通掘りでは広げない（0163）。
 static func drill_shape(cards: Dictionary) -> Array[Vector2i]:
-	return _steps_shape(maxi(level(cards, "drill") - 1, 0))
+	return _steps_shape(level(cards, "range"))
 
 
 ## 採掘範囲の段を Lv steps まで重ねた形。
@@ -355,9 +355,7 @@ static func describe(id: String, lv: int) -> String:
 		"meteor":
 			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
 		"drill":
-			# Lv1 は1マスなので範囲を書かない（docs/cards.md の文のまま）。
-			var area := "" if lv <= 1 else "（範囲%dマス）" % drill_shape(only).size()
-			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る%s" % [drill_need(only), roundi(drill_seconds(only)), area]
+			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る" % [drill_need(only), roundi(drill_seconds(only))]
 		"erupt":
 			return "フェーズクリア時、余った温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
 		"golden":

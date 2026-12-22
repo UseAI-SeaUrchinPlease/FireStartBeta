@@ -11,7 +11,7 @@ golden	SSR	黄金時代	c736de5f4cdbe811117c42a97ba2055d
 magnet	SSR	磁石	03f52499e31aa502a08029b7200f289a
 phoenix	SSR	不死鳥	3b0a2071d7f521be9d2845e961b115d9
 blast	SR	爆裂採掘	a3b68331d8e7fbad438e1ac542a7dcea
-pierce	SR	貫通掘り	7a3519da3269c636b688f6d0db190d0d
+range	SR	採掘範囲	aba49c6df062ac0de93403274aa8bdfc
 goldw	SR	黄金の木	15e31cdfcc679581825e7e3422cf182c
 alch	SR	錬金術	8ef9a7454e4efc9daf994e208f5545be
 combo	SR	コンボ炎	7648e8eb763c50255630fe4e5b7854da
@@ -23,7 +23,7 @@ bless	R	祝福	e8d91bf3cf30f488bab6f1cea23dec18
 spark	R	火の粉	0c1a6fd4a47b956527c593c60b69ea63
 streak	R	連続採掘	89a3dd85bc718e9c737b90c4d95b58d2
 dia	R	ダイヤの輝き	98f44202dee3d95e1074b780a20f7ae4
-range	R	採掘範囲	aba49c6df062ac0de93403274aa8bdfc
+pierce	R	貫通掘り	7a3519da3269c636b688f6d0db190d0d
 ashr	R	灰の恵み	4cbe5d55a135d2c65383a9f1c4520846
 crushg	R	金砕き	8a8b7e5295ac5c92c83ec05c809bd905
 goldb	R	金の目利き	693fb0ad9b3657261a1b2fd130a8e276

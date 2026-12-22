@@ -348,12 +348,21 @@ func _run_tuning_deck() -> void:
 	level.value = 3
 	_check(mining.deck[0] == "drill" and mining.cards == {"drill": 3} and mining.get_node("%Hud").deck_view.deck[0] == "drill",
 		"picking a card puts it in the slot at the chosen level at once")
-	_check(mining._drill_shape == Cards.drill_shape({"drill": 3}) and mining._drill_shape != Cards.drill_shape({}),
-		"the picked card works at once")
 	var other: OptionButton = panel._deck_box.find_child("Card1", true, false)
 	_check(other.is_item_disabled(drill), "a card already in a slot cannot go in another")
 	level.value = 5
 	_check(mining.cards == {"drill": 5}, "changing the level changes the card's level")
+	var range_index := Cards.ALL.map(func(card: Dictionary) -> String: return card.id).find("range") + 1
+	other.select(range_index)
+	other.item_selected.emit(range_index)
+	var range_level: SpinBox = panel._deck_box.find_child("Level1", true, false)
+	range_level.value = 1
+	var previous_shape := mining._drill_shape
+	range_level.value = 3
+	_check(mining._drill_shape == Cards.range_shape({"range": 3}) and mining._drill_shape != previous_shape,
+		"changing range level updates the drill path at once")
+	other.select(0)
+	other.item_selected.emit(0)
 	mining._band.refresh()
 	_check(mining._band.visible and mining._band._label.text == "カードを選んだラン", "the band says the deck was picked")
 	pick.select(0)
@@ -2680,7 +2689,7 @@ func _run_cards() -> void:
 	_check(mining.heat == 1.0 + Cards.SPARK_HEAT, "a spark adds its heat")
 	mining.queue_free()
 
-	mining = _start({"range": 1, "mspd": 5})
+	mining = _start({"range": 2, "mspd": 5})
 	board = mining.get_node("%Board")
 	board.setup(1)
 	cell = _block_cell(board, 5)
@@ -2749,7 +2758,7 @@ func _run_range_outline() -> void:
 	var at := Vector2i(10, 2)
 	_check(_band_matches(Effects.perimeter([at]), [at]), "one cell is framed on its four sides")
 	var cross: Array[Vector2i] = []
-	for offset in Cards.range_shape({"range": 1}):
+	for offset in Cards.range_shape({"range": 2}):
 		cross.append(at + offset)
 	_check(_band_matches(Effects.perimeter(cross), cross), "the cross is framed only on its outer edges, corners filled, nothing drawn twice")
 	var pierced: Array[Vector2i] = []
@@ -3464,15 +3473,15 @@ func _run_ssr() -> void:
 	_check(drilled, "drill rush digs the whole path of the cursor at once")
 	mining.queue_free()
 
-	# 採掘範囲カードと貫通掘りは、ドリルラッシュの道を太くしない（#53、0056）。ふつうに掘るときは広がる。
-	mining = _start({"drill": 1, "range": 5, "pierce": 1})
+	# 貫通掘りはふつうの採掘だけを広げる（0163）。
+	mining = _start({"drill": 1, "pierce": 1})
 	board = mining.get_node("%Board")
 	board.setup(1)
 	for x in range(5, 40):
 		for y in ColumnGenerator.ROWS:
 			if not mining.is_drilling():
 				board.break_block(Vector2i(x, y))
-	_check(mining.is_drilling(), "drill rush starts with the range card too")
+	_check(mining.is_drilling(), "drill rush starts with piercing too")
 	board.setup(2)
 	# 道の隣の段は、はじめからあったブロックの数が変わらないことを確かめる（空きマスは 3% ある）。
 	var beside_before := 0
@@ -3489,19 +3498,23 @@ func _run_ssr() -> void:
 		for y in [1, 3]:
 			if board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
 				beside_after += 1
-	_check(path_dug, "drill rush still digs the path with the range card")
-	_check(beside_before > 0 and beside_after == beside_before, "the range card does not widen the drill path")
+	_check(path_dug, "drill rush still digs the path with piercing")
+	_check(beside_before > 0 and beside_after == beside_before, "piercing does not widen the drill path")
 	_check(board.block_at(Vector2i(15, 2)) != Rules.Block.EMPTY and board.block_at(Vector2i(16, 2)) != Rules.Block.EMPTY,
 		"piercing does not widen the drill path")
 	# ドリル中も、カーソルの位置はふだんどおり採掘範囲の形で掘る。
 	board.setup(2)
+	# 先にカーソルを (10, 2) に置き、ドリルの道を (10, 2) の1マスだけにする（右隣はふつうの採掘でしか掘れない）。
+	mining._last_hovered = Vector2i(10, 2)
+	mining.step(0.0, Vector2.ZERO, Vector2i(10, 2))
+	_check(board.block_at(Vector2i(11, 2)) != Rules.Block.EMPTY, "the drill alone does not dig the pierced cells")
 	mining.step(1.0, Vector2.ZERO, Vector2i(10, 2))
-	_check(mining.is_drilling() and board.block_at(Vector2i(10, 0)) == Rules.Block.EMPTY and board.block_at(Vector2i(12, 2)) == Rules.Block.EMPTY,
+	_check(mining.is_drilling() and board.block_at(Vector2i(11, 2)) == Rules.Block.EMPTY and board.block_at(Vector2i(12, 2)) == Rules.Block.EMPTY,
 		"normal digging goes on during drill rush")
 	mining.queue_free()
 
-	# ドリルの Lv が上がると道が太くなる。Lv2 は十字の形なので、道の上下の段も壊す。
-	mining = _start({"drill": 2})
+	# 採掘範囲がなければドリル Lv5 でも道の上下の段は残る。
+	mining = _start({"drill": 5})
 	board = mining.get_node("%Board")
 	board.setup(1)
 	for x in range(5, 40):
@@ -3509,13 +3522,17 @@ func _run_ssr() -> void:
 			if not mining.is_drilling():
 				board.break_block(Vector2i(x, y))
 	board.setup(2)
+	var adjacent := {}
+	for x in range(6, 15):
+		for y in [1, 3]:
+			var neighbor := Vector2i(x, y)
+			adjacent[neighbor] = board.block_at(neighbor)
 	mining.step(0.01, Vector2.ZERO, Vector2i(6, 2))
 	mining.step(0.01, Vector2.ZERO, Vector2i(14, 2))
-	var widened := true
 	for x in range(6, 15):
-		for y in [1, 2, 3]:
-			widened = widened and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
-	_check(widened, "a higher drill level widens the path")
+		_check(board.block_at(Vector2i(x, 2)) == Rules.Block.EMPTY, "drill Lv5 digs the path")
+	for neighbor in adjacent:
+		_check(board.block_at(neighbor) == adjacent[neighbor], "drill Lv5 leaves adjacent rows unchanged")
 	mining.queue_free()
 
 	mining = _start({"range": 5})
@@ -3525,8 +3542,11 @@ func _run_ssr() -> void:
 	var area_dug := true
 	for x in range(8, 13):
 		for y in range(0, 5):
-			area_dug = area_dug and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
-	_check(area_dug, "the range card still widens normal digging")
+			if x in [8, 12] and y in [0, 4]:
+				_check(board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY, "range Lv5 leaves each corner intact")
+			else:
+				area_dug = area_dug and board.block_at(Vector2i(x, y)) == Rules.Block.EMPTY
+	_check(area_dug, "range Lv5 digs the other 21 cells")
 	mining.queue_free()
 
 	mining = _start()
