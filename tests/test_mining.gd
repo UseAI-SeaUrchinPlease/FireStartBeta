@@ -656,6 +656,12 @@ func _run_fire_feel() -> void:
 	board.setup(1)
 	mining.step(0.25, Vector2.ZERO, _block_cell(board, 5))
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+	_check(fire._material.get_shader_parameter("log_half") == 10.0, "the run logs span 10 dots on each side")
+	_check(fire._material.get_shader_parameter("log_bottom") == 6.0, "the run fire is cut at the bottom of the logs under them")
+	_check(mining.get_node("%HeatLabel").offset_top == 130.0, "the heat label starts at y 130")
+	var top_dots: float = fire._material.get_shader_parameter("top_dots")
+	_check(top_dots == (120.0 - Campfire.POP_TOP) / 2.0 and fire._material.get_shader_parameter("bottom_dots") == 2.0,
+		"the run fire fits between the screen margin and the middle of the logs")
 	_check(fire.pop_total > 0.0 and fire.pop.visible and fire.pop.text == "+%d℃" % roundi(fire.pop_total), "a piece that lands shows the heat it brought")
 	var first := fire.pop_total
 	mining._on_fed(5.0, 1.0)
@@ -709,6 +715,19 @@ func _run_fire_feel() -> void:
 	mining._shake = 0.0
 	mining._check_blaze(Campfire.RAINBOW_MOMENTUM + 0.1)
 	_check(mining._shake == Mining.RAINBOW_SHAKE, "turning rainbow shakes harder")
+	fire.fixed_size = 0.95
+	fire.settle()
+	fire._sparks.clear()
+	fire.bump()
+	var spark_y := -minf(Campfire._height(0.95), top_dots / 1.2) * 0.5
+	_check(fire._sparks.size() == 3, "a bump scatters three sparks")
+	for spark in fire._sparks:
+		_check(is_equal_approx(spark.y, spark_y), "each spark starts halfway up the capped fire")
+	# 揺れで根元が上へ動いたフレームは、コマ送りを待たずに上限を縮める。
+	mining.position.y = -6.0
+	fire._process(0.0)
+	_check(fire._material.get_shader_parameter("top_dots") == (120.0 - 6.0 - Campfire.POP_TOP) / 2.0, "the flame limit follows the screen shake every frame")
+	mining.position = Vector2.ZERO
 	mining.queue_free()
 
 	var title: Title = TITLE.instantiate()
@@ -716,11 +735,23 @@ func _run_fire_feel() -> void:
 	var title_fire: Campfire = title.get_node("Scene/Campfire")
 	_check(is_equal_approx(title_fire.fire_size, TitleScene.FIRE_SIZE) and title_fire.dot == 1.0 and title_fire.rainbow == 0.0 and title_fire.gold == 0.0,
 		"the title fire opens as a fixed plain campfire in 2px dots")
+	var title_scene: TitleScene = title.get_node("Scene")
+	title_scene.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	title_scene.size = Vector2(640, 360)
+	title_scene._layout()
+	title_fire._step()
+	_check(title_fire._material.get_shader_parameter("log_half") == 20.0, "the title logs span 20 dots on each side")
+	_check(title_fire._material.get_shader_parameter("log_bottom") == 12.0, "the title fire is cut at the bottom of the logs under them")
+	_check(title_fire.position.y + Campfire.BASE_RECT.end.y * 2.0 == title_scene._ground_top(), "the title logs rest on the ground")
+	var root_y := title_fire.get_global_transform_with_canvas().origin.y
+	_check(is_equal_approx(title_fire._material.get_shader_parameter("top_dots"), (root_y - Campfire.POP_TOP) / 2.0)
+		and title_fire._material.get_shader_parameter("bottom_dots") == 4.0, "the title fire accounts for its scale and dot size")
 	title_fire._process(1.0)
 	_check(is_equal_approx(title_fire.fire_size, TitleScene.FIRE_SIZE), "the title fire does not grow with its pace")
 	# 火花は大きさ 0.35 から上がる。
 	var small := Campfire.new()
 	add_child(small)
+	_check(small._material.get_shader_parameter("top_dots") == 1.0, "a fire at the origin has one dot of headroom")
 	small.fixed_size = 0.3
 	small.settle()
 	for i in 60:
