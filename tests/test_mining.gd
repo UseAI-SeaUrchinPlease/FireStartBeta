@@ -1271,6 +1271,8 @@ func _run_run_pray() -> void:
 	# 大写しを出さないよう、どのカードも見つけたことにしておく。
 	for card in Cards.ALL:
 		mining.seen[card.id] = true
+	# 延長を引くと、閉じたときに秒数が足されて下の「the run moves on」が落ちる。延長を引かない種にする（#265）。
+	mining.rng.seed = 1
 	await _press_key(KEY_SPACE)
 	_check(is_instance_valid(mining.pray_window) and get_tree().paused, "Space pulls a card and stops the game")
 	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)
