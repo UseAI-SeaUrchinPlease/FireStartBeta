@@ -175,7 +175,7 @@ static func spark_chance(cards: Dictionary) -> float:
 
 
 static func streak_cap(cards: Dictionary) -> float:
-	return 0.5 * level(cards, "streak")
+	return float(level(cards, "streak"))
 
 
 static func diamond_bonus(cards: Dictionary) -> float:
@@ -296,6 +296,14 @@ static func book_lines(card: Dictionary, lv: int) -> PackedStringArray:
 	return result
 
 
+## 説明文を RichTextLabel の BBCode にする。文の中の {id} は、その id のカードのアイコン（size px 四方）にする（0152）。
+static func rich_text(text: String, size: int) -> String:
+	var result := text.replace("[", "[lb]")
+	for card in ALL:
+		result = result.replace("{%s}" % card.id, "[img=%dx%d]res://images/cards/icon_%s.png[/img]" % [size, size, card.id])
+	return result
+
+
 static func describe(id: String, lv: int) -> String:
 	var only := {id: lv}
 	var crushed: Variant = CRUSH_IDS.find_key(id)
@@ -327,17 +335,17 @@ static func describe(id: String, lv: int) -> String:
 		"spark":
 			return "掘るたび%d%%で焚き火に+%d℃" % [10 * lv, int(SPARK_HEAT)]
 		"streak":
-			return "掘り続けるほど採掘速度UP（最大+%d%%）" % (50 * lv)
+			return "掘り続けるほど採掘速度UP（20秒で最大+%d%%）" % roundi(100.0 * streak_cap(only))
 		"dia":
 			return "ダイヤの出現率 +%d%%" % (3 * lv)
 		"chain":
-			return "隣の同じブロックが%d%%で連鎖して壊れる" % (10 * lv)
+			return "隣の同じブロックを%d%%で連鎖して掘る" % (10 * lv)
 		"ashr":
 			return "獲得する灰 +%d%%" % (25 * lv)
 		"blast":
 			return "%d%%で周囲3×3を一斉に破壊" % (5 * lv)
 		"pierce":
-			return "右隣%dマスも同時に掘る" % pierce(only)
+			return "カーソルから右へ%dマスも掘る（{range}採掘範囲と重なるマスは増えない）" % pierce(only)
 		"goldw":
 			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":
