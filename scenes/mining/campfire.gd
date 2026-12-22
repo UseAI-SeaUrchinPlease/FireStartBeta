@@ -29,7 +29,7 @@ const BLAZE_SECONDS := 0.5
 const TINT_SECONDS := 0.5
 ## コマ送りの1コマ（12fps）。
 const STEP := 1.0 / 12.0
-## 炎を描く四角（ドット）: 根元の真ん中から左右 192・上 144・下 96。はねと入った瞬間を足した 0.95 でも底が切れない。シェーダーの DOTS・ROOT と同じ。
+## 炎を描く四角（ドット）: 根元の真ん中から左右 192・上 144・下 96。炎の下端は丸太の下端まで（0158）。シェーダーの DOTS・ROOT と同じ。
 const FIRE_DOTS := Vector2(384, 240)
 const FIRE_ROOT := Vector2(192, 144)
 ## 火花: この大きさから出始める。色は 白黄 → 黄 → 橙、この数のコマで消える。はじける火花の数。
@@ -124,7 +124,7 @@ func shown_size() -> float:
 ## 素材が着いた。炎をはねさせ、火花をはじけさせ、入った温度を数字に足す。
 func feed(amount: float) -> void:
 	bump()
-	var height := _height(shown_size())
+	var height := minf(_height(shown_size()), _top_dots() / 1.2)
 	if _pop_tween:
 		_pop_tween.kill()
 	if _pop_left <= 0.0:
@@ -147,7 +147,7 @@ func feed(amount: float) -> void:
 ## 炎をはねさせ、火花をはじけさせる。タイトルは数字を出さずにこれだけ呼ぶ（0089）。
 func bump() -> void:
 	_bump = 1.0
-	var height := _height(shown_size())
+	var height := minf(_height(shown_size()), _top_dots() / 1.2)
 	for i in FEED_SPARKS:
 		_sparks.append({"x": randf_range(-6.0, 6.0), "y": -height * 0.5, "v": randf_range(2.5, 4.0), "dx": randf_range(-1.5, 1.5), "a": 0})
 
@@ -160,6 +160,8 @@ func blaze() -> void:
 func _process(delta: float) -> void:
 	if not lit:
 		return
+	# 画面の揺れは毎フレーム根元を動かすので、上限はコマ送りを待たずに合わせる。
+	_material.set_shader_parameter("top_dots", _top_dots())
 	fire_size = lerpf(fire_size, _target_size(), minf(1.0, GROWTH_EASE * delta))
 	gold = move_toward(gold, _tint_target(GOLD_MOMENTUM), delta / TINT_SECONDS)
 	rainbow = move_toward(rainbow, _tint_target(RAINBOW_MOMENTUM), delta / TINT_SECONDS)
@@ -198,6 +200,8 @@ func _step() -> void:
 	_fire.position = -FIRE_ROOT * dot
 	_fire.size = FIRE_DOTS * dot
 	_material.set_shader_parameter("fire_size", size)
+	_material.set_shader_parameter("top_dots", _top_dots())
+	_material.set_shader_parameter("bottom_dots", BASE_RECT.end.y / dot)
 	_material.set_shader_parameter("t", _t)
 	_material.set_shader_parameter("scroll", _scroll)
 	_material.set_shader_parameter("pulse", _pulse)
@@ -261,6 +265,10 @@ static func _overlay(c: Color, b: Color) -> Color:
 		minf(1.0, clampf(l + (m[0] - l) * 1.45, 0.0, 1.0) + 0.21 * b.r),
 		minf(1.0, clampf(l + (m[1] - l) * 1.45, 0.0, 1.0) + 0.21 * b.g),
 		minf(1.0, clampf(l + (m[2] - l) * 1.45, 0.0, 1.0) + 0.21 * b.b))
+
+
+func _top_dots() -> float:
+	return clampf(-_local_top() / dot, 1.0, FIRE_ROOT.y)
 
 
 ## 画面の上の端から POP_TOP 下の高さ（この焚き火から見た y）。
