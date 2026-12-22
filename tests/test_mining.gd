@@ -3346,6 +3346,18 @@ func _run_sr() -> void:
 		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
 		mining.queue_free()
+	for golden in [false, true]:
+		mining = _start({"wood": 5, "alch": 1}, always)
+		if golden:
+			mining._golden_left = 5.0
+		board = mining.get_node("%Board")
+		board.setup(1)
+		cell = _block_cell(board, 5)
+		board.set_block(cell, Rules.Block.WOOD)
+		mining.step(0.25, Vector2.ZERO, cell)
+		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+		_check(mining.heat == (14.0 if golden else 11.0), "alchemy adds four heat to wood with level five eye (golden age: %s)" % golden)
+		mining.queue_free()
 	for block in [Rules.Block.GOLD, Rules.Block.COPPER]:
 		mining = _start({"goldb": 1} if block == Rules.Block.GOLD else {"goldb": 1, "alch": 1}, always)
 		board = mining.get_node("%Board")

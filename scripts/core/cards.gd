@@ -341,7 +341,7 @@ static func describe(id: String, lv: int) -> String:
 		"goldw":
 			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":
-			return "掘るたび%d%%で上位素材の温度になる" % (5 * lv)
+			return "掘るたび%d%%で上位素材との温度の差ぶん上がる" % (5 * lv)
 		"combo":
 			return "コンボ1つにつき温度 +%d%%（最大×3）" % (5 * lv)
 		"sand":

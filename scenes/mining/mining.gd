@@ -55,7 +55,7 @@ const ERUPT_COLOR := Color("ff7a1a")
 const REVIVE_COLOR := Color("ffb347")
 ## 黄金時代のあいだ、どの素材もこの温度より低くならない。
 const GOLDEN_HEAT := 10.0
-## 錬金術でダイヤが上がる先の温度。
+## 錬金術でダイヤとの差を求める基準の温度。
 const ALCHEMY_TOP_HEAT := 15.0
 ## 不死鳥で温度不足から戻ったときの残り時間（試作）。
 const REVIVE_SECONDS := 15.0
@@ -936,7 +936,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		amount = maxf(amount, GOLDEN_HEAT)
 	# 硬いブロックは錬金術でも上がらない。乱数は今どおり引く（0138）。
 	if _rolls(Cards.alchemy_chance(cards)) and block != Rules.Block.HARD:
-		amount = _alchemy_heat(block)
+		amount += _alchemy_heat(block) - Rules.heat[block]
 		_announce("alch")
 	_combo += 1
 	_combo_left = COMBO_SECONDS
@@ -974,7 +974,7 @@ func _block_heat(block: Rules.Block) -> float:
 	return Rules.heat[block] + Cards.heat_bonus(cards, block)
 
 
-## 錬金術で上がった温度。木→石→銅→金→ダイヤ→15。
+## 錬金術で差を求める上位素材の温度（目利きを含む）。木→石→銅→金→ダイヤ→15。
 func _alchemy_heat(block: Rules.Block) -> float:
 	match block:
 		Rules.Block.WOOD:
