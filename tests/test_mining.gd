@@ -276,6 +276,7 @@ func _run() -> void:
 	_run_center_fire()
 	_run_pray_fade()
 	await _run_run_pray()
+	_run_timed_first()
 	await _run_pray_plus()
 	await _run_flight()
 	await _run_deck()
@@ -1322,6 +1323,11 @@ func _run_run_pray() -> void:
 	for card in Cards.ALL:
 		given[card.id] = 1
 	var mining := _start(given)
+	# 持たせたカードは 0.5秒後に発動する（0160）。ここでは閉じたあとにスクロールが進むのを見るので、氷結などは待ちを丸ごと待たせる。
+	mining._freeze_wait = Cards.freeze_interval(given)
+	mining._meteor_wait = Cards.meteor_interval(given)
+	mining._golden_wait = Cards.golden_interval(given)
+	mining._magnet_wait = Cards.magnet_interval(given)
 	var hud: Hud = mining.get_node("%Hud")
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
 	# Space でも引けることを、ボタンの中の1段目にキーの札で示す（0149）。
@@ -1437,14 +1443,81 @@ func _run_run_pray() -> void:
 	mining.queue_free()
 	Rules.base_scroll_speed = 0.0
 
-	# ランの途中で入ったカード: 延長は今のフェーズにも足し、時間で発動するカードは待ちを丸ごと待つ。不死鳥は回数が増える（0120）。
+	# ランの途中で入ったカード: 延長は今のフェーズにも足し、時間で発動するカードは最初の待ちを短くする。不死鳥は回数が増える（0120）。
 	mining = _start({"phoenix": 1})
 	time_left = mining.time_left
 	mining.cards = {"phoenix": 2, "time": 2, "meteor": 1}
 	mining._apply_cards({"phoenix": 1})
 	_check(mining.time_left == time_left + 3.0, "a new time card adds its seconds to this phase too")
-	_check(mining._meteor_wait == Cards.meteor_interval(mining.cards) and Cards.revives(mining.cards) == 2,
-		"a new timed card waits a full interval and a second phoenix adds one revive")
+	_check(mining._meteor_wait == 0.5 and Cards.revives(mining.cards) == 2,
+		"a new timed card fires after half a second and a second phoenix adds one revive")
+	mining.queue_free()
+
+
+func _run_timed_first() -> void:
+	var mining := _start()
+	mining.cards = {"meteor": 1}
+	mining._apply_cards({})
+	_check(mining._meteor_wait == 0.5, "a new meteor waits half a second")
+	mining._step_timers(0.49, 0.6)
+	_check(mining._effects._meteors.is_empty(), "no meteor falls before half a second")
+	mining._step_timers(0.02, 0.6)
+	_check(not mining._effects._meteors.is_empty() and mining._meteor_wait == Cards.meteor_interval(mining.cards),
+		"the first shower starts the next full interval")
+	mining.cards = {}
+	mining._apply_cards({"meteor": 1})
+	_check(mining._meteor_wait == 0.0, "moving meteor to hold clears its wait")
+	mining.cards = {"meteor": 1}
+	mining._apply_cards({})
+	_check(mining._meteor_wait == 0.5, "returning meteor from hold starts a new wait")
+	mining.queue_free()
+
+	mining = _start({"golden": 1})
+	mining._golden_wait = 10.0
+	mining._golden_left = 1.0
+	mining.cards = {"golden": 2}
+	mining._apply_cards({"golden": 1})
+	_check(mining._golden_wait == 0.5, "leveling up shortens the golden wait")
+	mining._step_timers(0.5, 0.6)
+	_check(mining._golden_left == Cards.golden_seconds(mining.cards), "golden age restarts at its new level")
+	mining._golden_wait = 10.0
+	mining._apply_cards({"golden": 2})
+	_check(mining._golden_wait == 10.0, "the same level keeps the wait")
+	mining.cards = {"golden": 1}
+	mining._apply_cards({"golden": 2})
+	_check(mining._golden_wait == 10.0, "a lower level keeps the wait")
+	mining._golden_wait = 0.2
+	mining.cards = {"golden": 2}
+	mining._apply_cards({"golden": 1})
+	_check(mining._golden_wait == 0.2, "leveling up preserves a shorter wait")
+	mining.queue_free()
+
+	mining = _start({"freeze": 1, "meteor": 1, "golden": 1, "magnet": 1})
+	_check(mining._freeze_wait == 0.5 and is_equal_approx(mining._meteor_wait, 1.3)
+		and is_equal_approx(mining._golden_wait, 2.1) and mining._magnet_wait == 0.5,
+		"only cards with banners stagger their first activations")
+	var ratio := Rules.freeze_start_ratio
+	Rules.freeze_start_ratio = 0.5
+	mining._step_timers(1.0, 0.3)
+	_check(mining._freeze_left <= 0.0, "freeze waits for enough blocks")
+	mining._step_timers(0.01, 0.6)
+	_check(mining._freeze_left > 0.0, "freeze fires as soon as enough blocks appear")
+	Rules.freeze_start_ratio = ratio
+	mining.queue_free()
+
+	mining = _start({"magnet": 5, "meteor": 1, "phoenix": 1})
+	_check(is_equal_approx(mining._magnet_wait, 0.4), "a fast magnet keeps its shorter interval")
+	mining._meteor_wait = 3.0
+	mining._revived()
+	_check(mining._meteor_wait == 3.0, "reviving keeps the meteor wait")
+	mining.queue_free()
+
+	# Lv が上がって新しい間隔が 0.5秒より短ければ、その間隔で発動する。
+	mining = _start({"magnet": 3})
+	mining._magnet_wait = 0.6
+	mining.cards = {"magnet": 4}
+	mining._apply_cards({"magnet": 3})
+	_check(is_equal_approx(mining._magnet_wait, Cards.magnet_interval({"magnet": 4})), "a magnet that levels up waits no longer than its new interval")
 	mining.queue_free()
 
 

@@ -49,6 +49,7 @@ const BLAST_COLOR := Color("ffb347")
 const FREEZE_COLOR := Color("9fe8ff")
 const RAIN_COLOR := Color("6ff3ff")
 const SHAKE_DECAY := 30.0
+const FIRST_DELAY := 0.5
 const METEOR_SECONDS := 0.5
 const METEOR_STAGGER := 0.12
 const ERUPT_COLOR := Color("ff7a1a")
@@ -240,8 +241,8 @@ func _ready() -> void:
 		$Ui.add_child(intro)
 
 
-## カードが変わったら（ランの始めと PRAY の結果の窓を閉じたとき）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
-## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
+## カードが変わったら、毎フレームは読まない効果を当て直す。old は変わる前のカード。
+## 延長は今のフェーズの残りにも足す。時間で発動するカードは、新しく入ったときと Lv が上がったときに最初の待ちを短くする。
 ## 盤面の素材の率はこれから作る列から効く。
 func _apply_cards(old: Dictionary) -> void:
 	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
@@ -257,6 +258,18 @@ func _apply_cards(old: Dictionary) -> void:
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
 	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
 	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
+	# 流れる文字は2段。3枚目が出るまでに1段目を空けるため、表示時間の半分ずつずらす。
+	var delay := FIRST_DELAY
+	if Cards.level(cards, "freeze") > Cards.level(old, "freeze"):
+		_freeze_wait = minf(minf(_freeze_wait, delay), Cards.freeze_interval(cards))
+		delay += Hud.CARD_SECONDS / 2.0
+	if Cards.level(cards, "meteor") > Cards.level(old, "meteor"):
+		_meteor_wait = minf(minf(_meteor_wait, delay), Cards.meteor_interval(cards))
+		delay += Hud.CARD_SECONDS / 2.0
+	if Cards.level(cards, "golden") > Cards.level(old, "golden"):
+		_golden_wait = minf(minf(_golden_wait, delay), Cards.golden_interval(cards))
+	if Cards.level(cards, "magnet") > Cards.level(old, "magnet"):
+		_magnet_wait = minf(minf(_magnet_wait, FIRST_DELAY), Cards.magnet_interval(cards))
 	# 入れ替えで外れたら、発動中の効果もその場で消す（#172）。もう落ちている隕石はそのまま落とす。
 	if Cards.level(cards, "golden") == 0:
 		_golden_left = 0.0
@@ -267,7 +280,7 @@ func _apply_cards(old: Dictionary) -> void:
 		_drill_count = 0
 
 
-## 時間で発動するカードの待ち。入ったら間隔を丸ごと待ち、外れたら 0、入ったままなら今の待ちを続ける。
+## 最初の待ちを短くする前の値。入ったら間隔を返し、外れたら 0、入ったままなら今の待ちを続ける。
 func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 	if interval <= 0.0:
 		return 0.0
