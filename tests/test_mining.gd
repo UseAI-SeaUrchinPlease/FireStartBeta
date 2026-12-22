@@ -1060,6 +1060,29 @@ func _run_flight() -> void:
 	# 待ちが短くなって先に飛んでも落ちるよう、出た直後に取っておく。
 	var tile: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
 	await get_tree().create_timer(0.5).timeout
+	var note := tile.get_parent().get_node_or_null("RepeatNote") as VBoxContainer
+	_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0
+		and note.get_global_rect().position.x >= tile.get_global_rect().end.x
+		and pray.get_node("%ResultLayer").get_global_rect().encloses(note.get_global_rect())
+		and note.get_child(2).text == Cards.rich_text(Cards.describe("mspd", 3), 20),
+		"repeat shows the upgraded effect to the right inside the window")
+	var note_position := note.global_position if note else Vector2.ZERO
+	tile.gui_input.emit(InputEventMouseMotion.new())
+	_check(not pray.tip.visible, "the tip does not cover the repeat note")
+	var probe := Control.new()
+	pray.get_node("%Results").add_child(probe)
+	pray.tip.show_card("mspd", 3, tile.get_global_rect())
+	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
+	_check(not pray.tip.visible, "a repeat note hides a tip shown before it")
+	probe.free()
+	probe = Control.new()
+	pray.get_node("%Results").add_child(probe)
+	pray._hover_slot(1)
+	var slot_tip := pray.tip.visible
+	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
+	_check(slot_tip and pray.tip.visible, "a repeat note keeps the tip of a hovered slot")
+	pray._hover_slot(-1)
+	probe.free()
 	var center := tile.get_global_rect().get_center()
 	_check(pray._flying == null and center.is_equal_approx(tile.get_parent().get_global_rect().get_center()),
 		"at 0.5 seconds the tile still sits in its place in the results")
@@ -1081,6 +1104,7 @@ func _run_flight() -> void:
 	Audio._streams[&"card_select"] = original
 	_check(not tile.visible and not pray.is_presenting() and pray.deck_view.levels.mspd == 3 and pray.tip._name.text.ends_with("Lv3")
 		and pray._change.text == "Lv2→Lv3" and pray.deck_view._glow[0] > 0 and pray.deck_view.bounce_scale > 1, "impact updates slot and tip, glows and bounces")
+	_check(note != null and note.is_visible_in_tree() and note.global_position == note_position, "repeat note stays after landing")
 	pray.deny_again()
 	pray.refuse_swap()
 	_check(pray._change != null, "refused actions preserve the change")
@@ -1098,6 +1122,7 @@ func _run_flight() -> void:
 	for event in [click, enter, space]:
 		start.call()
 		_check(not pray._change and pray.deck_view._glow[0] == 0 and pray.deck_view.bounce_scale == 1, "redrawing clears impact")
+		_check(not is_instance_valid(note) or not note.is_visible_in_tree(), "drawing again clears the previous note")
 		var back := pray._back
 		if event != click:
 			pray._wait_tween.custom_step(0.41)
@@ -1111,7 +1136,10 @@ func _run_flight() -> void:
 			"the new tile is showing before the skip")
 		if event == space:
 			_check(is_equal_approx(skipped.scale.x, 0.5) and not back.visible, "the face opens horizontally")
+		var skipped_slot := skipped.get_parent()
 		pray._input(event)
+		note = skipped_slot.get_node_or_null("RepeatNote") as VBoxContainer
+		_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0, "skip immediately shows the new repeat note")
 		_check(not back.visible and not pray._charge_player.playing and pray._effects.is_empty(), "skip clears back, sound and effects")
 		_check(not is_instance_valid(skipped) or not skipped.visible, "skipping removes the tile at once")
 		_check(not pray.is_presenting() and pray._change.text == "Lv2→Lv3" and pray.deck_view.levels.mspd == 3
@@ -1161,6 +1189,7 @@ func _run_flight() -> void:
 	_check(not pray.closeup, "SSR waits for the burst")
 	pray._wait_tween.custom_step(0.011)
 	_check(pray.closeup != null, "SSR discovery follows the burst")
+	_check(not old_back.get_parent().has_node("RepeatNote"), "discovery has no repeat note")
 	pray.closeup._finish()
 	pray.show_run_results({"draws": draws}, 5, 0, 0, 2, true)
 	pray.show_deck(["mspd"], {"mspd": 3}, "", "", "", 1)

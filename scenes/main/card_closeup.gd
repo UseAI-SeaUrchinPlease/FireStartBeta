@@ -42,7 +42,7 @@ var _from: Control
 var _holder := Control.new()
 var _dim := ColorRect.new()
 var _halo := Control.new()
-var _text := VBoxContainer.new()
+var _text: VBoxContainer
 var _hint := Label.new()
 var _intro: Tween
 var _gloss_repeat: Tween
@@ -84,28 +84,7 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stamp.modulate.a = 0.0
 	add_child(stamp)
-	var color: Color = Pray.RARITY_COLORS[info.rarity]
-	var name_label := Label.new()
-	name_label.text = info.name
-	name_label.theme_type_variation = &"Heading"
-	name_label.add_theme_color_override("font_color", color)
-	var level := Cards.art_level_text(drawn.id, drawn.level)
-	var rarity := Label.new()
-	rarity.text = "%s　%s" % [info.rarity, level]
-	rarity.add_theme_color_override("font_color", color)
-	var effect := RichTextLabel.new()
-	effect.bbcode_enabled = true
-	effect.fit_content = true
-	effect.scroll_active = false
-	effect.text = Cards.rich_text(Cards.describe(drawn.id, drawn.level), 20)
-	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.custom_minimum_size = Vector2(TEXT_WIDTH, 0)
-	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for label in [name_label, rarity, effect]:
-		_text.add_child(label)
-	_text.add_theme_constant_override("separation", 8)
-	_text.alignment = BoxContainer.ALIGNMENT_CENTER
-	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_text = _make_text(drawn, TEXT_WIDTH)
 	_text.modulate.a = 0.0
 	add_child(_text)
 	_hint.text = "クリックで次へ"
@@ -113,6 +92,34 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 	_hint.modulate.a = 0.0
 	add_child(_hint)
 	return self
+
+
+static func _make_text(result: Dictionary, width: float) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	var info := Cards.find(result.id)
+	var color: Color = Pray.RARITY_COLORS[info.rarity]
+	var name_label := Label.new()
+	name_label.text = info.name
+	name_label.theme_type_variation = &"Heading"
+	name_label.add_theme_color_override("font_color", color)
+	var level := Cards.art_level_text(result.id, result.level)
+	var rarity := Label.new()
+	rarity.text = "%s　%s" % [info.rarity, level]
+	rarity.add_theme_color_override("font_color", color)
+	var effect := RichTextLabel.new()
+	effect.bbcode_enabled = true
+	effect.fit_content = true
+	effect.scroll_active = false
+	effect.text = Cards.rich_text(Cards.describe(result.id, result.level), 20)
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	effect.custom_minimum_size = Vector2(width, 0)
+	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for label in [name_label, rarity, effect]:
+		column.add_child(label)
+	column.add_theme_constant_override("separation", 8)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return column
 
 
 func _ready() -> void:
