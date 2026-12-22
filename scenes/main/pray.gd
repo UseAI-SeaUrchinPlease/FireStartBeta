@@ -48,6 +48,7 @@ var _closing: Tween
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
+var _repeat_note: VBoxContainer
 var _back: TextureRect
 var _charge_player := AudioStreamPlayer.new()
 ## 窓の下のホールド・デッキ・捨てる枠（show_deck で作る）。
@@ -592,7 +593,15 @@ func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[
 		if _sequence:
 			_pop(slots[i], tiles[i], draw, flip)
 		var delay := OPEN_SECONDS if flip else (POP_SECONDS if _is_new(draw) else TILE_DELAY)
-		await _wait(BURST_SECONDS if ssr else delay)
+		if flip and not _is_new(draw):
+			await _wait(OPEN_SECONDS)
+			if run != _run:
+				return
+			_show_repeat_note(slots[i], draw)
+			if ssr:
+				await _wait(BURST_SECONDS - OPEN_SECONDS)
+		else:
+			await _wait(BURST_SECONDS if ssr else delay)
 		if run != _run:
 			return
 		if _is_new(draw):
@@ -705,6 +714,27 @@ func _pop(slot: Control, tile: CardView, draw: Dictionary, flip: bool) -> void:
 	tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
 
 
+## 説明は飛んでいくカードの元の枠に残す（0156）。
+func _show_repeat_note(slot: Control, draw: Dictionary) -> void:
+	# 表が開く間にカードに重ねて出た吹き出しは、説明の名前の行を隠すので消す。枠に重ねた吹き出しは残す。
+	if _hovered < 0:
+		tip.hide()
+	var left := CardView.SIZE.x + CardCloseup.TEXT_GAP
+	var available := (get_viewport_rect().size.x + CardView.SIZE.x) / 2.0 - left - CardCloseup.TEXT_MARGIN
+	var width := minf(CardCloseup.TEXT_WIDTH, available)
+	_repeat_note = CardCloseup._make_text(draw, width)
+	_repeat_note.name = "RepeatNote"
+	slot.add_child(_repeat_note)
+	_repeat_note.size = Vector2(width, CardView.SIZE.y)
+	_repeat_note.position = Vector2(left, 0)
+	_repeat_note.grow_vertical = Control.GROW_DIRECTION_BOTH
+	if _sequence:
+		_repeat_note.modulate.a = 0.0
+		var fade := _repeat_note.create_tween()
+		_presenting.append(fade)
+		fade.tween_property(_repeat_note, "modulate:a", 1.0, 0.15)
+
+
 func _show_closeup(draw: Dictionary, from: Control) -> void:
 	_reset_hover()
 	closeup = CardCloseup.new().setup(draw, from)
@@ -740,6 +770,8 @@ func skip_presentation() -> void:
 		if tween.is_valid():
 			tween.kill()
 	_presenting.clear()
+	if is_instance_valid(_repeat_note):
+		_repeat_note.modulate.a = 1.0
 	for effect in _effects:
 		if is_instance_valid(effect):
 			effect.hide()
@@ -801,7 +833,8 @@ func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
 	# 静止したマウスの下に来ただけでは出さない。
 	tile.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseMotion and tile.modulate.a > 0.0 and not closeup and not _dragging:
+		# 右に説明が出ている間は、説明を隠すので吹き出しを出さない（0156）。
+		if event is InputEventMouseMotion and tile.modulate.a > 0.0 and not closeup and not _dragging and not tile.get_parent().has_node("RepeatNote"):
 			_reset_hover()
 			tip.show_card(draw.id, draw.level, tile.get_global_rect())
 	)
