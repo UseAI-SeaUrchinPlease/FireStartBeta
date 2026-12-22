@@ -68,7 +68,7 @@ func _tile(card: Dictionary, lv: int) -> CardView:
 
 func _open_detail(card: Dictionary, lv: int) -> void:
 	tip.hide()
-	%DetailLabel.text = "\n".join(Cards.book_lines(card, lv))
+	%DetailLabel.text = Cards.rich_text("\n".join(Cards.book_lines(card, lv)), CardTip.ICON_SIZE)
 	%Detail.show()
 	_detail_open = true
 
