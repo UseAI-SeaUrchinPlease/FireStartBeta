@@ -423,9 +423,18 @@ func _run_text_tiers() -> void:
 	screen.queue_free()
 	var zukan: Zukan = ZUKAN.instantiate()
 	add_child(zukan)
-	var note: Label = zukan.get_node("%DetailLabel")
+	var note: RichTextLabel = zukan.get_node("%DetailLabel")
 	_check(zukan.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
-	_check(note.get_theme_font_size("font_size") == 12 and is_equal_approx(note.get_theme_color("font_color").a, 0.6), "a note is 12 and faint")
+	_check(note.get_theme_font_size("normal_font_size") == 12 and is_equal_approx(note.get_theme_color("default_color").a, 0.6), "a note is 12 and faint")
+	# 文の中にアイコンを入れる RichTextLabel も、本文の色は Label と同じ（0152）。
+	var rich := RichTextLabel.new()
+	var plain := Label.new()
+	add_child(rich)
+	add_child(plain)
+	_check(rich.get_theme_color("default_color") == plain.get_theme_color("font_color") and plain.get_theme_color("font_color") != Color.WHITE, "rich text uses the body colour")
+	_check(rich.get_theme_constant("line_separation") == plain.get_theme_constant("line_spacing"), "rich text keeps the label line spacing")
+	rich.free()
+	plain.free()
 	zukan.queue_free()
 	# カードの絵の中の文字は絵の一部なので、本文の色にしない。
 	var card := CardView.new().setup(Cards.find("drill"), 1)
@@ -590,8 +599,9 @@ func _run_game_over() -> void:
 	# デッキの枠に重ねると、その枠のカードの吹き出し（0103）。空き枠と枠の外では消す。
 	var view: DeckView = cells[3]
 	view.hover(view.slot_rect(1).position + Vector2(5.0, 5.0))
-	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
-	_check(screen.tip.visible and deck_tip == ["ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
+	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
+	_check(screen.tip._name.text.begins_with("SSR　") and screen.tip._name.get_theme_color("font_color") == Pray.RARITY_COLORS["SSR"], "the tip starts with the rarity and colors the whole name line by rarity")
+	_check(screen.tip.visible and deck_tip == ["SSR　ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
 	view.hover(view.slot_rect(2).position + Vector2(5.0, 5.0))
 	_check(not screen.tip.visible, "an empty slot shows no tip")
 	view.hover(view.slot_rect(0).position + Vector2(DeckView.SLOT + 1.0, 5.0))
@@ -1082,6 +1092,29 @@ func _run_flight() -> void:
 	# 待ちが短くなって先に飛んでも落ちるよう、出た直後に取っておく。
 	var tile: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
 	await get_tree().create_timer(0.5).timeout
+	var note := tile.get_parent().get_node_or_null("RepeatNote") as VBoxContainer
+	_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0
+		and note.get_global_rect().position.x >= tile.get_global_rect().end.x
+		and pray.get_node("%ResultLayer").get_global_rect().encloses(note.get_global_rect())
+		and note.get_child(2).text == Cards.rich_text(Cards.describe("mspd", 3), 20),
+		"repeat shows the upgraded effect to the right inside the window")
+	var note_position := note.global_position if note else Vector2.ZERO
+	tile.gui_input.emit(InputEventMouseMotion.new())
+	_check(not pray.tip.visible, "the tip does not cover the repeat note")
+	var probe := Control.new()
+	pray.get_node("%Results").add_child(probe)
+	pray.tip.show_card("mspd", 3, tile.get_global_rect())
+	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
+	_check(not pray.tip.visible, "a repeat note hides a tip shown before it")
+	probe.free()
+	probe = Control.new()
+	pray.get_node("%Results").add_child(probe)
+	pray._hover_slot(1)
+	var slot_tip := pray.tip.visible
+	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
+	_check(slot_tip and pray.tip.visible, "a repeat note keeps the tip of a hovered slot")
+	pray._hover_slot(-1)
+	probe.free()
 	var center := tile.get_global_rect().get_center()
 	_check(pray._flying == null and center.is_equal_approx(tile.get_parent().get_global_rect().get_center()),
 		"at 0.5 seconds the tile still sits in its place in the results")
@@ -1103,6 +1136,7 @@ func _run_flight() -> void:
 	Audio._streams[&"card_select"] = original
 	_check(not tile.visible and not pray.is_presenting() and pray.deck_view.levels.mspd == 3 and pray.tip._name.text.ends_with("Lv3")
 		and pray._change.text == "Lv2→Lv3" and pray.deck_view._glow[0] > 0 and pray.deck_view.bounce_scale > 1, "impact updates slot and tip, glows and bounces")
+	_check(note != null and note.is_visible_in_tree() and note.global_position == note_position, "repeat note stays after landing")
 	pray.deny_again()
 	pray.refuse_swap()
 	_check(pray._change != null, "refused actions preserve the change")
@@ -1120,6 +1154,7 @@ func _run_flight() -> void:
 	for event in [click, enter, space]:
 		start.call()
 		_check(not pray._change and pray.deck_view._glow[0] == 0 and pray.deck_view.bounce_scale == 1, "redrawing clears impact")
+		_check(not is_instance_valid(note) or not note.is_visible_in_tree(), "drawing again clears the previous note")
 		var back := pray._back
 		if event != click:
 			pray._wait_tween.custom_step(0.41)
@@ -1133,7 +1168,10 @@ func _run_flight() -> void:
 			"the new tile is showing before the skip")
 		if event == space:
 			_check(is_equal_approx(skipped.scale.x, 0.5) and not back.visible, "the face opens horizontally")
+		var skipped_slot := skipped.get_parent()
 		pray._input(event)
+		note = skipped_slot.get_node_or_null("RepeatNote") as VBoxContainer
+		_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0, "skip immediately shows the new repeat note")
 		_check(not back.visible and not pray._charge_player.playing and pray._effects.is_empty(), "skip clears back, sound and effects")
 		_check(not is_instance_valid(skipped) or not skipped.visible, "skipping removes the tile at once")
 		_check(not pray.is_presenting() and pray._change.text == "Lv2→Lv3" and pray.deck_view.levels.mspd == 3
@@ -1183,6 +1221,7 @@ func _run_flight() -> void:
 	_check(not pray.closeup, "SSR waits for the burst")
 	pray._wait_tween.custom_step(0.011)
 	_check(pray.closeup != null, "SSR discovery follows the burst")
+	_check(not old_back.get_parent().has_node("RepeatNote"), "discovery has no repeat note")
 	pray.closeup._finish()
 	pray.show_run_results({"draws": draws}, 5, 0, 0, 2, true)
 	pray.show_deck(["mspd"], {"mspd": 3}, "", "", "", 1)
@@ -1290,6 +1329,19 @@ func _run_run_pray() -> void:
 	var key_rect := hud.pray_key.get_global_rect()
 	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.y < hud._pray_price.get_global_rect().position.y
 		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag above the price")
+	# 灰の絵は弾んで大きくなってもボタンの枠の中に収まる。赤い帯でボタンが 40px に縮んだときも（#276）。
+	var plus_shown := hud.pray_plus_button.visible
+	hud.pray_plus_button.show()
+	for band in [false, true]:
+		hud.shift_for_band(band)
+		await get_tree().process_frame
+		for pair in [[hud.pray_button, hud.pray_ash], [hud.pray_plus_button, hud._plus_price]]:
+			var icon: TextureRect = pair[1].icon_rect
+			var bounced := icon.size * AshCount.BOUNCE
+			var grown := Rect2(icon.get_global_rect().get_center() - bounced / 2.0, bounced)
+			_check(pair[0].get_global_rect().encloses(grown), "the bouncing ash icon stays inside the PRAY button (band %s)" % band)
+	hud.shift_for_band(false)
+	hud.pray_plus_button.visible = plus_shown
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
 	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
 	mining.add_heat(Rules.target_heat(1))
@@ -1302,6 +1354,8 @@ func _run_run_pray() -> void:
 	# 大写しを出さないよう、どのカードも見つけたことにしておく。
 	for card in Cards.ALL:
 		mining.seen[card.id] = true
+	# 延長を引くと、閉じたときに秒数が足されて下の「the run moves on」が落ちる。延長を引かない種にする（#265）。
+	mining.rng.seed = 1
 	await _press_key(KEY_SPACE)
 	_check(is_instance_valid(mining.pray_window) and get_tree().paused, "Space pulls a card and stops the game")
 	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)
@@ -1326,7 +1380,9 @@ func _run_run_pray() -> void:
 	await get_tree().create_timer(0.2).timeout
 	_check(mining.time_left < time_left and mining.scroll_x > scroll, "the run moves on after the result closes")
 	await get_tree().create_timer(Mining.PRAY_AGAIN_SECONDS).timeout
+	mining._streak = 3.0
 	mining.pray()
+	_check(mining._streak == 0.0, "opening PRAY resets streak")
 	_check(is_instance_valid(mining.pray_window) and mining.ash == Gacha.cost(1) * 2, "PRAY works again after the moment")
 	mining.pray_window.skip_presentation()
 	var window := mining.pray_window
@@ -1406,6 +1462,8 @@ func _run_deck() -> void:
 		and started.get_node("%Player").speed == Rules.player_speed and started._meteor_wait == 0.0,
 		"a run from the title starts with an empty deck and the saved cards do not work")
 	_skip_ember(started)
+	# 図鑑にもう高い Lv である移動速度・流星群を引くと保存しないので、下の「保存した」が確かめられない。それ以外を引く種にする（#266）。
+	started.rng.seed = 2
 	started.pray()
 	var found: String = started.deck[0]
 	var on_disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
@@ -1450,10 +1508,10 @@ func _run_deck() -> void:
 		and not window.get_node("%AgainButton").disabled, "with a full deck the drawn card waits in the discard slot")
 	# 枠は HUD のデッキと同じ描き方で、重ねた枠は白い枠にして吹き出しを出す（0128）。
 	window._hover_slot(1)
-	_check(window.deck_view.hovered == 1 and window.deck_view.levels.has(mining.deck[1]) and window.tip.visible and window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "" and window.tip._name.text.begins_with(Cards.find(mining.deck[1]).name),
+	_check(window.deck_view.hovered == 1 and window.deck_view.levels.has(mining.deck[1]) and window.tip.visible and window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "" and window.tip._name.text.begins_with(Cards.find(mining.deck[1]).rarity + "　" + Cards.find(mining.deck[1]).name),
 		"hovering a deck slot outlines it and shows its card in a tip")
 	window._hover_slot(mining.deck.size() + 1)
-	_check(window.discard_view.hovered == 0 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(drawn).name)
+	_check(window.discard_view.hovered == 0 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(drawn).rarity + "　" + Cards.find(drawn).name)
 		and window.get_node("%InfoName").text == "捨てる枠" and window.get_node("%InfoEffect").text == "ここに残したカードは、窓を閉じるか「もう一度」で捨てる", "discard explains disposal separately from the card")
 	var kept := mining.deck.duplicate()
 	var cards_before := mining.cards.duplicate()
@@ -1666,7 +1724,7 @@ func _run_card_art() -> void:
 	_check(not pray.is_presenting() and popped.all(func(card: CardView) -> bool: return card.modulate.a == 1.0 and card.scale == Vector2.ONE),
 		"a click shows every card at once")
 	popped[0].gui_input.emit(InputEventMouseMotion.new())
-	_check(pray.tip.visible and pray.tip._name.text == Cards.find("mspd").name + " Lv2"
+	_check(pray.tip.visible and pray.tip._name.text == "N　" + Cards.find("mspd").name + " Lv2"
 		and pray.tip._effect.text == Cards.describe("mspd", 2) and pray.get_node("%InfoName").text == "", "tile tip uses the drawn level")
 	popped[0].mouse_exited.emit()
 	_check(not pray.tip.visible, "leaving a tile hides the tip")
@@ -1891,7 +1949,7 @@ func _run_window_moves() -> void:
 		"with a full deck the drawn card waits in the discard slot and the hold keeps its card")
 	window._hover_slot(hold)
 	mining._move(bin, hold)
-	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").name), "the hovered hold tip follows the swap")
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").rarity + "　" + Cards.find("ashr").name), "the hovered hold tip follows the swap")
 	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1} and mining.swaps_left == 1 and _all_ids(mining) == expected,
 		"dropping the drawn card on the hold swaps them without using the swap")
 	mining._move(bin, 0)
@@ -2020,12 +2078,12 @@ func _run_window_drag() -> void:
 	await get_tree().process_frame
 	_check(not window.is_presenting() and window.closeup == null and window.deck_view.mouse_filter == Control.MOUSE_FILTER_STOP, "the slots take the mouse")
 	await _mouse_move(window.slot_center(2))
-	_check(window.deck_view.hovered == 2 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(mining.deck[2]).name), "moving the mouse over a slot outlines it and shows its card")
+	_check(window.deck_view.hovered == 2 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(mining.deck[2]).rarity + "　" + Cards.find(mining.deck[2]).name), "moving the mouse over a slot outlines it and shows its card")
 	await _mouse_move(window.slot_center(bin))
 	_check(window.tip.visible and window.get_viewport_rect().encloses(window.tip.get_global_rect()), "the discard tip fits the screen")
 	await _mouse_drag(window.slot_center(bin), window.slot_center(hold))
 	_check(window.discard_view.lifted == -1, "dropping restores the source")
-	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").name)
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").rarity + "　" + Cards.find("ashr").name)
 		and window.get_node("%InfoName").text == "ホールド", "dropping restores the new hold card's tip and the hold explanation")
 	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1}, "dragging the discard slot onto the hold swaps them")
 	await _mouse_drag(window.slot_center(0), window.slot_center(bin))
@@ -2076,10 +2134,10 @@ func _run_window_drag() -> void:
 	_check(not again[0] and window.get_node("%ResultLayer").visible, "Space and Enter do nothing while dragging")
 	await _mouse_button(window.slot_center(3), false)
 	_check(window.deck_view.lifted == -1, "releasing on the same slot restores the source")
-	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").name), "releasing over the source restores its tip")
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").rarity + "　" + Cards.find("wood").name), "releasing over the source restores its tip")
 	await _mouse_drag(window.slot_center(hold), window.slot_center(3))
 	_check(window.hold_view.lifted == -1, "a refused swap restores the source")
-	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").name)
+	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").rarity + "　" + Cards.find("wood").name)
 		and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "refusal keeps the warning beside the destination tip")
 	await _mouse_move(window.slot_center(hold) + Vector2(0, -60))
 	_check(not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "the warning stays when the mouse leaves for the background")
@@ -2226,8 +2284,8 @@ func _run_zukan_sections() -> void:
 		"the book chooses no card with the keyboard (0083)")
 	# 吹き出し（0103）: 見つけたカードに重ねると、届いた最高 Lv の名前と効果。見つけていないカードは出さない。
 	tiles["drill"].mouse_entered.emit()
-	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
-	_check(zukan.tip.visible and tip_text == ["ドリルラッシュ Lv2", Cards.describe("drill", 2)], "a found card shows its best level in a tip")
+	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
+	_check(zukan.tip.visible and tip_text == ["SSR　ドリルラッシュ Lv2", Cards.describe("drill", 2)], "a found card shows its best level in a tip")
 	_check(zukan.tip.get_global_rect().end.x <= zukan.get_viewport_rect().size.x and zukan.tip.get_global_rect().end.y <= zukan.get_viewport_rect().size.y,
 		"the tip stays on the screen")
 	tiles["drill"].mouse_exited.emit()
@@ -2676,8 +2734,8 @@ func _run_cards() -> void:
 		"the pause window lines up the ability icons from the rarest, with their level")
 	_check(not menu.tip.visible, "no tip shows until the mouse is on an icon")
 	icons[0].mouse_entered.emit()
-	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
-	_check(menu.tip.visible and tip_text == ["祝福 Lv2", Cards.describe("bless", 2)]
+	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
+	_check(menu.tip.visible and tip_text == ["R　祝福 Lv2", Cards.describe("bless", 2)]
 		and menu.tip.get_child(0).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"],
 		"hovering an icon shows its name, level and effect in the rarity colour")
 	icons[0].mouse_exited.emit()
@@ -2745,9 +2803,14 @@ func _run_cards() -> void:
 	cell = _block_cell(board, 5)
 	for i in 3:
 		mining.step(1.0, Vector2.ZERO, cell)
-	_check(is_equal_approx(mining.dig_rate(), 1.3), "streak speeds up digging while digging")
-	mining.step(5.0, Vector2.ZERO, cell)
-	_check(is_equal_approx(mining.dig_rate(), 1.5), "streak stops at its cap")
+	_check(is_equal_approx(mining.dig_rate(), 1.15), "streak speeds up digging while digging")
+	mining.time_left = 100.0
+	mining.step(16.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 1.95), "streak is below its cap at 19 seconds")
+	mining.step(1.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 2.0), "streak reaches its cap at 20 seconds")
+	mining.step(1.0, Vector2.ZERO, cell)
+	_check(is_equal_approx(mining.dig_rate(), 2.0), "streak stops at its cap")
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(is_equal_approx(mining.dig_rate(), 1.0), "streak resets after a pause")
 	mining.queue_free()
@@ -3008,10 +3071,16 @@ func _run_freeze() -> void:
 	for x in range(4, 40):
 		full.append(x)
 	_wall(mining, full)
+	mining._streak = 3.0
+	mining._idle = 0.0
 	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._streak == 0.0, "freeze resets streak")
 	var frozen_at := mining.scroll_x
 	_check(mining._freeze_left > 0.0, "a waiting freeze starts as soon as the blocks reach the border")
 	_check(is_equal_approx(mining._freeze_wait, Cards.freeze_interval(cards)), "the next freeze is counted from when it started")
+	for i in 3:
+		mining.step(0.01, Vector2.ZERO, Vector2i(5, 1))
+	_check(mining._streak > 0.025, "digging builds streak during freeze")
 	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.scroll_x == frozen_at, "the freeze stops the scroll")
 	# 解くボーダー（20%）と起動のボーダー（50%）のあいだ（6列 / 20列 = 30%）では解けない。
@@ -3031,7 +3100,12 @@ func _run_freeze() -> void:
 	mining.time_left = 100.0
 	_wall(mining, full)
 	mining.step(Cards.freeze_interval(cards) + 0.01, Vector2.ZERO, Mining.NO_CELL)
+	mining._streak = 3.0
 	mining._revive_caught()
+	_check(mining._streak == 0.0, "revival stop resets streak")
+	for i in 3:
+		mining.step(0.01, Vector2.ZERO, Vector2i(12, 1))
+	_check(mining._streak > 0.025, "digging builds streak during revival stop")
 	_wall(mining, [])
 	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
 	frozen_at = mining.scroll_x
@@ -3105,12 +3179,14 @@ func _run_pause_button() -> void:
 	var button := hud.pause_button
 	var time_label: Label = mining.get_node("%TimeLabel")
 	await get_tree().process_frame
-	var font := time_label.get_theme_font(&"font")
-	var widest := font.get_string_size("残り 99秒", HORIZONTAL_ALIGNMENT_LEFT, -1, time_label.get_theme_font_size(&"font_size")).x
-	_check(button.get_global_rect().end.x <= time_label.get_global_rect().end.x - widest
-		and button.get_global_rect().position.y < time_label.get_global_rect().get_center().y
-		and button.get_global_rect().end.y > time_label.get_global_rect().get_center().y,
-		"the pause button sits left of the longest time text, on the time row")
+	var top_right: Control = hud.get_node("TopRight")
+	var rect := button.get_global_rect()
+	var time_rect := time_label.get_global_rect()
+	_check(rect.end.x == get_viewport().get_visible_rect().size.x - 8 and rect.position.y == 8,
+		"the pause button sits 8px from the top-right corner")
+	_check(top_right.offset_top == 44
+		and absf(time_rect.position.y - (rect.end.y + Hud.PAUSE_BELOW_GAP)) <= 1 and absf(time_rect.end.x - rect.end.x) <= 1,
+		"the time column starts 4px below the pause button and aligns with its right edge")
 	_check(button.focus_mode == Control.FOCUS_NONE and is_equal_approx(button.modulate.a, Hud.PAUSE_ALPHA), "the pause button is faint and takes no focus")
 	button.mouse_entered.emit()
 	_check(button.modulate.a == 1.0, "hovering the pause button makes it solid")
@@ -3118,7 +3194,9 @@ func _run_pause_button() -> void:
 	var top := button.offset_top
 	hud.shift_for_band(true)
 	_check(button.offset_top == top + TuningBand.HEIGHT, "the pause button moves down with the tuning band")
+	_check(top_right.offset_top == 44 + TuningBand.HEIGHT, "the time column moves down with the tuning band")
 	hud.shift_for_band(false)
+	_check(button.offset_top == 8 and top_right.offset_top == 44, "the pause button and time column return when the band hides")
 	var at := button.get_global_transform_with_canvas() * (button.size / 2.0)
 	for pressed in [true, false]:
 		var click := InputEventMouseButton.new()
@@ -3376,6 +3454,18 @@ func _run_sr() -> void:
 		mining.step(0.25, Vector2.ZERO, cell)
 		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 		_check(mining.heat == upgrades[block], "alchemy raises %s by one step" % Rules.Block.find_key(block))
+		mining.queue_free()
+	for golden in [false, true]:
+		mining = _start({"wood": 5, "alch": 1}, always)
+		if golden:
+			mining._golden_left = 5.0
+		board = mining.get_node("%Board")
+		board.setup(1)
+		cell = _block_cell(board, 5)
+		board.set_block(cell, Rules.Block.WOOD)
+		mining.step(0.25, Vector2.ZERO, cell)
+		await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
+		_check(mining.heat == (14.0 if golden else 11.0), "alchemy adds four heat to wood with level five eye (golden age: %s)" % golden)
 		mining.queue_free()
 	for block in [Rules.Block.GOLD, Rules.Block.COPPER]:
 		mining = _start({"goldb": 1} if block == Rules.Block.GOLD else {"goldb": 1, "alch": 1}, always)
@@ -3654,7 +3744,7 @@ func _run_phoenix_count() -> void:
 	_check(tile.level_label.text == "×2", "a second phoenix shows its count")
 	pray.add_child(tile)
 	tile.gui_input.emit(InputEventMouseMotion.new())
-	_check(pray.tip.visible and pray.tip._name.text == "不死鳥 ×2", "the result tip shows the phoenix's count")
+	_check(pray.tip.visible and pray.tip._name.text == "SSR　不死鳥 ×2", "the result tip shows the phoenix's count")
 	tile.free()
 	var draws: Array[Dictionary] = [{"id": "phoenix", "rarity": "SSR", "level": 3, "new": false}]
 	pray.show_run_results({"draws": draws}, 5, 0, 0, 2)
@@ -3665,7 +3755,7 @@ func _run_phoenix_count() -> void:
 	var tip := CardTip.new()
 	add_child(tip)
 	tip.show_card("phoenix", 3, Rect2(0, 0, 10, 10))
-	_check(tip.get_child(0).get_child(0).text == "不死鳥 ×3", "the tip shows the phoenix's count")
+	_check(tip.get_child(0).get_child(0).text == "SSR　不死鳥 ×3", "the tip shows the phoenix's count")
 	tip.queue_free()
 	var popups := SkillPopups.new()
 	add_child(popups)

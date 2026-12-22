@@ -55,7 +55,7 @@ const ERUPT_COLOR := Color("ff7a1a")
 const REVIVE_COLOR := Color("ffb347")
 ## 黄金時代のあいだ、どの素材もこの温度より低くならない。
 const GOLDEN_HEAT := 10.0
-## 錬金術でダイヤが上がる先の温度。
+## 錬金術でダイヤとの差を求める基準の温度。
 const ALCHEMY_TOP_HEAT := 15.0
 ## 不死鳥で温度不足から戻ったときの残り時間（試作）。
 const REVIVE_SECONDS := 15.0
@@ -302,6 +302,7 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 	if by_button:
 		Audio.play(&"menu_select")
 	_glow_slots.clear()
+	_streak = 0.0
 	pray_window = PRAY.instantiate()
 	pray_window.pray_plus = plus
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
@@ -698,7 +699,7 @@ func momentum() -> float:
 
 ## 採掘速度の倍率（採掘速度と連続採掘のカード）。
 func dig_rate() -> float:
-	return Cards.dig_speed(cards) * (1.0 + minf(Cards.streak_cap(cards), 0.1 * _streak))
+	return Cards.dig_speed(cards) * (1.0 + Cards.streak_cap(cards) * minf(1.0, _streak / 20.0))
 
 
 ## 見えている列のどこかのブロックをダイヤに変える（カード「ダイヤの雨」）。
@@ -781,6 +782,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 		# 周期が来てもブロックが少なければ保留し、割合が上がった時点で止める。次の周期は止めた時刻から。
 		if _freeze_wait <= 0.0 and ratio >= Rules.freeze_start_ratio:
 			_freeze_wait = Cards.freeze_interval(cards)
+			_streak = 0.0
 			_freeze_left = Cards.freeze_seconds(cards)
 			_hud.show_banner("FREEZE", "スクロール停止")
 			_announce("freeze")
@@ -883,6 +885,7 @@ func _revive_caught() -> void:
 	for x in range(column - 1, column + 4):
 		for y in ColumnGenerator.ROWS:
 			_board.clear_block(Vector2i(x, y))
+	_streak = 0.0
 	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
 	_backdrop.scroll_to(scroll_x, _view_width())
@@ -936,7 +939,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		amount = maxf(amount, GOLDEN_HEAT)
 	# 硬いブロックは錬金術でも上がらない。乱数は今どおり引く（0138）。
 	if _rolls(Cards.alchemy_chance(cards)) and block != Rules.Block.HARD:
-		amount = _alchemy_heat(block)
+		amount += _alchemy_heat(block) - Rules.heat[block]
 		_announce("alch")
 	_combo += 1
 	_combo_left = COMBO_SECONDS
@@ -974,7 +977,7 @@ func _block_heat(block: Rules.Block) -> float:
 	return Rules.heat[block] + Cards.heat_bonus(cards, block)
 
 
-## 錬金術で上がった温度。木→石→銅→金→ダイヤ→15。
+## 錬金術で差を求める上位素材の温度（目利きを含む）。木→石→銅→金→ダイヤ→15。
 func _alchemy_heat(block: Rules.Block) -> float:
 	match block:
 		Rules.Block.WOOD:
