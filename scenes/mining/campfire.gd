@@ -9,8 +9,8 @@ extends Node2D
 const SHADER := preload("res://scenes/mining/campfire.gdshader")
 ## 土台（組んだ丸太と熾火）の絵。tools/make_campfire.gd で作る（0049）。
 const BASE_TEXTURE := preload("res://images/campfire.png")
-## 土台を描く範囲。1点 = 1px、下の端は y = +4。炎の根元は y = 0。
-const BASE_RECT := Rect2(-20, -12, 40, 16)
+## 土台を描く範囲。1点 = 1px、下の端は y = +12。炎の根元は y = 0。
+const BASE_RECT := Rect2(-20, -4, 40, 16)
 ## 勢いがこの倍率で金になり、RAINBOW_MOMENTUM で虹になる。
 const GOLD_MOMENTUM := 2.0
 const RAINBOW_MOMENTUM := 3.0
@@ -29,7 +29,7 @@ const BLAZE_SECONDS := 0.5
 const TINT_SECONDS := 0.5
 ## コマ送りの1コマ（12fps）。
 const STEP := 1.0 / 12.0
-## 炎を描く四角（ドット）: 根元の真ん中から左右 192・上 144・下 96。炎の下端は丸太の下端まで（0158）。シェーダーの DOTS・ROOT と同じ。
+## 炎を描く四角（ドット）: 根元の真ん中から左右 192・上 144・下 96。炎は丸太の中央から横へ垂れる（0158）。シェーダーの DOTS・ROOT と同じ。
 const FIRE_DOTS := Vector2(384, 240)
 const FIRE_ROOT := Vector2(192, 144)
 ## 火花: この大きさから出始める。色は 白黄 → 黄 → 橙、この数のコマで消える。はじける火花の数。
@@ -201,7 +201,9 @@ func _step() -> void:
 	_fire.size = FIRE_DOTS * dot
 	_material.set_shader_parameter("fire_size", size)
 	_material.set_shader_parameter("top_dots", _top_dots())
-	_material.set_shader_parameter("bottom_dots", BASE_RECT.end.y / dot)
+	_material.set_shader_parameter("bottom_dots", BASE_RECT.get_center().y / dot)
+	_material.set_shader_parameter("log_half", BASE_RECT.size.x / 2.0 / dot)
+	_material.set_shader_parameter("log_bottom", BASE_RECT.end.y / dot)
 	_material.set_shader_parameter("t", _t)
 	_material.set_shader_parameter("scroll", _scroll)
 	_material.set_shader_parameter("pulse", _pulse)

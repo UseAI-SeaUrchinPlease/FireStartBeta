@@ -1,11 +1,21 @@
 shader_type canvas_item;
 // 焚き火の炎と煙（0087）。参考の「ドット炎」の計算を1ドットずつ行う: 山の形の土台に上へ流れる2種類のノイズを重ねて
 // 炎の濃さを出し、4色に分ける。火の大きさ 0〜1 でロウソク（根元が青い）から山火事（横に高低差、煙）まで。
-// 四角は根元の真ん中から左右 192・上 144・下 96 ドット。炎と煙は画面上端の余白と丸太の下端の間に収める（0158）。時間・流れ・脈はコマ送り（12fps）で Campfire が渡す。
+// 四角は根元の真ん中から左右 192・上 144・下 96 ドット。炎と煙は画面上端に余白を残し、炎は丸太から横へ垂れる（0158）。時間・流れ・脈はコマ送り（12fps）で Campfire が渡す。
 
 uniform float fire_size = 0.0;
 uniform float top_dots = 144.0;
 uniform float bottom_dots = 96.0;
+uniform float log_half = 10.0;
+// 丸太の下の端（根元からのドット）。丸太の幅の内側では、炎をここで切る。
+uniform float log_bottom = 96.0;
+
+const float DIP = 18.0;
+const float DIP_AT = 20.0;
+const float SIDE_SLOPE = 0.005;
+const float WIDTH_MUL = 1.45;
+const float DENS = 0.12;
+
 uniform float t = 0.0;
 uniform float scroll = 0.0;
 uniform float pulse = 0.0;
@@ -100,10 +110,11 @@ void fragment() {
 	float W = 3.0 * pow(40.0, s);
 	float turb = 0.08 + 0.92 * clamp(s / 0.45, 0.0, 1.0);
 	float wide = clamp((W - 25.0) / 45.0, 0.0, 1.0);
+	W *= mix(1.0, WIDTH_MUL, wide);
 	float smoke = clamp((s - 0.65) / 0.35, 0.0, 1.0) * 0.6;
-	// 底の楕円は丸太の下端まで。
+	// 底の楕円に垂れ幅を足す。
 	float D0 = min(14.0, max(3.0, W * 0.5));
-	float D = min(D0, bottom_dots);
+	float D = min(D0, bottom_dots) + DIP;
 	float hx = H * (1.0 - wide * 0.7 + wide * 0.7 * (0.2 + 1.6 * N(x / 17.0, t * 0.9)));
 	float hx_max = top_dots / 1.2;
 	float knee = 0.75 * hx_max;
@@ -113,14 +124,18 @@ void fragment() {
 	float u = max(0.0, (BASE - y) / hx);
 	float k = y < BASE ? 0.0 : (y - BASE + 0.5) / (D * (1.0 + wide * (N(x / 11.0, t * 1.5) - 0.5) * 0.6) + 0.01);
 	vec4 col = vec4(0.0);
-	if (u <= 1.2 && k < 1.0 && y - BASE < bottom_dots) {
+	float side = max(0.0, abs(x + 0.5 - CENTER) - log_half);
+	// 丸太の外では下の端を一度下げてから上げ、線より下は濃さを削って縁をギザギザに消す。
+	float line_y = bottom_dots + DIP * (side / DIP_AT) * exp(1.0 - side / DIP_AT) - side * side * SIDE_SLOPE;
+	float below = max(0.0, y - BASE - line_y);
+	if (u <= 1.2 && k < 1.0 && y - BASE < (side > 0.0 ? bottom_dots + DIP : log_bottom)) {
 		float w = W * pow(max(0.05, 1.0 - u * 0.82 * (1.0 - wide * 0.8)), 0.8) * (u < 0.1 ? 0.8 + u * 2.0 : 1.0) * sqrt(1.0 - k * k);
 		float sway = (N(u * 3.0 - t * 3.0, 7.0) - 0.5) * 18.0 * u * min(1.0, W / 31.0) * turb;
 		float d = abs(x + 0.5 - CENTER - sway) / w;
 		if (d <= 1.6) {
 			float n = (N(x / 8.0, (y + scroll) / 12.0) * 0.7 + N(x / 4.0, (y + scroll * 1.43) / 6.0) * 0.3 - 0.5) * turb;
 			float v = (1.0 - pow(d, 2.0 + 4.0 * wide)) * 0.8 + n * (0.45 + u) * 2.0 - u * 0.72 + 0.12
-				+ sin(pulse - u * 9.0 + wide * N(x / 23.0, 5.0) * 6.0) * 0.14 * u * turb - k * k * 0.6;
+				+ sin(pulse - u * 9.0 + wide * N(x / 23.0, 5.0) * 6.0) * 0.14 * u * turb - k * k * 0.6 - below * 0.1 + DENS * wide;
 			vec3 c = vec3(-1.0);
 			if (v > 0.84) c = C0;
 			else if (v > 0.56) c = C1;

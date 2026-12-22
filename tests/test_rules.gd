@@ -289,7 +289,7 @@ func _init() -> void:
 	_check(is_equal_approx(Campfire.size_for(-1.0, 0.0), 0.1), "an empty, slow fire never goes below the candle")
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
-	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
+	_check(Campfire.BASE_RECT.end.y == 12.0 and Campfire.BASE_RECT.get_center().y == 4.0, "the campfire base sits 8px lower so its middle is the flame's bottom")
 	# マスの格子（0070）は、盤面が小数の位置にいても画面の画素の上に描く。
 	for x in [-37.4, -37.5, -37.6, 0.0, -1000.25]:
 		var snapped: float = x + Board.pixel_snap(x)
