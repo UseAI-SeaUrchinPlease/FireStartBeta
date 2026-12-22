@@ -175,6 +175,9 @@ func _init() -> void:
 	_check(Rules.heat[Rules.Block.GOLD] + Cards.heat_bonus({"goldb": 5}, Rules.Block.GOLD) == 14.0, "gold eye Lv5 gives 14 heat")
 	for material in [Rules.Block.WOOD, Rules.Block.STONE, Rules.Block.COPPER]:
 		_check(Cards.heat_bonus({"goldb": 5}, material) == 0.0, "gold eye does not heat wood, stone or copper")
+	for lv in range(1, Cards.MAX_LEVEL + 1):
+		_check(is_equal_approx(Cards.streak_cap({"streak": lv}), float(lv)), "streak caps at +100% per level")
+		_check(Cards.describe("streak", lv) == "掘り続けるほど採掘速度UP（20秒で最大+%d%%）" % (100 * lv), "streak shows its cap")
 	_check(Cards.describe("goldb", 1) == "金の温度 10℃", "gold eye shows total heat")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
@@ -289,7 +292,7 @@ func _init() -> void:
 	_check(is_equal_approx(Campfire.size_for(-1.0, 0.0), 0.1), "an empty, slow fire never goes below the candle")
 	# 土台の絵は 1点 = 4px なので、描く範囲のちょうど4倍の大きさ。
 	_check(Vector2(Campfire.BASE_TEXTURE.get_size()) == Campfire.BASE_RECT.size * 4.0, "the campfire base art is 4px per dot of its drawn size")
-	_check(Campfire.BASE_RECT.end.y == 4.0, "the campfire base sits where the old log did")
+	_check(Campfire.BASE_RECT.end.y == 12.0 and Campfire.BASE_RECT.get_center().y == 4.0, "the campfire base sits 8px lower so its middle is the flame's bottom")
 	# マスの格子（0070）は、盤面が小数の位置にいても画面の画素の上に描く。
 	for x in [-37.4, -37.5, -37.6, 0.0, -1000.25]:
 		var snapped: float = x + Board.pixel_snap(x)
@@ -496,6 +499,12 @@ func _run_card_table() -> void:
 		else:
 			var drawn := Array(DirAccess.get_files_at("res://art_src/cards/icons")).any(func(file: String) -> bool: return file.ends_with("_%s.png" % card.id))
 			_check(icon.begins_with("未着") and not drawn, "%s borrows an icon only while its art has not come" % card.id)
+	# 説明文の {id} はそのカードのアイコンにし、[ は文字のまま出す（0152）。
+	_check(Cards.rich_text("a{range}[b]", 14) == "a[img=14x14]res://images/cards/icon_range.png[/img][lb]b]", "{id} in a description becomes that card's icon")
+	for card in Cards.ALL:
+		for token in Cards.describe(card.id, 1).split("{").slice(1):
+			var id := token.get_slice("}", 0)
+			_check(not Cards.find(id).is_empty() and FileAccess.file_exists("res://images/cards/icon_%s.png" % id), "%s names a card icon: %s" % [card.id, id])
 
 
 func _check(condition: bool, message: String) -> void:
