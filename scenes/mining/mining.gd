@@ -225,6 +225,7 @@ func _ready() -> void:
 	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
 	_campfire.lit = false
 	for x in range(int(START_CELL.x) + 1, EMBER_CELL.x):
@@ -560,6 +561,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
 	scroll_x += _scroll_speed() * _rush * delta
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	popups.position = (_player.position + Vector2(0, -Player.SIZE.y / 2.0 - SkillPopups.SIZE / 2.0 - 6.0)).round()
@@ -885,6 +887,7 @@ func _revive_caught() -> void:
 			_board.clear_block(Vector2i(x, y))
 	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
 	_revived()
 
@@ -923,6 +926,7 @@ func _hovered_cell() -> Vector2i:
 
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
+	_effects.flash(cell)
 	Audio.play(Audio.BREAK_SOUNDS[block])
 	if block == Rules.Block.EMBER:
 		_ember.hide()
