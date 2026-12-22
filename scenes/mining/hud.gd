@@ -40,6 +40,8 @@ const FLASH_SECONDS := 0.25
 const STACK_ROWS := 2
 ## PRAY のボタンの高さと、デッキの枠とのすき間（px）。灰が足りないときの不透明度と、押したときの揺れ幅（px）。
 const PRAY_HEIGHT := 44.0
+## 2段の中身が高さ 40px（赤い帯のとき）でも枠からはみ出さない灰の絵の大きさ（#276）。
+const PRAY_ASH_SIZE := 16
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
 const DENY_SHAKE := 4.0
@@ -167,8 +169,8 @@ func _make_pray_button() -> void:
 	_pray_price.theme_type_variation = &"Number"
 	_pray_price.text = " / %d" % Gacha.cost(1)
 	_pray_price.add_theme_font_size_override("font_size", 14)
-	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, 20))
-	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, 20))
+	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, PRAY_ASH_SIZE))
+	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, PRAY_ASH_SIZE))
 	pray_button.pressed.connect(pray_pressed.emit)
 	pray_plus_button.pressed.connect(pray_plus_pressed.emit)
 	pray_plus_button.hide()
@@ -181,7 +183,7 @@ func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) 
 	add_child(button)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", -2)
+	column.add_theme_constant_override("separation", -5)
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(column)

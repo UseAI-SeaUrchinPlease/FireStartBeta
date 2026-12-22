@@ -1297,6 +1297,19 @@ func _run_run_pray() -> void:
 	var key_rect := hud.pray_key.get_global_rect()
 	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.y < hud._pray_price.get_global_rect().position.y
 		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag above the price")
+	# 灰の絵は弾んで大きくなってもボタンの枠の中に収まる。赤い帯でボタンが 40px に縮んだときも（#276）。
+	var plus_shown := hud.pray_plus_button.visible
+	hud.pray_plus_button.show()
+	for band in [false, true]:
+		hud.shift_for_band(band)
+		await get_tree().process_frame
+		for pair in [[hud.pray_button, hud.pray_ash], [hud.pray_plus_button, hud._plus_price]]:
+			var icon: TextureRect = pair[1].icon_rect
+			var bounced := icon.size * AshCount.BOUNCE
+			var grown := Rect2(icon.get_global_rect().get_center() - bounced / 2.0, bounced)
+			_check(pair[0].get_global_rect().encloses(grown), "the bouncing ash icon stays inside the PRAY button (band %s)" % band)
+	hud.shift_for_band(false)
+	hud.pray_plus_button.visible = plus_shown
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
 	var ash := Rules.run_start_ash + Rules.clear_ash(mining.time_left, 1, Cards.ash_multiplier(given))
 	mining.add_heat(Rules.target_heat(1))
