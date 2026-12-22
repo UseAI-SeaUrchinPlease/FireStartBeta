@@ -18,8 +18,8 @@ const CRYSTAL := [Color("3b4f8a"), Color("6f8fd8")]
 const ROCK := Color("100c17")
 const ROCK_EDGE := Color("231b30")
 const FLOOR_TOP := Color("2e2440")
-## 床の面の高さ（点）。焚き火の土台の下端（Mining の Campfire の y 120 + 4px）に合わせる。
-const FLOOR := 31
+## 床の面の高さ（点）。焚き火の土台の下端（Mining の Campfire の y 120 + 12px）に合わせる。
+const FLOOR := 33
 const IRON := Color("1e1e26")
 const LAMP := [Color("ffe08a"), Color("ffb347"), Color("c8641e")]
 const NEAR := Color("09060e")
@@ -102,7 +102,7 @@ func _mid() -> Image:
 	var image := Image.create(w, H, false, Image.FORMAT_RGBA8)
 	var ceiling := []
 	var floor_top := []
-	# 床は焚き火の土台の下端（y 124px = 31点）にそろえ、ほぼ平らにして焚き火を床に立たせる。
+	# 床は焚き火の土台の下端（y 132px = 33点）にそろえ、ほぼ平らにして焚き火を床に立たせる。
 	for x in w:
 		ceiling.append(2 + roundi(5.0 * _wave(x, 24.0, w, 21) + 2.0 * _wave(x, 6.0, w, 22)))
 		floor_top.append(FLOOR - (1 if _wave(x, 9.0, w, 23) > 0.7 else 0))
