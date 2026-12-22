@@ -1,6 +1,6 @@
 class_name CardTip
 extends PanelContainer
-## カードの吹き出し（0077・0103）: 名前 LvN（レア度の色）と、その Lv の効果。
+## カードの吹き出し（0077・0103・0157）: レア度　名前 LvN（レア度の色）と、その Lv の効果。
 ## 重ねた所の右に出し、画面の右からはみ出すなら左に出す。上下にもはみ出さない。
 ## 一時停止の能力・図鑑のタイル・ゲームオーバーのデッキ・PRAY の結果の窓で使う。
 
@@ -38,7 +38,7 @@ func _init() -> void:
 ## id のカードの lv の吹き出しを、画面の上の rect（global）の横に出す。
 func show_card(id: String, lv: int, rect: Rect2) -> void:
 	var card := Cards.find(id)
-	_name.text = "%s %s" % [card.name, Cards.level_text(id, lv)]
+	_name.text = "%s　%s %s" % [card.rarity, card.name, Cards.level_text(id, lv)]
 	_name.add_theme_color_override("font_color", Pray.RARITY_COLORS[card.rarity])
 	_effect.text = Cards.rich_text(Cards.describe(id, lv), ICON_SIZE)
 	reset_size()
