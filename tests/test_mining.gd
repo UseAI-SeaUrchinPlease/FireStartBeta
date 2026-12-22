@@ -423,9 +423,18 @@ func _run_text_tiers() -> void:
 	screen.queue_free()
 	var zukan: Zukan = ZUKAN.instantiate()
 	add_child(zukan)
-	var note: Label = zukan.get_node("%DetailLabel")
+	var note: RichTextLabel = zukan.get_node("%DetailLabel")
 	_check(zukan.get_node("Margin/Column/Header/Heading").get_theme_font_size("font_size") == 24, "a screen heading is 24")
-	_check(note.get_theme_font_size("font_size") == 12 and is_equal_approx(note.get_theme_color("font_color").a, 0.6), "a note is 12 and faint")
+	_check(note.get_theme_font_size("normal_font_size") == 12 and is_equal_approx(note.get_theme_color("default_color").a, 0.6), "a note is 12 and faint")
+	# 文の中にアイコンを入れる RichTextLabel も、本文の色は Label と同じ（0152）。
+	var rich := RichTextLabel.new()
+	var plain := Label.new()
+	add_child(rich)
+	add_child(plain)
+	_check(rich.get_theme_color("default_color") == plain.get_theme_color("font_color") and plain.get_theme_color("font_color") != Color.WHITE, "rich text uses the body colour")
+	_check(rich.get_theme_constant("line_separation") == plain.get_theme_constant("line_spacing"), "rich text keeps the label line spacing")
+	rich.free()
+	plain.free()
 	zukan.queue_free()
 	# カードの絵の中の文字は絵の一部なので、本文の色にしない。
 	var card := CardView.new().setup(Cards.find("drill"), 1)
@@ -590,7 +599,7 @@ func _run_game_over() -> void:
 	# デッキの枠に重ねると、その枠のカードの吹き出し（0103）。空き枠と枠の外では消す。
 	var view: DeckView = cells[3]
 	view.hover(view.slot_rect(1).position + Vector2(5.0, 5.0))
-	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	var deck_tip: Array = screen.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
 	_check(screen.tip.visible and deck_tip == ["ドリルラッシュ Lv5", Cards.describe("drill", 5)], "a deck slot shows its card in a tip")
 	view.hover(view.slot_rect(2).position + Vector2(5.0, 5.0))
 	_check(not screen.tip.visible, "an empty slot shows no tip")
@@ -1051,6 +1060,29 @@ func _run_flight() -> void:
 	# 待ちが短くなって先に飛んでも落ちるよう、出た直後に取っておく。
 	var tile: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
 	await get_tree().create_timer(0.5).timeout
+	var note := tile.get_parent().get_node_or_null("RepeatNote") as VBoxContainer
+	_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0
+		and note.get_global_rect().position.x >= tile.get_global_rect().end.x
+		and pray.get_node("%ResultLayer").get_global_rect().encloses(note.get_global_rect())
+		and note.get_child(2).text == Cards.rich_text(Cards.describe("mspd", 3), 20),
+		"repeat shows the upgraded effect to the right inside the window")
+	var note_position := note.global_position if note else Vector2.ZERO
+	tile.gui_input.emit(InputEventMouseMotion.new())
+	_check(not pray.tip.visible, "the tip does not cover the repeat note")
+	var probe := Control.new()
+	pray.get_node("%Results").add_child(probe)
+	pray.tip.show_card("mspd", 3, tile.get_global_rect())
+	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
+	_check(not pray.tip.visible, "a repeat note hides a tip shown before it")
+	probe.free()
+	probe = Control.new()
+	pray.get_node("%Results").add_child(probe)
+	pray._hover_slot(1)
+	var slot_tip := pray.tip.visible
+	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
+	_check(slot_tip and pray.tip.visible, "a repeat note keeps the tip of a hovered slot")
+	pray._hover_slot(-1)
+	probe.free()
 	var center := tile.get_global_rect().get_center()
 	_check(pray._flying == null and center.is_equal_approx(tile.get_parent().get_global_rect().get_center()),
 		"at 0.5 seconds the tile still sits in its place in the results")
@@ -1072,6 +1104,7 @@ func _run_flight() -> void:
 	Audio._streams[&"card_select"] = original
 	_check(not tile.visible and not pray.is_presenting() and pray.deck_view.levels.mspd == 3 and pray.tip._name.text.ends_with("Lv3")
 		and pray._change.text == "Lv2→Lv3" and pray.deck_view._glow[0] > 0 and pray.deck_view.bounce_scale > 1, "impact updates slot and tip, glows and bounces")
+	_check(note != null and note.is_visible_in_tree() and note.global_position == note_position, "repeat note stays after landing")
 	pray.deny_again()
 	pray.refuse_swap()
 	_check(pray._change != null, "refused actions preserve the change")
@@ -1089,6 +1122,7 @@ func _run_flight() -> void:
 	for event in [click, enter, space]:
 		start.call()
 		_check(not pray._change and pray.deck_view._glow[0] == 0 and pray.deck_view.bounce_scale == 1, "redrawing clears impact")
+		_check(not is_instance_valid(note) or not note.is_visible_in_tree(), "drawing again clears the previous note")
 		var back := pray._back
 		if event != click:
 			pray._wait_tween.custom_step(0.41)
@@ -1102,7 +1136,10 @@ func _run_flight() -> void:
 			"the new tile is showing before the skip")
 		if event == space:
 			_check(is_equal_approx(skipped.scale.x, 0.5) and not back.visible, "the face opens horizontally")
+		var skipped_slot := skipped.get_parent()
 		pray._input(event)
+		note = skipped_slot.get_node_or_null("RepeatNote") as VBoxContainer
+		_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0, "skip immediately shows the new repeat note")
 		_check(not back.visible and not pray._charge_player.playing and pray._effects.is_empty(), "skip clears back, sound and effects")
 		_check(not is_instance_valid(skipped) or not skipped.visible, "skipping removes the tile at once")
 		_check(not pray.is_presenting() and pray._change.text == "Lv2→Lv3" and pray.deck_view.levels.mspd == 3
@@ -1152,6 +1189,7 @@ func _run_flight() -> void:
 	_check(not pray.closeup, "SSR waits for the burst")
 	pray._wait_tween.custom_step(0.011)
 	_check(pray.closeup != null, "SSR discovery follows the burst")
+	_check(not old_back.get_parent().has_node("RepeatNote"), "discovery has no repeat note")
 	pray.closeup._finish()
 	pray.show_run_results({"draws": draws}, 5, 0, 0, 2, true)
 	pray.show_deck(["mspd"], {"mspd": 3}, "", "", "", 1)
@@ -1284,6 +1322,8 @@ func _run_run_pray() -> void:
 	# 大写しを出さないよう、どのカードも見つけたことにしておく。
 	for card in Cards.ALL:
 		mining.seen[card.id] = true
+	# 延長を引くと、閉じたときに秒数が足されて下の「the run moves on」が落ちる。延長を引かない種にする（#265）。
+	mining.rng.seed = 1
 	await _press_key(KEY_SPACE)
 	_check(is_instance_valid(mining.pray_window) and get_tree().paused, "Space pulls a card and stops the game")
 	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)
@@ -1388,6 +1428,8 @@ func _run_deck() -> void:
 		and started.get_node("%Player").speed == Rules.player_speed and started._meteor_wait == 0.0,
 		"a run from the title starts with an empty deck and the saved cards do not work")
 	_skip_ember(started)
+	# 図鑑にもう高い Lv である移動速度・流星群を引くと保存しないので、下の「保存した」が確かめられない。それ以外を引く種にする（#266）。
+	started.rng.seed = 2
 	started.pray()
 	var found: String = started.deck[0]
 	var on_disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
@@ -2208,7 +2250,7 @@ func _run_zukan_sections() -> void:
 		"the book chooses no card with the keyboard (0083)")
 	# 吹き出し（0103）: 見つけたカードに重ねると、届いた最高 Lv の名前と効果。見つけていないカードは出さない。
 	tiles["drill"].mouse_entered.emit()
-	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	var tip_text: Array = zukan.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
 	_check(zukan.tip.visible and tip_text == ["ドリルラッシュ Lv2", Cards.describe("drill", 2)], "a found card shows its best level in a tip")
 	_check(zukan.tip.get_global_rect().end.x <= zukan.get_viewport_rect().size.x and zukan.tip.get_global_rect().end.y <= zukan.get_viewport_rect().size.y,
 		"the tip stays on the screen")
@@ -2658,7 +2700,7 @@ func _run_cards() -> void:
 		"the pause window lines up the ability icons from the rarest, with their level")
 	_check(not menu.tip.visible, "no tip shows until the mouse is on an icon")
 	icons[0].mouse_entered.emit()
-	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Label) -> String: return label.text)
+	var tip_text: Array = menu.tip.get_child(0).get_children().map(func(label: Control) -> String: return label.text)
 	_check(menu.tip.visible and tip_text == ["祝福 Lv2", Cards.describe("bless", 2)]
 		and menu.tip.get_child(0).get_child(0).get_theme_color("font_color") == Pray.RARITY_COLORS["R"],
 		"hovering an icon shows its name, level and effect in the rarity colour")
@@ -3087,12 +3129,14 @@ func _run_pause_button() -> void:
 	var button := hud.pause_button
 	var time_label: Label = mining.get_node("%TimeLabel")
 	await get_tree().process_frame
-	var font := time_label.get_theme_font(&"font")
-	var widest := font.get_string_size("残り 99秒", HORIZONTAL_ALIGNMENT_LEFT, -1, time_label.get_theme_font_size(&"font_size")).x
-	_check(button.get_global_rect().end.x <= time_label.get_global_rect().end.x - widest
-		and button.get_global_rect().position.y < time_label.get_global_rect().get_center().y
-		and button.get_global_rect().end.y > time_label.get_global_rect().get_center().y,
-		"the pause button sits left of the longest time text, on the time row")
+	var top_right: Control = hud.get_node("TopRight")
+	var rect := button.get_global_rect()
+	var time_rect := time_label.get_global_rect()
+	_check(rect.end.x == get_viewport().get_visible_rect().size.x - 8 and rect.position.y == 8,
+		"the pause button sits 8px from the top-right corner")
+	_check(top_right.offset_top == 44
+		and absf(time_rect.position.y - (rect.end.y + Hud.PAUSE_BELOW_GAP)) <= 1 and absf(time_rect.end.x - rect.end.x) <= 1,
+		"the time column starts 4px below the pause button and aligns with its right edge")
 	_check(button.focus_mode == Control.FOCUS_NONE and is_equal_approx(button.modulate.a, Hud.PAUSE_ALPHA), "the pause button is faint and takes no focus")
 	button.mouse_entered.emit()
 	_check(button.modulate.a == 1.0, "hovering the pause button makes it solid")
@@ -3100,7 +3144,9 @@ func _run_pause_button() -> void:
 	var top := button.offset_top
 	hud.shift_for_band(true)
 	_check(button.offset_top == top + TuningBand.HEIGHT, "the pause button moves down with the tuning band")
+	_check(top_right.offset_top == 44 + TuningBand.HEIGHT, "the time column moves down with the tuning band")
 	hud.shift_for_band(false)
+	_check(button.offset_top == 8 and top_right.offset_top == 44, "the pause button and time column return when the band hides")
 	var at := button.get_global_transform_with_canvas() * (button.size / 2.0)
 	for pressed in [true, false]:
 		var click := InputEventMouseButton.new()
