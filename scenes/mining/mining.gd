@@ -305,8 +305,17 @@ func _show_ash() -> void:
 		_hud.reveal_pray_plus()
 
 
+func _pray_blocked() -> bool:
+	return _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0
+
+
+func _update_pray_hint() -> void:
+	var left := _player.position.x - Player.SIZE.x / 2.0 - scroll_x
+	_hud.set_pray_hint(left <= 3 * Board.CELL and _campfire.lit and not _pray_blocked() and not _cannot_pray(false))
+
+
 func _open_pray(by_button: bool, plus: bool) -> void:
-	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
+	if _pray_blocked():
 		return
 	if not _campfire.lit or _cannot_pray(plus):
 		_hud.deny_pray(plus)
@@ -316,6 +325,7 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 		Audio.play(&"menu_select")
 	_glow_slots.clear()
 	_streak = 0.0
+	_hud.set_pray_hint(false)
 	pray_window = PRAY.instantiate()
 	pray_window.pray_plus = plus
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
@@ -520,13 +530,17 @@ func apply_tuning() -> void:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(intro):
+		_hud.set_pray_hint(false)
 		return
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
 	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
+	_update_pray_hint()
 
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and is_node_ready():
+		_hud.set_pray_hint(false)
 	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
 			and not is_instance_valid(intro) and not is_instance_valid(pray_window):
@@ -1057,6 +1071,7 @@ func _end(cause: Cause) -> void:
 	if _over:
 		return
 	_over = true
+	_hud.set_pray_hint(false)
 	set_process(false)
 	for piece in _flying.get_children():
 		piece.queue_free()
@@ -1094,10 +1109,13 @@ func _step_warning(delta: float) -> void:
 
 
 func _refresh() -> void:
-	_campfire.ratio = heat / Rules.target_heat(phase)
+	_campfire.target = Rules.target_heat(phase)
+	_campfire.ratio = heat / _campfire.target
+	_campfire.tier = 2 if _campfire.rainbow > 0.5 else (1 if _campfire.gold > 0.5 else 0)
 	_campfire.momentum = momentum()
 	_check_blaze(_campfire.momentum)
-	_hud.show_state(heat, Rules.target_heat(phase), time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed if Rules.base_scroll_speed > 0.0 else 0.0, warning_level())
+	_hud.show_state(heat, _campfire.target, time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed if Rules.base_scroll_speed > 0.0 else 0.0, warning_level(), _campfire.tier)
+	_campfire.pop_ratio = _hud._heat_fx.ratio
 
 
 func _phase_seconds() -> float:
