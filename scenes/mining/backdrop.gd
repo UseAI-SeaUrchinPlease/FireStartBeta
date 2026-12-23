@@ -1,7 +1,7 @@
 class_name Backdrop
 extends Node2D
-## ラン画面の上の領域（y 0〜Mining.BOARD_TOP）に流す坑道の景色（#128、試作）。
-## 3枚の層を scroll_x に合わせて、遠い層ほどゆっくり横へ流す（盤面の速さに掛ける倍率）。
+## ラン画面の上と盤面の後ろに流す坑道の景色（#128、#264）。
+## 上の3枚の層を scroll_x に合わせて、遠い層ほどゆっくり横へ流す（盤面の速さに掛ける倍率）。
 ## scroll_x が止まれば（氷結・一時停止・着火前）景色も止まる。絵は tools/make_run_background.gd で作る。
 ## 焚き火の後ろの岩壁は、焚き火の灯りでほのかに照らす（流さない）。
 
@@ -9,7 +9,9 @@ const LAYERS: Array[Dictionary] = [
 	{"texture": preload("res://images/run_bg_far.png"), "rate": 0.2},
 	{"texture": preload("res://images/run_bg_mid.png"), "rate": 0.5},
 	{"texture": preload("res://images/run_bg_near.png"), "rate": 0.8},
+	{"texture": preload("res://images/run_bg_board.png"), "rate": 1.0},
 ]
+const BOARD_BRIGHTNESS := 0.8
 ## 焚き火の灯りの真ん中（y）と、輪ごとの半径（px）と濃さ。輪はブロックの素材と同じ 4px の点でかくかくさせる。
 const GLOW_Y := 112.0
 const GLOW_RINGS: Array[Vector2] = [Vector2(36, 0.16), Vector2(60, 0.1), Vector2(88, 0.05)]
@@ -29,6 +31,8 @@ func _init() -> void:
 		sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		add_child(sprite)
 		_sprites.append(sprite)
+	_sprites[-1].position.y = _sprites[0].texture.get_height()
+	_sprites[-1].modulate = Color(BOARD_BRIGHTNESS, BOARD_BRIGHTNESS, BOARD_BRIGHTNESS)
 	# 灯りは奥の岩壁の上、床と天井の岩より奥に置く。
 	_glow.texture = _glow_texture()
 	_glow.scale = Vector2(DOT, DOT)

@@ -445,7 +445,7 @@ func _run_hard_walls() -> void:
 		_check(cells[found[2]] == Rules.Block.STONE, "seed %d leaves a way through the hard blocks" % found[0])
 
 
-## ラン画面の上の景色（#128）。近い層ほど速く流れ、scroll_x が止まれば止まり、絵の幅で切れ目なく巻き戻る。
+## ラン画面の景色（#128、#264）。近い層ほど速く流れ、scroll_x が止まれば止まり、絵の幅で切れ目なく巻き戻る。
 func _run_backdrop() -> void:
 	var backdrop := Backdrop.new()
 	backdrop.scroll_to(0.0, 640.0)
@@ -458,6 +458,10 @@ func _run_backdrop() -> void:
 		moved.append(backdrop._sprites[i].region_rect.position.x - start[i])
 	_check(moved[0] > 0.0 and moved[0] < moved[1] and moved[1] < moved[2] and moved[2] < 100.0, "nearer backdrop layers scroll faster, all slower than the board")
 	backdrop.scroll_to(100.0, 640.0)
+	var wall := backdrop._sprites[3]
+	_check(moved[3] == 100.0 and wall.position.y == 168.0 and wall.region_rect.size == Vector2(640, 192), "the wall covers the board and moves with it")
+	_check(backdrop._glow.get_index() < wall.get_index(), "the board wall covers the campfire glow")
+	_check(is_equal_approx(Board.EMPTY_COLOR.a, 0.4), "empty cells let the wall show through")
 	var still := true
 	for i in backdrop._sprites.size():
 		still = still and backdrop._sprites[i].region_rect.position.x - start[i] == moved[i]
