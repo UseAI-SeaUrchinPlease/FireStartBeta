@@ -2,7 +2,7 @@
 
 カードのレア度・名前・アイコン・説明文（Lv1）を、カードの id で1行に結ぶ（[0074](decisions/0074-カードの名前と説明文はdocs_cards.mdを正にする.md)）。名前と説明文はこの表を正とし、変えるときは先にこの表を直す。
 
-- ゲームに出す文は `scripts/core/cards.gd` の `ALL`（名前・レア度）と `describe()`（説明文）で作る。Lv2 以上は数だけが変わる（ドリルラッシュは Lv2 から「（範囲Nマス）」を足す）
+- ゲームに出す文は `scripts/core/cards.gd` の `ALL`（名前・レア度）と `describe()`（説明文）で作る。Lv2 以上は数だけが変わる
 - 数値は今の式（`Rules`・`Cards`）を正とする。数値の見直しは [#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)
 - 表とゲームがずれると、テスト（`tests/test_rules.gd` の `_run_card_table`）が落ちる。テストはこのファイルを読むので、列の並びと `|` の区切りを変えない
 - 全カードの絵を並べた一覧は [cards.png](cards.png)（開発者向け。[0148](decisions/0148-全カードの一覧の画像をdocs_cards.pngに置き作り直し忘れをテストで落とす.md)）。カードを足したときや、名前・レア度・アイコン・枠の絵を変えたときは、`godot --path . res://tools/make_card_sheet.tscn` を走らせて（headless では動かない）、`cards.png` と `cards_sheet.txt` を一緒にコミットする。作り直し忘れは `tests/test_rules.gd` の `_run_card_sheet` が落とす
@@ -20,7 +20,7 @@
 | 5 | magnet | SSR | 磁石 | 05_SSR_magnet.png | 1.15秒ごとに近くのブロックが勝手に焚き火へ |
 | 6 | phoenix | SSR | 不死鳥 | 06_SSR_phoenix.png | ゲームオーバーから1回復活 |
 | 7 | blast | SR | 爆裂採掘 | 07_SR_blast.png | 5%で周囲3×3を一斉に破壊 |
-| 8 | pierce | SR | 貫通掘り | 08_SR_pierce.png | カーソルから右へ2マスも掘る（{range}採掘範囲と重なるマスは増えない） |
+| 8 | range | SR | 採掘範囲 | 08_SR_range.png | 一度に掘る範囲 3マス |
 | 9 | goldw | SR | 黄金の木 | 09_SR_goldw.png | 木の10%が金ブロック（8℃） |
 | 10 | alch | SR | 錬金術 | 10_SR_alch.png | 掘るたび5%で上位素材との温度の差ぶん上がる |
 | 11 | combo | SR | コンボ炎 | 11_SR_combo.png | コンボ1つにつき温度 +5%（最大×3） |
@@ -31,7 +31,7 @@
 | 16 | spark | R | 火の粉 | 16_R_spark.png | 掘るたび10%で焚き火に+3℃ |
 | 17 | streak | R | 連続採掘 | 17_R_streak.png | 掘り続けるほど採掘速度UP（20秒で最大+100%） |
 | 18 | dia | R | ダイヤの輝き | 18_R_dia.png | ダイヤの出現率 +3% |
-| 19 | range | R | 採掘範囲 | 19_R_range.png | 一度に掘る範囲 5マス |
+| 19 | pierce | R | 貫通掘り | 19_R_pierce.png | カーソルから右へ2マスも掘る（{range}採掘範囲と重なるマスは増えない） |
 | 20 | ashr | R | 灰の恵み | 20_R_ashr.png | 獲得する灰 +25% |
 | 21 | mspd | N | 採掘速度 | 21_N_mspd.png | 採掘速度 +40% |
 | 22 | chain | N | 連鎖 | 22_N_chain.png | 隣の同じブロックを10%で連鎖して掘る |
