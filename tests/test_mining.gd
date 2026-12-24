@@ -812,7 +812,8 @@ func _run_how_to_play() -> void:
 	_check(mining._board.progress_at(Mining.EMBER_CELL) == 0.0 and mining._ember.visible, "the sheet blocks ember digging")
 	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
 		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
-	_check(IntroSheet.LINES.any(func(line: String) -> bool: return line.contains("PRAY（Space）")), "the sheet tells how PRAY works")
+	_check(_keys(sheet) == ["WASD", "↑←↓→", "Space", "Esc"], "intro key chips")
+	_check(_read_labels(sheet).contains("PRAY（Space）で灰を払ってカードを引くと、そのランの間デッキで効く"), "the sheet tells how PRAY works")
 	var before := mining.time_left
 	mining._process(0.5)
 	_check(mining.time_left == before, "the run waits while the sheet is up")
@@ -1333,6 +1334,14 @@ func _run_flight() -> void:
 		_check(pray._drag_from(Vector2.ONE, side) == null and pray._can_drop(Vector2.ONE, {"slot": 0}, side), "side panels accept drops but only cards start drags")
 	var ten: Array[String] = ["move", "", "", "", "", "", "", "", "", "phoenix"]
 	pray.size = Vector2(640, 360)
+	_check(_chip_button_matches(pray.get_node("%AgainButton"), "もう一度", "Space")
+		and _chip_button_matches(pray.get_node("%OkButton"), "OK", "Enter"), "result button labels and keys")
+	pray.pray_plus = true
+	var open_seconds := Rules.pray_open_seconds
+	Rules.pray_open_seconds = 0
+	pray.open()
+	Rules.pray_open_seconds = open_seconds
+	pray._window_ash.show_value(210)
 	pray.show_deck(ten, {"phoenix": 3}, "", "", "", 1)
 	var band: Label = pray.get_node("%InfoEffect")
 	var bottom: Control = pray.get_node("%Bottom")
@@ -1391,7 +1400,7 @@ func _run_pray_plus() -> void:
 	button.pressed.emit()
 	var window := mining.pray_window
 	var again: Button = window.get_node("%AgainButton")
-	_check(mining.ash == 210 and Cards.find(mining.deck[0]).rarity in ["SR", "SSR"] and again.text == "もう一度+ [Space]", "PRAY+ spends 100 for SR or better")
+	_check(mining.ash == 210 and Cards.find(mining.deck[0]).rarity in ["SR", "SSR"] and _chip_button_matches(again, "もう一度+", "Space"), "PRAY+ spends 100 for SR or better")
 	window.skip_presentation()
 	again.pressed.emit()
 	_check(mining.ash == 110, "the button repeats PRAY+")
@@ -1444,6 +1453,7 @@ func _run_run_pray() -> void:
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
 	# Space でも引けることを、ボタンの中の1段目にキーの札で示す（0149）。
 	await get_tree().process_frame
+	_check(hud.pray_key is KeyChip and _keys(hud.pause_button).is_empty(), "Space has a chip and II has none")
 	var key_rect := hud.pray_key.get_global_rect()
 	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.y < hud._pray_price.get_global_rect().position.y
 		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag above the price")
@@ -1689,7 +1699,7 @@ func _run_deck() -> void:
 	var drawn: String = mining.discard.keys()[0]
 	var slots: HBoxContainer = window.get_node("%Slots")
 	_check(not mining.deck.has("") and window.discard_view.deck == [drawn] and window.deck_view.deck == mining.deck
-		and slots.get_parent().get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "OK [Enter]"
+		and slots.get_parent().get_index() < window.get_node("%Bottom").get_index() and _chip_button_matches(window.get_node("%OkButton"), "OK", "Enter")
 		and not window.get_node("%AgainButton").disabled, "with a full deck the drawn card waits in the discard slot")
 	# 重ねた枠は白い枠にして吹き出しを出す（0128）。
 	window._hover_slot(1)
@@ -2878,11 +2888,12 @@ func _run_mouse_only(title: Title) -> void:
 	var play: Button = title.get_node("%PlayButton")
 	var theme: Theme = load("res://assets/theme.tres")
 	_check(play.get_theme_stylebox("normal") == theme.get_stylebox("normal", "Button"), "buttons use the project theme")
-	var normal: StyleBoxFlat = theme.get_stylebox("normal", "Button")
-	var hover: StyleBoxFlat = theme.get_stylebox("hover", "Button")
-	# 暗い背景の上でも、触る前からボタンだと分かる明るさの枠（0068）。ホバーは塗りでも見分ける。
-	_check(normal.border_color.get_luminance() > 0.6 and normal.border_color != Color.WHITE, "the normal frame is a light grey, not white")
-	_check(hover.bg_color.get_luminance() > normal.bg_color.get_luminance() + 0.1, "hovering lightens the fill")
+	_check(_keys(title.get_node("HowTo")) == ["WASD", "↑←↓→", "Esc"], "title key chips")
+	var normal: Image = theme.get_stylebox("normal", "Button").texture.get_image()
+	var hover: Image = theme.get_stylebox("hover", "Button").texture.get_image()
+	_check(normal.get_pixel(6, 0).get_luminance() > normal.get_pixel(6, 11).get_luminance()
+		and normal.get_pixel(6, 6).get_luminance() < 0.3, "light upper edge, darker lower edge and dark fill")
+	_check(hover.get_pixel(6, 6).get_luminance() > normal.get_pixel(6, 6).get_luminance() + 0.1, "hovering lightens the fill")
 	_check(not theme.has_stylebox("focus", "Button") and not has_node("/root/FocusBlink"), "there is no focus frame and no blink")
 	var buttons := title.find_children("*", "BaseButton", true, false)
 	_check(buttons.size() >= 6 and buttons.all(func(button: BaseButton) -> bool: return button.focus_mode == Control.FOCUS_NONE),
@@ -4110,3 +4121,26 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		push_error("FAIL: " + message)
+
+
+func _keys(node: Node) -> Array:
+	var keys := []
+	for child in node.get_children():
+		if child is KeyChip:
+			keys.append(child.get_child(0).text)
+		else:
+			keys.append_array(_keys(child))
+	return keys
+
+
+func _read_labels(node: Node) -> String:
+	if node is Label:
+		return node.text
+	var text := ""
+	for child in node.get_children():
+		text += _read_labels(child)
+	return text
+
+
+func _chip_button_matches(button: Button, title: String, key: String) -> bool:
+	return button.get_child(0).get_child(0).text == title and _keys(button) == [key]

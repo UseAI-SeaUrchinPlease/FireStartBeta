@@ -104,6 +104,8 @@ func _ready() -> void:
 	add_child(_charge_player)
 	add_child(tip)
 	%ResultScroll.get_v_scroll_bar().value_changed.connect(tip.hide.unbind(1))
+	_chip_button(%OkButton, "OK", "Enter")
+	_chip_button(%AgainButton, "もう一度", "Space")
 	%OkButton.pressed.connect(_on_ok)
 	%AgainButton.pressed.connect(func() -> void:
 		if not _opening and not _closing:
@@ -116,9 +118,21 @@ func _ready() -> void:
 	%Bottom.move_child(_window_ash, %AgainButton.get_index())
 
 
+func _chip_button(button: Button, title: String, key: String) -> void:
+	var row := KeyChip._row(title + "[" + key + "]")
+	row.add_theme_constant_override("separation", 4)
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	button.add_child(row)
+	KeyChip._sink(button, row)
+	var label: Label = row.get_child(0)
+	label.add_theme_color_override("font_color", button.get_theme_color("font_color"))
+	button.custom_minimum_size = Vector2(maxf(80, row.get_combined_minimum_size().x + 12), 26)
+
+
 func open() -> void:
-	if pray_plus:
-		%AgainButton.text = "もう一度+ [Space]"
+	var row: HBoxContainer = %AgainButton.get_child(0)
+	row.get_child(0).text = "もう一度+" if pray_plus else "もう一度"
+	%AgainButton.custom_minimum_size.x = maxf(80, row.get_combined_minimum_size().x + 12)
 	var seconds := Rules.pray_open_seconds
 	if seconds <= 0.0:
 		return
