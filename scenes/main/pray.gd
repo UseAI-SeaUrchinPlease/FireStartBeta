@@ -2,7 +2,7 @@ class_name Pray
 extends Control
 ## ラン中の PRAY（#149）の結果の窓。盤面の上に画面いっぱいの窓を出す（0061）。OK・Esc・出し終えたあとの Enter で閉じて closed を出す。
 ## 「もう一度」か、出し終えて 0.3秒たったあとの Space で、閉じずに次の1枚を引く（again_pressed。0112）。
-## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は輪と小さなフラッシュ（0063）。
+## SSR は一拍止めて前ぶれを光らせてから、フラッシュ・光線・輪・揺れで出す。SR は光線と輪と小さなフラッシュ（0063）。
 ## 引いた1枚は裏向きで震えてからめくれ（0142）、そのあとに入る枠へ飛ぶ。ぶつかったら枠を更新し、上がった Lv・回数を枠の上に出す（0141）。
 ## 見せている途中にクリック・Enter・Space でぶつかったところまで飛ばす。
 ## 重ねたカードの名前・Lv・効果は吹き出しに、枠の説明と知らせは下の帯に出す（0128）。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
@@ -762,14 +762,14 @@ func skip_presentation() -> void:
 
 ## SSR の前ぶれ: めくる前のカードの場所で光が脈打つ。
 func _glow(slot: Control) -> void:
-	var glow := PrayBurst.new().setup(PrayBurst.Mode.GLOW, RARITY_COLORS["SSR"])
+	var glow := PrayBurst.new().setup(PrayBurst.Mode.GLOW, RARITY_COLORS["SSR"], "SSR")
 	_add_effect(glow, slot, SSR_GLOW_SECONDS)
 
 
-## 出た瞬間の光。SSR は光線と強いフラッシュと揺れ、SR は輪と小さなフラッシュ。
+## 出た瞬間の光。SSR は光線と強いフラッシュと揺れ、SR は光線と輪と小さなフラッシュ。
 func _burst(slot: Control, rarity: String) -> void:
 	var ssr := rarity == "SSR"
-	_add_effect(PrayBurst.new().setup(PrayBurst.Mode.BURST, RARITY_COLORS[rarity], ssr), slot, BURST_SECONDS)
+	_add_effect(PrayBurst.new().setup(PrayBurst.Mode.BURST, RARITY_COLORS[rarity], rarity), slot, BURST_SECONDS)
 	var flash := ColorRect.new()
 	flash.color = Color(1, 0.93, 0.75, SSR_FLASH) if ssr else Color(1, 1, 1, SR_FLASH)
 	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
