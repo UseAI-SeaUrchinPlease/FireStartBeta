@@ -191,7 +191,10 @@ func _ready() -> void:
 	add_child(_backdrop)
 	move_child(_backdrop, 0)
 	_board.position.y = BOARD_TOP
-	rng.randomize()
+	if has_meta(&"pv"):
+		rng.seed = get_meta(&"pv")
+	else:
+		rng.randomize()
 	_board.setup(randi())
 	_board.block_broken.connect(_on_block_broken)
 	_board.add_child(popups)
@@ -230,7 +233,12 @@ func _ready() -> void:
 	_campfire.lit = false
 	for x in range(int(START_CELL.x) + 1, EMBER_CELL.x):
 		_board.clear_block(Vector2i(x, EMBER_CELL.y))
-	_board.place_ember(EMBER_CELL)
+	if not has_meta(&"pv") or phase == 1:
+		_board.place_ember(EMBER_CELL)
+	else:
+		_campfire.lit = true
+		_dark.hide()
+		_ember.hide()
 	_ember.position = _board.position + Vector2(EMBER_CELL) * Board.CELL
 	_ember.draw.connect(_draw_ember)
 	rain_diamonds()
@@ -528,6 +536,8 @@ func _process(delta: float) -> void:
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
 	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
+	if has_meta(&"pv"):
+		return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
 			and not is_instance_valid(intro) and not is_instance_valid(pray_window):
 		_pause_menu.open()

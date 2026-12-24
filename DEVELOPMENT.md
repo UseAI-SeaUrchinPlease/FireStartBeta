@@ -286,3 +286,7 @@ res://
 - `main` か `dev` への push で両方を書き出し、`main` をトップ、`dev` を `/dev/` に置く。片方でも書き出しに失敗したら公開しない
 - 書き出すファイルの名前は公開のたびに `game-r<ワークフローの実行番号>` に変え、入口だけ `index.html` にする。書き出す前に、そのブランチのコミットの短いハッシュを `project.godot` の `application/config/version` に書き込み、タイトルの左上に出す。Pages のキャッシュは 10分なので、公開から 10分以内は古い版が出たり読み込めなかったりすることがある（再読み込みで直る）（[0097](docs/decisions/0097-公開のたびに書き出しの名前を変えタイトルの左上に版を出す.md)）
 - Pages の Source は「GitHub Actions」。`github-pages` 環境で `dev` と `main` を許す
+
+## 展示用 PV
+
+Godot と ffmpeg を PATH に入れ、リポジトリのルートで `tools/pv/make_pv.sh` を実行する。録画中は 1920×1080 のウィンドウが開き、60 秒のループ動画を `build/pv/firestarting_pv.mp4` に書き出す（[0168](docs/decisions/0168-PVは台本で自動操作したゲーム画面を録って60秒のループにする.md)）。
