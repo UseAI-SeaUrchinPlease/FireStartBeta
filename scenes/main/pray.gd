@@ -7,9 +7,8 @@ extends Control
 ## 見せている途中にクリック・Enter・Space でぶつかったところまで飛ばす。
 ## 重ねたカードの名前・Lv・効果は吹き出しに、枠の説明と知らせは下の帯に出す（0128）。初めて見つけたカード（図鑑にないカード）には NEW の札（0062）。
 ## 窓の下には残りの灰を、払う前の数から引いたあとの数へ数えて出す。
-## 初めて見つけたカードは、並べる途中で1枚ずつ真ん中に大きく出す（CardCloseup。0084）。飛ばしても大写しは飛ばさない。
-## 窓の下の帯の上に、ホールドの枠・デッキの枠・捨てる枠を見出しを付けて並べる（0127）。カードはドラッグで別の枠に落として動かす。
-## 押した点がマウスに付くように影付きのアイコンを動かし、元の枠にはカードを薄く残す（0129）。
+## ランでは毎回大写しから3つのゾーンへ飛ぶ。初めての大写しは一段ずつ進める（0164）。
+## カード全体をつかんだ位置で動かし、元の枠には薄く残す。
 ## カードの入った枠に落とすと入れ替わり、空いた枠に落とすとそこへ動く。窓は閉じない。動かしてよいかと入れ替えの回数は Mining が決める。
 
 ## 結果の窓を閉じた。
@@ -48,13 +47,12 @@ var _closing: Tween
 var _presenting: Array[Tween] = []
 ## 並べている途中（飛ばす前）か。飛ばすと残りのカードはすぐ出し、大写しだけ続ける。
 var _sequence := false
-var _repeat_note: VBoxContainer
 var _back: TextureRect
 var _charge_player := AudioStreamPlayer.new()
 ## 窓の下のホールド・デッキ・捨てる枠（show_deck で作る）。
-var hold_view: DeckView
-var deck_view: DeckView
-var discard_view: DeckView
+var hold_view: PrayZone
+var deck_view: PrayZone
+var discard_view: PrayZone
 ## マウスを重ねている枠の番号（枠の番号は moved と同じ）。なければ -1。
 var _hovered := -1
 ## カードの吹き出し（0128）。テストが見る。
@@ -63,9 +61,9 @@ var tip := CardTip.new()
 var _dragging := false
 ## 枠を押した位置（枠の中の座標）。ドラッグが始まるまでにマウスが動いても、ここでつまむ枠とずれを決める（0129）。
 var _press_position := Vector2.ZERO
-## つまんだカードの元の枠がある DeckView。ドラッグが終わったら薄さを戻す。
-var _source_view: DeckView
-## ドラッグ中のアイコン（Shadow と Icon）。テストが見る。
+## つまんだカードの元の枠がある PrayZone。ドラッグが終わったら薄さを戻す。
+var _source_view: PrayZone
+## ドラッグ中のカード。テストが見る。
 var drag_preview: Control
 ## 入れ替えを断った知らせを帯に残しているか。枠のすき間や背景に出ても消さず、別の枠やカードに重ねるか出し直すまで残す（0128）。
 var _warning := false
@@ -143,6 +141,8 @@ func open() -> void:
 
 func _process(delta: float) -> void:
 	_again_wait = Rules.pray_again_seconds if is_presenting() or closeup else maxf(_again_wait - delta, 0.0)
+	# 枠が縮んだり（11 枠以上）ゾーンの高さが変わったりしても、カードの上の端の内側に置き直す。
+	_position_change()
 
 
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
@@ -153,9 +153,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if not %ResultLayer.visible:
 		return
+	if _destination >= 0 and not _opening and event is InputEventMouseButton:
+		if %AgainButton.get_global_rect().has_point(event.position) or %OkButton.get_global_rect().has_point(event.position):
+			return
 	if closeup:
 		if event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			get_viewport().set_input_as_handled()
+			if _destination >= 0 and not closeup.drawn.new and not _flying:
+				# SR の輪が残っていても、着地したらすぐ操作できるようにする。
+				skip_presentation()
 			closeup.press()
 		return
 	if is_presenting():
@@ -201,7 +207,7 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int, to_sl
 
 ## 窓の下の帯の上にホールド・デッキ・捨てる枠を出す（出し直す）。levels は枠のカードの Lv（ホールドと捨てる枠も）、
 ## held・discard はホールドと捨てる枠のカード（空きは ""）、fresh は今の1枚で入ったカード、swaps_left はこのフェーズに残る入れ替えの回数。
-## 枠は HUD のデッキと同じく、レア度の色の枠と枠の下の LvN で出す（0123）。重ねた枠は白い枠にする。
+## 重ねた枠は白い枠にする。
 func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: String, fresh: String, swaps_left: int) -> void:
 	if not deck_view:
 		_make_deck_row()
@@ -233,40 +239,28 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 
 
 func _make_deck_row() -> void:
-	var row := HBoxContainer.new()
-	row.name = "Slots"
-	row.add_theme_constant_override("separation", 4)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hold_view = DeckView.new()
-	deck_view = DeckView.new()
-	discard_view = DeckView.new()
-	for part: Array in [["ホールド", hold_view, "Hold"], ["デッキ", deck_view, "Deck"], ["捨てる", discard_view, "Discard"]]:
-		var view: DeckView = part[1]
-		if view != hold_view:
-			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(DeckView.HOLD_GAP, 0)
-			row.add_child(gap)
-		var label := Label.new()
-		label.text = part[0]
-		label.theme_type_variation = &"Note"
-		row.add_child(label)
-		view.name = part[2]
+	hold_view = PrayZone.new().setup("ホールド", Color("214974b8"), true)
+	deck_view = PrayZone.new().setup("デッキ", Color("695125b8"), false)
+	discard_view = PrayZone.new().setup("捨てる", Color("792d35b8"), true)
+	for part: Array in [[hold_view, "Hold"], [deck_view, "Deck"], [discard_view, "Discard"]]:
+		var view: PrayZone = part[0]
+		view.name = part[1]
 		# ボタンではないので、カードの乗った音と落とした音は自分で鳴らす（0099）。
 		view.add_to_group(Audio.CARD_GROUP)
 		view.gui_input.connect(_on_view_input.bind(view))
 		view.mouse_exited.connect(_hover_slot.bind(-1))
 		view.set_drag_forwarding(_drag_from.bind(view), _can_drop.bind(view), _drop.bind(view))
-		row.add_child(view)
-	# 帯の中に並べると枠の説明が狭くなって切れるので、帯の上の行に出す。
-	var column: VBoxContainer = %Bottom.get_parent()
-	column.add_child(row)
-	column.move_child(row, %Bottom.get_index())
-	# DeckView は木に入ったとき（_ready）にマウスを受けない設定にするので、入れたあとで受けるようにする。
-	for view in [hold_view, deck_view, discard_view]:
-		view.mouse_filter = Control.MOUSE_FILTER_STOP
+		%Slots.add_child(view)
+	%Slots.show()
 
 
-func _on_view_input(event: InputEvent, view: DeckView) -> void:
+func _set_presenting(active: bool) -> void:
+	%Slots.modulate = Color(0.2, 0.2, 0.2) if active else Color.WHITE
+	%Slots.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if active else Control.MOUSE_BEHAVIOR_INHERITED
+	%ResultScroll.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if active else Control.MOUSE_BEHAVIOR_INHERITED
+
+
+func _on_view_input(event: InputEvent, view: PrayZone) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_press_position = event.position
 	elif event is InputEventMouseMotion:
@@ -274,18 +268,20 @@ func _on_view_input(event: InputEvent, view: DeckView) -> void:
 
 
 ## view の中の local の位置にある枠の番号（moved と同じ数え方）。枠の外なら -1。
-func _slot_in(view: DeckView, local: Vector2) -> int:
+func _slot_in(view: PrayZone, local: Vector2) -> int:
+	if view != deck_view and Rect2(Vector2.ZERO, view.size).has_point(local):
+		return _base(view)
 	var i := view.slot_at(local)
 	return -1 if i < 0 else _base(view) + i
 
 
-func _base(view: DeckView) -> int:
+func _base(view: PrayZone) -> int:
 	if view == deck_view:
 		return 0
 	return deck_view.deck.size() + (0 if view == hold_view else 1)
 
 
-func _view_of(slot: int) -> DeckView:
+func _view_of(slot: int) -> PrayZone:
 	if slot < deck_view.deck.size():
 		return deck_view
 	return hold_view if slot == deck_view.deck.size() else discard_view
@@ -306,10 +302,10 @@ func slot_center(slot: int) -> Vector2:
 
 ## 重ねた枠を白い枠にし、入っているカードの吹き出しを出す。
 func _hover_slot(slot: int) -> void:
-	if slot == _hovered:
+	if is_queued_for_deletion() or slot == _hovered:
 		return
 	_hovered = slot
-	for view: DeckView in [hold_view, deck_view, discard_view]:
+	for view: PrayZone in [hold_view, deck_view, discard_view]:
 		view.hovered = slot - _base(view) if slot >= 0 and _view_of(slot) == view else -1
 		view.queue_redraw()
 	if _id_at(slot) != "":
@@ -333,8 +329,10 @@ func _show_slot_info(slot: int) -> void:
 	if slot < 0 and _warning:
 		return
 	_warning = false
-	%InfoName.text = ""
-	%InfoEffect.text = ""
+	var hint := (_destination >= 0 or deck_view != null) and (slot < 0 or slot < deck_view.deck.size())
+	%InfoEffect.remove_theme_font_size_override("font_size")
+	%InfoEffect.text = "カードはドラッグで動かせる" if hint else ""
+	%InfoEffect.modulate.a = 0.6 if hint else 1.0
 	if slot < 0 or closeup:
 		return
 	_shown_key = _slot_key(slot)
@@ -346,8 +344,7 @@ func _show_slot_info(slot: int) -> void:
 	if slot == deck_view.deck.size():
 		_show_hold_info()
 	elif slot > deck_view.deck.size():
-		%InfoName.text = "捨てる枠"
-		%InfoEffect.text = "ここに残したカードは、窓を閉じるか「もう一度」で捨てる"
+		%InfoEffect.text = "捨てる枠：ここに残したカードは、窓を閉じるか「もう一度」で捨てる"
 
 
 ## 吹き出しと帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
@@ -358,11 +355,13 @@ func _slot_key(slot: int) -> String:
 
 ## ホールドの枠に重ねたときの帯。効かないことと、入れ替えを使い切ったことを出す（#195）。
 func _show_hold_info() -> void:
-	%InfoName.text = "ホールド"
-	%InfoEffect.text = "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
+	%InfoEffect.modulate.a = 1.0
+	var effect := "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
 	# 引いて入ったカードがあればホールドは暗くしないが、使い切ったことは帯で伝える。
 	if _swaps_left <= 0:
-		%InfoEffect.text = "このフェーズはもう入れ替えた。" + %InfoEffect.text
+		%InfoEffect.add_theme_font_size_override("font_size", 10)
+		effect = "このフェーズはもう入れ替えた。" + effect
+	%InfoEffect.text = "ホールド：" + effect
 
 
 ## 入れ替えを使い切ったので、落としたカードを元の枠に戻した（Mining が呼ぶ）。帯で知らせ、低い音で断る。
@@ -385,7 +384,7 @@ func _notification(what: int) -> void:
 	# 落とした先の枠に重ね直すと帯を出し直すので、断った知らせはあとで戻す。
 	var warned := _warning
 	var slot := -1
-	for view: DeckView in [hold_view, deck_view, discard_view]:
+	for view: PrayZone in [hold_view, deck_view, discard_view]:
 		slot = _slot_in(view, view.get_local_mouse_position())
 		if slot >= 0:
 			break
@@ -399,14 +398,14 @@ func _notification(what: int) -> void:
 
 
 ## ドラッグで動かす: カードの入った枠から始め、ほかの枠に落とす。
-func _drag_from(at: Vector2, view: DeckView) -> Variant:
+func _drag_from(at: Vector2, view: PrayZone) -> Variant:
 	if _destination >= 0 or _opening or _closing:
 		return null
 	# ドラッグ開始までに隣の枠へ動いても、押した位置を使う。
 	if get_viewport().gui_is_dragging():
 		at = _press_position
 	var slot := _slot_in(view, at)
-	if _id_at(slot) == "":
+	if view.slot_at(at) < 0 or _id_at(slot) == "":
 		return null
 	# テストはドラッグの外から呼ぶ。
 	if get_viewport().gui_is_dragging():
@@ -415,30 +414,25 @@ func _drag_from(at: Vector2, view: DeckView) -> Variant:
 		_source_view = view
 		view.lifted = view.slot_at(at)
 		var rect := view.slot_rect(view.lifted)
-		var icon := TextureRect.new()
-		icon.name = "Icon"
-		icon.texture = CardView.icon_for(_id_at(slot))
-		icon.position = rect.position + (rect.size - icon.texture.get_size()) / 2.0 - at
-		var shadow := TextureRect.new()
-		shadow.name = "Shadow"
-		shadow.texture = icon.texture
-		shadow.position = icon.position + Vector2(2, 2)
-		shadow.modulate = Color(0, 0, 0, 0.4)
+		var id := _id_at(slot)
+		var card := CardView.new().setup(Cards.find(id), view.levels.get(id, 1))
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.position = (rect.position - at) * CardView.SIZE / rect.size
+		card.modulate.a = 0.8
 		drag_preview = Control.new()
 		# preview は画面の一番上の層に置かれ、z_index 2 の結果の窓の下に隠れるので、いちばん手前に出す。
 		drag_preview.z_index = RenderingServer.CANVAS_ITEM_Z_MAX
-		drag_preview.add_child(shadow)
-		drag_preview.add_child(icon)
+		drag_preview.add_child(card)
 		view.set_drag_preview(drag_preview)
 	return {"slot": slot}
 
 
-func _can_drop(at: Vector2, data: Variant, view: DeckView) -> bool:
+func _can_drop(at: Vector2, data: Variant, view: PrayZone) -> bool:
 	var slot := _slot_in(view, at)
-	return not _opening and not _closing and data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
+	return _destination < 0 and not _opening and not _closing and data is Dictionary and data.has("slot") and slot >= 0 and slot != data.slot
 
 
-func _drop(at: Vector2, data: Variant, view: DeckView) -> void:
+func _drop(at: Vector2, data: Variant, view: PrayZone) -> void:
 	if _opening or _closing:
 		return
 	Audio.play(&"card_select")
@@ -472,6 +466,8 @@ func show_results(result: Dictionary, to_slot := -1, from_level := 0, again := f
 		_run += 1
 	else:
 		_cancel_result()
+	%ResultScroll.show()
+	_set_presenting(to_slot >= 0)
 	_destination = to_slot
 	_from_level = from_level
 	_again_wait = Rules.pray_again_seconds
@@ -560,7 +556,7 @@ func _remove_back() -> void:
 
 
 ## ランの1枚はめくり、行き先のないカードは順に弾ませて出す。SSR は前ぶれを光らせてから出し、あとのカードは光が終わるまで待つ（0063）。
-## 初めてのカードは着いたところで大写しを出し、閉じてから続ける（0084）。
+## ランは毎回大写しから枠へ飛ばす。行き先がないときは初めてのカードだけ大写しにする。
 func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[Dictionary], again: bool) -> void:
 	var run := _run
 	_sequence = true
@@ -593,43 +589,19 @@ func _present_tiles(slots: Array[Control], tiles: Array[CardView], draws: Array[
 		if _sequence:
 			_pop(slots[i], tiles[i], draw, flip)
 		var delay := OPEN_SECONDS if flip else (POP_SECONDS if _is_new(draw) else TILE_DELAY)
-		if flip and not _is_new(draw):
-			await _wait(OPEN_SECONDS)
-			if run != _run:
-				return
-			_show_repeat_note(slots[i], draw)
-			if ssr:
-				await _wait(BURST_SECONDS - OPEN_SECONDS)
-		else:
-			await _wait(BURST_SECONDS if ssr else delay)
+		await _wait(BURST_SECONDS if ssr else delay)
 		if run != _run:
 			return
-		if _is_new(draw):
+		if _is_new(draw) or (flip and _sequence):
 			await _show_closeup(draw, tiles[i])
 			if run != _run:
 				return
 	if _destination >= 0:
-		await _wait(0.5)
-		if run != _run:
-			return
-		var tile := tiles[0]
-		if _hovered < 0:
-			tip.hide()
-		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if _sequence:
-			_flying = tile
-			tile.reparent(%ResultLayer)
-			var target := _slot_position(_destination) - tile.pivot_offset
-			_wait_tween = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			_wait_tween.tween_property(tile, "position", target, 0.4)
-			_wait_tween.tween_property(tile, "scale", Vector2.ONE * 0.25, 0.4)
-			await _wait_tween.finished
-			_wait_tween = null
-			if run != _run:
-				return
-		tile.hide()
-		tile.queue_free()
+		tiles[0].hide()
+		tiles[0].queue_free()
 		_flying = null
+		%ResultScroll.hide()
+		_set_presenting(false)
 		_land(draws[0])
 	_sequence = false
 
@@ -666,8 +638,12 @@ func _land(draw: Dictionary) -> void:
 func _position_change() -> void:
 	if _change:
 		var center := _slot_position(_changed_slot)
-		_change.position = Vector2(clampf(center.x - _change.size.x / 2, 0, %ResultLayer.size.x - _change.size.x),
-			center.y - DeckView.SLOT / 2 - 2 - _change.size.y)
+		var rect := _target_rect(_changed_slot)
+		var fit := minf(1.0, rect.size.x / CardView.SIZE.x)
+		_change.scale = Vector2.ONE * fit
+		var width := _change.size.x * fit
+		_change.position = Vector2(clampf(center.x - width / 2, 0, %ResultLayer.size.x - width),
+			center.y - rect.size.y / 2 + 2 * fit)
 
 
 func _clear_change() -> void:
@@ -687,14 +663,14 @@ func _restore_deck() -> void:
 func _cancel_result() -> void:
 	_run += 1
 	skip_presentation()
-	if _flying:
-		_flying.hide()
-		_flying.queue_free()
+	if closeup and _destination >= 0:
+		closeup.cancel()
+		closeup = null
 		_flying = null
 	_clear_change()
 	_restore_deck()
 	if deck_view:
-		for view: DeckView in [deck_view, hold_view, discard_view]:
+		for view: PrayZone in [deck_view, hold_view, discard_view]:
 			view.clear_impact()
 
 
@@ -714,30 +690,26 @@ func _pop(slot: Control, tile: CardView, draw: Dictionary, flip: bool) -> void:
 	tween.parallel().tween_property(tile, "modulate:a", 1.0, POP_SECONDS * 0.5)
 
 
-## 説明は飛んでいくカードの元の枠に残す（0156）。
-func _show_repeat_note(slot: Control, draw: Dictionary) -> void:
-	# 表が開く間にカードに重ねて出た吹き出しは、説明の名前の行を隠すので消す。枠に重ねた吹き出しは残す。
-	if _hovered < 0:
-		tip.hide()
-	var left := CardView.SIZE.x + CardCloseup.TEXT_GAP
-	var available := (get_viewport_rect().size.x + CardView.SIZE.x) / 2.0 - left - CardCloseup.TEXT_MARGIN
-	var width := minf(CardCloseup.TEXT_WIDTH, available)
-	_repeat_note = CardCloseup._make_text(draw, width)
-	_repeat_note.name = "RepeatNote"
-	slot.add_child(_repeat_note)
-	_repeat_note.size = Vector2(width, CardView.SIZE.y)
-	_repeat_note.position = Vector2(left, 0)
-	_repeat_note.grow_vertical = Control.GROW_DIRECTION_BOTH
-	if _sequence:
-		_repeat_note.modulate.a = 0.0
-		var fade := _repeat_note.create_tween()
-		_presenting.append(fade)
-		fade.tween_property(_repeat_note, "modulate:a", 1.0, 0.15)
+func _target_rect(slot: int) -> Rect2:
+	var view := _view_of(slot)
+	var extent := view.slot_rect(slot - _base(view)).size
+	return Rect2(_slot_position(slot) - extent / 2, extent)
+
+
+func _start_flight() -> void:
+	_flying = closeup.card
+	# 開く途中で飛ばした場合も、配置が決まった時点の座標を使う。
+	closeup._target = _target_rect(_destination)
+	closeup._flight.tween_property(%Slots, "modulate", Color.WHITE, CardCloseup.FLIGHT_SECONDS)
 
 
 func _show_closeup(draw: Dictionary, from: Control) -> void:
 	_reset_hover()
-	closeup = CardCloseup.new().setup(draw, from)
+	if _destination >= 0:
+		closeup = CardCloseup.new().setup(draw, from, _target_rect(_destination), _from_level)
+		closeup.flying.connect(_start_flight)
+	else:
+		closeup = CardCloseup.new().setup(draw, from)
 	%ResultLayer.add_child(closeup)
 	await closeup.closed
 	closeup = null
@@ -770,8 +742,6 @@ func skip_presentation() -> void:
 		if tween.is_valid():
 			tween.kill()
 	_presenting.clear()
-	if is_instance_valid(_repeat_note):
-		_repeat_note.modulate.a = 1.0
 	for effect in _effects:
 		if is_instance_valid(effect):
 			effect.hide()
@@ -833,8 +803,7 @@ func _tile(draw: Dictionary) -> CardView:
 	var tile := CardView.new().setup(Cards.find(draw.id), draw.level)
 	# 静止したマウスの下に来ただけでは出さない。
 	tile.gui_input.connect(func(event: InputEvent) -> void:
-		# 右に説明が出ている間は、説明を隠すので吹き出しを出さない（0156）。
-		if event is InputEventMouseMotion and tile.modulate.a > 0.0 and not closeup and not _dragging and not tile.get_parent().has_node("RepeatNote"):
+		if event is InputEventMouseMotion and tile.modulate.a > 0.0 and not closeup and not _dragging and _destination < 0:
 			_reset_hover()
 			tip.show_card(draw.id, draw.level, tile.get_global_rect())
 	)

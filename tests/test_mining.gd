@@ -1162,11 +1162,12 @@ func _run_pray_fade() -> void:
 		"the card waits to charge and fly until the window opens")
 	window._opening.custom_step(0.15)
 	# 弾み・待ち（大写しがあれば閉じる）を進め、飛び始めるところまで行く。
-	for step in 4:
+	for step in 7:
 		if window._flying:
 			break
 		if window.closeup:
-			window.closeup._finish()
+			window.closeup._show_text()
+			window.closeup.close()
 		for tween in window._presenting.duplicate():
 			tween.custom_step(1.0)
 		if window._wait_tween:
@@ -1210,55 +1211,40 @@ func _run_flight() -> void:
 	_check(not face.visible and absf(pray._back.position.x) > 0 and pray._back.scale == Vector2.ONE, "only the shaking back shows before 0.4s")
 	pray._wait_tween.custom_step(0.011)
 	_check(pray._back.position.x == 0 and not pray._charge_player.playing, "the charge ends centered and silent")
-	var started := Time.get_ticks_msec()
-	# 待ちが短くなって先に飛んでも落ちるよう、出た直後に取っておく。
-	var tile: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
-	await get_tree().create_timer(0.5).timeout
-	var note := tile.get_parent().get_node_or_null("RepeatNote") as VBoxContainer
-	_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0
-		and note.get_global_rect().position.x >= tile.get_global_rect().end.x
-		and pray.get_node("%ResultLayer").get_global_rect().encloses(note.get_global_rect())
-		and note.get_child(2).text == Cards.rich_text(Cards.describe("mspd", 3), 20),
-		"repeat shows the upgraded effect to the right inside the window")
-	var note_position := note.global_position if note else Vector2.ZERO
-	tile.gui_input.emit(InputEventMouseMotion.new())
-	_check(not pray.tip.visible, "the tip does not cover the repeat note")
-	var probe := Control.new()
-	pray.get_node("%Results").add_child(probe)
-	pray.tip.show_card("mspd", 3, tile.get_global_rect())
-	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
-	_check(not pray.tip.visible, "a repeat note hides a tip shown before it")
-	probe.free()
-	probe = Control.new()
-	pray.get_node("%Results").add_child(probe)
-	pray._hover_slot(1)
-	var slot_tip := pray.tip.visible
-	pray._show_repeat_note(probe, {"id": "mspd", "level": 3})
-	_check(slot_tip and pray.tip.visible, "a repeat note keeps the tip of a hovered slot")
-	pray._hover_slot(-1)
-	probe.free()
-	var center := tile.get_global_rect().get_center()
-	_check(pray._flying == null and center.is_equal_approx(tile.get_parent().get_global_rect().get_center()),
-		"at 0.5 seconds the tile still sits in its place in the results")
-	_check(tile.scale == Vector2.ONE and pray.deck_view.levels.mspd == 2 and pray._drag_from(Vector2.ONE, pray.deck_view) == null,
-		"the popped tile waits with the old level and dragging locked")
-	pray._hover_slot(0)
-	_check(pray.tip._name.text.ends_with("Lv2"), "hover shows the old level")
-	await get_tree().create_timer(0.45).timeout
-	var pos := tile.get_global_rect().get_center()
-	_check(pray._flying == tile and pos.y > center.y and pos.y < pray.slot_center(0).y and tile.scale.x < 1 and tile.scale.x > 0.25
-		and pray._drag_from(Vector2(40, 5), pray.deck_view) == null, "the shrinking tile flies toward the slot with all dragging locked")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	pray._wait_tween.custom_step(0.11)
+	var before := Audio._next_player
+	pray._presenting.back().custom_step(0.16)
+	pray._wait_tween.custom_step(0.16)
+	var zoom := pray.closeup
+	_check(zoom != null and not zoom.stamp.visible and Audio._next_player == before, "repeat close-up omits NEW and its sound")
+	_check(zoom._text.get_child(2).text == "Lv2→Lv3" and pray.deck_view.levels.mspd == 2, "close-up shows the upgrade before impact")
+	_check(pray.get_node("%Slots").modulate.r < 1 and pray.deck_view.get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE
+		and pray._drag_from(pray.deck_view.slot_rect(0).get_center(), pray.deck_view) == null, "dark zones ignore the mouse")
+	zoom._intro.custom_step(0.71)
+	zoom._auto.custom_step(0.99)
+	_check(not pray._flying and zoom._holder.scale == Vector2.ONE * 2, "the explanation stays for a second")
+	zoom._auto.custom_step(0.02)
+	zoom._flight.custom_step(0.2)
+	_check(pray._flying == zoom.card and zoom._holder.scale.x > 1 and zoom._holder.scale.x < 2, "the close-up shrinks in flight")
 	var original := Audio._streams[&"card_select"]
 	Audio._streams[&"card_select"] = Audio._streams[&"feed"]
-	await pray._wait_tween.finished
-	# めくり 0.25 秒 + 待ち 0.5 秒 + 飛ぶ 0.4 秒 = 1.15 秒でぶつかる。
-	var landed := (Time.get_ticks_msec() - started) / 1000.0
-	_check(landed > 0.95 and landed < 1.35, "the tile lands about 1.15 seconds after the flip starts (%.2f)" % landed)
+	zoom._flight.custom_step(0.21)
 	_check(_last_player().stream == Audio._streams[&"feed"] and is_equal_approx(_last_player().pitch_scale, 1.3), "impact raises card_select pitch")
 	Audio._streams[&"card_select"] = original
-	_check(not tile.visible and not pray.is_presenting() and pray.deck_view.levels.mspd == 3 and pray.tip._name.text.ends_with("Lv3")
-		and pray._change.text == "Lv2→Lv3" and pray.deck_view._glow[0] > 0 and pray.deck_view.bounce_scale > 1, "impact updates slot and tip, glows and bounces")
-	_check(note != null and note.is_visible_in_tree() and note.global_position == note_position, "repeat note stays after landing")
+	_check(not face.visible and not pray.is_presenting() and pray.deck_view.levels.mspd == 3 and pray.get_node("%Slots").modulate == Color.WHITE
+		and pray._change.text == "Lv2→Lv3" and pray.deck_view._glow[0] > 0 and pray.deck_view.bounce_scale > 1, "impact restores zones and updates the slot")
+	var many: Array[String] = ["mspd"]
+	for i in 19:
+		many.append("")
+	pray.show_deck(many, {"mspd": 3}, "", "", "", 1)
+	await get_tree().process_frame
+	pray._process(0.0)
+	var card_rect: Rect2 = pray._target_rect(pray._changed_slot)
+	var label_rect := Rect2(pray._change.position, pray._change.size * pray._change.scale)
+	_check(pray._change != null and pray._change.scale.x < 1 and card_rect.grow(0.5).encloses(label_rect),
+		"the level change shrinks with a shrunken card and stays inside it: %s in %s" % [label_rect, card_rect])
 	pray.deny_again()
 	pray.refuse_swap()
 	_check(pray._change != null, "refused actions preserve the change")
@@ -1276,7 +1262,6 @@ func _run_flight() -> void:
 	for event in [click, enter, space]:
 		start.call()
 		_check(not pray._change and pray.deck_view._glow[0] == 0 and pray.deck_view.bounce_scale == 1, "redrawing clears impact")
-		_check(not is_instance_valid(note) or not note.is_visible_in_tree(), "drawing again clears the previous note")
 		var back := pray._back
 		if event != click:
 			pray._wait_tween.custom_step(0.41)
@@ -1290,10 +1275,7 @@ func _run_flight() -> void:
 			"the new tile is showing before the skip")
 		if event == space:
 			_check(is_equal_approx(skipped.scale.x, 0.5) and not back.visible, "the face opens horizontally")
-		var skipped_slot := skipped.get_parent()
 		pray._input(event)
-		note = skipped_slot.get_node_or_null("RepeatNote") as VBoxContainer
-		_check(note != null and note.is_visible_in_tree() and note.modulate.a == 1.0, "skip immediately shows the new repeat note")
 		_check(not back.visible and not pray._charge_player.playing and pray._effects.is_empty(), "skip clears back, sound and effects")
 		_check(not is_instance_valid(skipped) or not skipped.visible, "skipping removes the tile at once")
 		_check(not pray.is_presenting() and pray._change.text == "Lv2→Lv3" and pray.deck_view.levels.mspd == 3
@@ -1362,17 +1344,114 @@ func _run_flight() -> void:
 		draws[0].new = slot == 0
 		pray.show_run_results({"draws": draws}, 5, 0, slot, 0)
 		pray.show_deck(["mspd" if slot == 0 else "move"], {"mspd": 1, "move": 1}, "", "mspd" if slot == 2 else "", "mspd", 1)
-		pray._wait_tween.custom_step(0.41)
-		pray._wait_tween.custom_step(0.11)
-		pray._presenting.back().custom_step(0.16)
-		pray._wait_tween.custom_step(1.0)
 		if slot == 0:
-			_check(pray.closeup != null and not pray._flying, "first discovery waits for its close-up")
-			pray.closeup._finish()
-		pray._wait_tween.custom_step(0.51)
-		_check(pray._flying != null and pray._id_at(slot) == "", "a new or discarded card flies to an empty slot")
-		pray.skip_presentation()
+			pray._input(click)
+			_check(pray.closeup.stamp.visible and _last_player().stream == Audio._streams[&"new_card"], "first skip keeps NEW and its sound")
+			pray._input(enter)
+			_check(pray.closeup.state == CardCloseup.State.READY, "second skip shows the explanation")
+			pray._input(click)
+		else:
+			for step in [0.41, 0.11, 0.16]:
+				pray._wait_tween.custom_step(step)
+			pray.closeup._intro.custom_step(0.71)
+			pray.closeup._auto.custom_step(1.01)
+		pray._input(space)
+		_check(pray._flying != null and pray._id_at(slot) == "", "flight ignores skip and keeps the slot empty")
+		pray.closeup._flight.custom_step(0.41)
 		_check(pray._id_at(slot) == "mspd" and not pray._change, "new and discarded cards land without a level change")
+	for cancel in ["again", "close", "skip"]:
+		start.call()
+		for step in [0.41, 0.11, 0.16]:
+			pray._wait_tween.custom_step(step)
+		pray.closeup._intro.custom_step(0.71)
+		var old := pray.closeup
+		if cancel == "skip":
+			pray._input(space)
+			_check(not pray.closeup and pray._change != null, "one press lands a repeat during its explanation")
+		else:
+			if cancel == "again":
+				start.call()
+			else:
+				pray.close_results()
+			_check(not old._auto.is_valid(), "cancel stops the automatic advance")
+			_check(not pray.closeup and not pray._change and pray.deck_view._glow[0] == 0, "cancelled wait cannot land")
+	# 飛んでいる途中に「もう一度」: 古い1枚は着かず、光も「Lv2→Lv3」も出ない。
+	start.call()
+	for step in [0.41, 0.11, 0.16]:
+		pray._wait_tween.custom_step(step)
+	pray.closeup._intro.custom_step(0.71)
+	pray.closeup._auto.custom_step(1.01)
+	var flying := pray.closeup
+	flying._flight.custom_step(0.2)
+	_check(pray._flying != null, "the repeat is in flight before drawing again")
+	start.call()
+	if flying._flight.is_valid():
+		flying._flight.custom_step(0.3)
+	_check(not pray._change and pray.deck_view._glow[0] == 0 and pray.deck_view.bounce_scale == 1.0,
+		"drawing again during the flight cancels the old landing")
+	var six: Array[String] = ["move", "", "", "", "", "phoenix"]
+	draws[0] = {"id": "phoenix", "rarity": "SSR", "level": 3, "new": false}
+	for slot in [5, 6]:
+		six[5] = "phoenix" if slot == 5 else ""
+		pray.show_run_results({"draws": draws}, 5, 0, slot, 2)
+		pray.show_deck(six, {"phoenix": 3}, "phoenix" if slot == 6 else "", "", "", 1)
+		for step in [0.41, 0.46, 0.11, 0.56]:
+			pray._wait_tween.custom_step(step)
+		_check(pray.closeup._text.get_child(2).text == "×2→×3", "phoenix close-up shows uses")
+		pray.closeup._intro.custom_step(0.71)
+		pray.closeup._auto.custom_step(1.01)
+		pray.closeup._flight.custom_step(0.41)
+		_check(pray._id_at(slot) == "phoenix" and pray._change.text == "×2→×3" and pray._view_of(slot).bounce_scale > 1, "phoenix lands in row two or hold")
+	for tween in pray._presenting:
+		if tween.is_valid():
+			tween.custom_step(1.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var zone := pray.deck_view
+	_check(pray.hold_view.get_global_rect().end.x <= zone.global_position.x and zone.get_global_rect().end.x <= pray.discard_view.global_position.x
+		and pray.hold_view.panel_color.b > pray.hold_view.panel_color.r and zone.panel_color.g > zone.panel_color.b
+		and pray.discard_view.panel_color.r > pray.discard_view.panel_color.g, "blue, gold and red zones do not overlap")
+	_check(zone.slot_rect(5).position.x == zone.slot_rect(0).position.x and zone.slot_rect(5).position.y >= zone.slot_rect(0).end.y, "sixth slot starts row two")
+	_check(pray.get_node("%InfoEffect").text == "カードはドラッグで動かせる", "idle drag hint")
+	var moves := []
+	pray.moved.connect(func(a: int, b: int) -> void: moves.append([a, b]))
+	await _mouse_drag(pray.slot_center(0), pray.slot_center(5))
+	_check(moves == [[0, 5]], "drag into row two")
+	for side: PrayZone in [pray.hold_view, pray.discard_view]:
+		_check(pray._drag_from(Vector2.ONE, side) == null and pray._can_drop(Vector2.ONE, {"slot": 0}, side), "side panels accept drops but only cards start drags")
+	var ten: Array[String] = ["move", "", "", "", "", "", "", "", "", "phoenix"]
+	pray.size = Vector2(640, 360)
+	pray.show_deck(ten, {"phoenix": 3}, "", "", "", 1)
+	var band: Label = pray.get_node("%InfoEffect")
+	var bottom: Control = pray.get_node("%Bottom")
+	var idle_rects := []
+	for state in ["idle", "hold", "refuse"]:
+		if state == "hold":
+			pray._hover_slot(10)
+		elif state == "refuse":
+			pray.show_deck(ten, {"phoenix": 3}, "", "", "", 0)
+			pray.refuse_swap()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var screen := pray.get_global_rect()
+		_check(screen.size == Vector2(640, 360) and pray.get_node("%ResultLayer").size == screen.size, "pray layout at 640×360")
+		var rects := [pray.hold_view.get_global_rect(), zone.get_global_rect(), pray.discard_view.get_global_rect()]
+		if state == "idle":
+			idle_rects = rects
+			_check(band.text == "カードはドラッグで動かせる", "idle drag hint")
+		else:
+			var warning := "このフェーズはもう入れ替えた。" if state == "refuse" else ""
+			_check(band.text == "ホールド：" + warning + "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps, state + " explanation")
+		_check(rects == idle_rects, state + " keeps all zones fixed")
+		for rect: Rect2 in rects:
+			_check(screen.encloses(rect) and rect.end.y <= bottom.global_position.y, state + " zones above bar")
+		for i in ten.size():
+			var slot := zone.slot_rect(i)
+			_check(Rect2(Vector2.ZERO, zone.size).encloses(slot) and slot.size == Vector2(80, 136) and slot.end.y <= zone.size.y - 2,
+				"ten full-size slots fit above the hold explanation")
+		_check(screen.encloses(bottom.get_global_rect()) and bottom.size.y == 52 and band.get_line_count() <= 2
+			and band.get_visible_line_count() == band.get_line_count(), "ash, hint and buttons fit below the zones")
+	pray.close_results()
 	pray.queue_free()
 
 
@@ -1696,17 +1775,17 @@ func _run_deck() -> void:
 			break
 		window.close_results()
 	var drawn: String = mining.discard.keys()[0]
-	var slots: HBoxContainer = window.get_node("ResultLayer/Margin/Column/Slots")
+	var slots: HBoxContainer = window.get_node("%Slots")
 	_check(not mining.deck.has("") and window.discard_view.deck == [drawn] and window.deck_view.deck == mining.deck
-		and slots.get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "OK [Enter]"
+		and slots.get_parent().get_index() < window.get_node("%Bottom").get_index() and window.get_node("%OkButton").text == "OK [Enter]"
 		and not window.get_node("%AgainButton").disabled, "with a full deck the drawn card waits in the discard slot")
-	# 枠は HUD のデッキと同じ描き方で、重ねた枠は白い枠にして吹き出しを出す（0128）。
+	# 重ねた枠は白い枠にして吹き出しを出す（0128）。
 	window._hover_slot(1)
-	_check(window.deck_view.hovered == 1 and window.deck_view.levels.has(mining.deck[1]) and window.tip.visible and window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "" and window.tip._name.text.begins_with(Cards.find(mining.deck[1]).rarity + "　" + Cards.find(mining.deck[1]).name),
+	_check(window.deck_view.hovered == 1 and window.deck_view.levels.has(mining.deck[1]) and window.tip.visible and window.get_node("%InfoEffect").text == "カードはドラッグで動かせる" and window.tip._name.text.begins_with(Cards.find(mining.deck[1]).rarity + "　" + Cards.find(mining.deck[1]).name),
 		"hovering a deck slot outlines it and shows its card in a tip")
 	window._hover_slot(mining.deck.size() + 1)
 	_check(window.discard_view.hovered == 0 and window.tip.visible and window.tip._name.text.begins_with(Cards.find(drawn).rarity + "　" + Cards.find(drawn).name)
-		and window.get_node("%InfoName").text == "捨てる枠" and window.get_node("%InfoEffect").text == "ここに残したカードは、窓を閉じるか「もう一度」で捨てる", "discard explains disposal separately from the card")
+		and window.get_node("%InfoEffect").text == "捨てる枠：ここに残したカードは、窓を閉じるか「もう一度」で捨てる", "discard explains disposal separately from the card")
 	var kept := mining.deck.duplicate()
 	var cards_before := mining.cards.duplicate()
 	_check(last_found == [drawn, 1], "a card left in the discard slot still counts as found at Lv1")
@@ -1883,7 +1962,7 @@ func _run_card_art() -> void:
 	_check(layer.visible and cards.size() == 10, "the result window shows every drawn card")
 	_check(get_viewport().gui_get_focus_owner() == null and cards.all(func(card: CardView) -> bool: return card.focus_mode == Control.FOCUS_NONE),
 		"no card takes the keyboard focus (0083)")
-	_check(not pray.tip.visible and pray.get_node("%InfoName").text == "" and pray.get_node("%InfoEffect").text == "", "results open with no tip or band text")
+	_check(not pray.tip.visible and pray.get_node("%InfoEffect").text == "", "results open with no tip or band text")
 	cards[1].gui_input.emit(InputEventMouseMotion.new())
 	_check(not pray.tip.visible, "unrevealed tiles have no tip")
 	var badges := cards.filter(func(card: CardView) -> bool: return card.has_node("NewBadge")).size()
@@ -1919,7 +1998,7 @@ func _run_card_art() -> void:
 		"a click shows every card at once")
 	popped[0].gui_input.emit(InputEventMouseMotion.new())
 	_check(pray.tip.visible and pray.tip._name.text == "N　" + Cards.find("mspd").name + " Lv2"
-		and pray.tip._effect.text == Cards.describe("mspd", 2) and pray.get_node("%InfoName").text == "", "tile tip uses the drawn level")
+		and pray.tip._effect.text == Cards.describe("mspd", 2) and pray.get_node("%InfoEffect").text == "", "tile tip uses the drawn level")
 	popped[0].mouse_exited.emit()
 	_check(not pray.tip.visible, "leaving a tile hides the tip")
 	popped[0].gui_input.emit(InputEventMouseMotion.new())
@@ -2155,7 +2234,7 @@ func _run_window_moves() -> void:
 	_check(mining.deck[1] == "meteor" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and _all_ids(mining) == expected,
 		"a hold card swapped with a deck card uses this phase's swap")
 	mining._move(2, hold)
-	_check(mining.deck[2] == "move" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and window.get_node("%InfoName").text == "ホールド" and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた"),
+	_check(mining.deck[2] == "move" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and window.get_node("%InfoEffect").text.begins_with("ホールド：このフェーズはもう入れ替えた"),
 		"with the swap used up a hold and deck swap goes back and the band says so")
 	_check(not window.hold_view.dimmed, "while the drawn card is still in the window the hold is not dimmed (it can still take that card)")
 	mining._move(hold, 3)
@@ -2166,7 +2245,7 @@ func _run_window_moves() -> void:
 	mining.cards.erase("stoneb")
 	window._hover_slot(hold)
 	mining._move(hold, 4)
-	_check(not window.tip.visible and window.get_node("%InfoName").text == "ホールド", "emptying the hovered hold hides its tip")
+	_check(not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("ホールド："), "emptying the hovered hold hides its tip")
 	_check(mining.deck[4] == "mspd" and mining.held.is_empty() and mining.swaps_left == 0, "a hold card goes to an empty deck slot without a swap")
 	mining._move(0, hold)
 	_check(mining.held == {"bless": 1} and mining.deck[0] == "" and mining.swaps_left == 0, "a deck card goes to the empty hold without a swap")
@@ -2255,7 +2334,7 @@ func _run_window_moves() -> void:
 
 
 ## 本物のマウスでドラッグして、ホールド・デッキ・捨てる枠のあいだでカードを動かす（0127）。
-## つまんだアイコンは、押した点がマウスの下に来る位置・影・窓より手前に出ることを確かめる（0129）。
+## つまんだカード全体が、押した点を保って窓より手前に出ることを確かめる（0164）。
 func _run_window_drag() -> void:
 	var mining := _start({"meteor": 1, "mspd": 1, "move": 1, "wood": 1, "stoneb": 1})
 	for card in Cards.ALL:
@@ -2278,7 +2357,7 @@ func _run_window_drag() -> void:
 	await _mouse_drag(window.slot_center(bin), window.slot_center(hold))
 	_check(window.discard_view.lifted == -1, "dropping restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").rarity + "　" + Cards.find("ashr").name)
-		and window.get_node("%InfoName").text == "ホールド", "dropping restores the new hold card's tip and the hold explanation")
+		and window.get_node("%InfoEffect").text.begins_with("ホールド："), "dropping restores the new hold card's tip and the hold explanation")
 	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1}, "dragging the discard slot onto the hold swaps them")
 	await _mouse_drag(window.slot_center(0), window.slot_center(bin))
 	_check(mining.deck[0] == "bless" and mining.discard == {"meteor": 1}, "dragging a deck card onto the discard slot swaps them")
@@ -2288,21 +2367,16 @@ func _run_window_drag() -> void:
 	_check(mining.deck[2] == "mspd" and mining.held == {"move": 1} and mining.swaps_left == 0 and mining.pray_window == window,
 		"dragging a deck card onto the hold swaps them and uses the swap")
 	# 隣の枠まで動いても、縁を押しても、押した点がマウスの下に残る。
-	for offset: Vector2 in [Vector2(27, 26), Vector2(3, 4), Vector2(-1, -1)]:
+	for offset: Vector2 in [Vector2(77, 132), Vector2(3, 4), Vector2.ZERO]:
 		await _mouse_move(window.slot_center(2))
-		var press := window.slot_center(2) - Vector2(15, 15) + offset
+		var press := window.slot_center(2) - CardView.SIZE / 2 + offset
 		await _mouse_button(press, true)
 		await _mouse_move(window.slot_center(3), true)
 		_check(window.deck_view.lifted == 2, "the pressed slot fades during the drag")
-		var icon: TextureRect = window.drag_preview.get_node("Icon")
-		var shadow: TextureRect = window.drag_preview.get_node("Shadow")
-		_check(icon.position.is_equal_approx(-offset), "the pressed point stays under the mouse (%s vs %s)" % [icon.position, -offset])
-		_check(icon.size == Vector2(30, 30) and shadow.size == icon.size, "the icon and shadow keep their slot size")
-		_check(shadow.get_index() < icon.get_index() and shadow.texture == icon.texture
-			and shadow.position == icon.position + Vector2(2, 2) and shadow.modulate == Color(0, 0, 0, 0.4),
-			"the icon casts a translucent black shadow down and right")
-		_check(window.drag_preview.z_index > window.z_index, "the dragged icon is drawn above the result window")
-		var outside := window.slot_center(2) - Vector2(0, 60)
+		var preview: CardView = window.drag_preview.get_child(0)
+		_check(preview.position.is_equal_approx(-offset), "the pressed point stays under the mouse")
+		_check(preview.size == CardView.SIZE and preview.modulate.a < 1 and window.drag_preview.z_index > window.z_index, "full translucent card above window")
+		var outside := Vector2(1, 1)
 		await _mouse_move(outside, true)
 		await _mouse_button(outside, false)
 		_check(window.deck_view.lifted == -1, "releasing outside restores the source")
@@ -2332,11 +2406,11 @@ func _run_window_drag() -> void:
 	await _mouse_drag(window.slot_center(hold), window.slot_center(3))
 	_check(window.hold_view.lifted == -1, "a refused swap restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").rarity + "　" + Cards.find("wood").name)
-		and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "refusal keeps the warning beside the destination tip")
-	await _mouse_move(window.slot_center(hold) + Vector2(0, -60))
-	_check(not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("このフェーズはもう入れ替えた。"), "the warning stays when the mouse leaves for the background")
+		and window.get_node("%InfoEffect").text.begins_with("ホールド：このフェーズはもう入れ替えた。"), "refusal keeps the warning beside the destination tip")
+	await _mouse_move(Vector2(1, 1))
+	_check(not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("ホールド：このフェーズはもう入れ替えた。"), "the warning stays when the mouse leaves for the background")
 	await _mouse_move(window.slot_center(2))
-	_check(window.get_node("%InfoName").text == "" and window.get_node("%InfoEffect").text == "", "the warning goes when the mouse reaches another slot")
+	_check(window.get_node("%InfoEffect").text == "カードはドラッグで動かせる", "the warning goes when the mouse reaches another slot")
 	window.close_results()
 	mining.queue_free()
 
