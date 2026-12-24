@@ -118,7 +118,7 @@ var rng := RandomNumberGenerator.new()
 
 var _over := false
 var _dig_shape: Array[Vector2i] = []
-## ドリルラッシュが通り道の1点ごとに壊す形（0056）。
+## ドリルラッシュが通り道の1点ごとに壊す形。採掘範囲カードがなければ1マス（0163）。
 var _drill_shape: Array[Vector2i] = []
 var _streak := 0.0
 var _idle := 0.0
@@ -880,7 +880,7 @@ func _magnet() -> void:
 		_board.break_block(best, Board.By.MAGNET)
 
 
-## 前のフレームのカーソルから今のカーソルまでの通り道を、ドリルの Lv の形で即座に壊す。採掘範囲と貫通掘りでは広げない（0056）。
+## 前のフレームのカーソルから今のカーソルまでを、採掘範囲カードの形で即座に壊す。貫通掘りでは広げない（0163）。
 func _drill(hovered: Vector2i) -> bool:
 	var from := hovered if _last_hovered == NO_CELL else _last_hovered
 	var steps := maxi(1, ceili(Vector2(hovered - from).length() / DRILL_STEP))
