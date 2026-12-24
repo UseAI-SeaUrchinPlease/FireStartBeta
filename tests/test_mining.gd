@@ -1753,6 +1753,32 @@ func _run_card_art() -> void:
 		var icon := CardView.icon_for(card.id)
 		_check(icon != null and icon.get_size() == CardView.ICON_SIZE, "the card %s has an icon" % card.id)
 
+		_check(icon.get_size() == Vector2(30, 30), "%s keeps the small icon" % card.id)
+		var large := CardView.icon60_for(card.id)
+		_check(large != null and large.get_size() == Vector2(62, 62), "%s has a large icon" % card.id)
+		var src := Image.load_from_file(ProjectSettings.globalize_path("res://images/cards/icon_%s.png" % card.id))
+		var saved := Image.load_from_file(ProjectSettings.globalize_path("res://images/cards/icon60_%s.png" % card.id))
+		var expected := preload("res://tools/make_card_icons60.gd").convert_icon(card.id, src)
+		_check(saved.get_data() == expected.get_data(), "%s has current artwork" % card.id)
+		# 絵の外側に接する画素（上下左右のどれかが透明か画像の外）は、どれも足した黒いふち。
+		var outlined := true
+		for y in saved.get_height():
+			for x in saved.get_width():
+				var pixel := saved.get_pixel(x, y)
+				if pixel.a <= 0.5:
+					continue
+				for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var q := Vector2i(x, y) + d
+					var outside := q.x < 0 or q.y < 0 or q.x >= saved.get_width() or q.y >= saved.get_height() or saved.get_pixelv(q).a <= 0.5
+					if outside and not pixel.is_equal_approx(Color("0d0a14")):
+						outlined = false
+		_check(outlined, "%s has a black outer edge" % card.id)
+		var view := CardView.new().setup(card, 1)
+		_check(view.icon_rect.texture == large and view.icon_rect.position == Vector2(9, 19) and view.icon_rect.size == Vector2(62, 62),
+			"%s uses the large icon at native size" % card.id)
+		_check(view.plate.color.is_equal_approx(Color(Pray.RARITY_COLORS[card.rarity], 0.3)), "%s has a rarity plate" % card.id)
+		view.free()
+
 	# 砕きの5枚は、同じハンマーの後ろのブロックで見分ける（0136）。
 	var crushers := {}
 	for id in ["crushw", "crush", "crushc", "crushg", "crushd"]:
@@ -1781,6 +1807,7 @@ func _run_card_art() -> void:
 	var hidden := CardView.new().setup(Cards.find("drill"), 0)
 	_check(hidden.name_label.text == Cards.HIDDEN and hidden.level_label.text == "" and hidden.icon_rect.self_modulate == Color.BLACK,
 		"a missing card is a silhouette")
+	_check(hidden.plate == null, "a missing card has no plate")
 	shown.free()
 	hidden.free()
 
