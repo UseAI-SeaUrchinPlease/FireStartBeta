@@ -93,7 +93,10 @@ func _init() -> void:
 			unique[offset] = true
 			inside = inside and absi(offset.x) <= 2 and absi(offset.y) <= 2
 		_check(unique.size() == shape.size(), "the range shape has no repeated cells at Lv%d" % lv)
-	_check(sizes == [1, 5, 9, 13, 21, 25], "the range grows 1, 5, 9, 13, 21, 25")
+	_check(sizes == [1, 3, 5, 9, 13, 21], "the range grows 1, 3, 5, 9, 13, 21")
+	_check(Cards.range_shape({}) == [Vector2i.ZERO], "without cards only the center is dug")
+	var vertical := Cards.range_shape({"range": 1})
+	_check(vertical.has(Vector2i.UP) and vertical.has(Vector2i.ZERO) and vertical.has(Vector2i.DOWN), "range Lv1 is vertical")
 	_check(inside, "the range stays inside 5x5")
 	_check(Cards.ALL.size() == 35, "the 35 cards are all defined")
 	var described := true
@@ -116,9 +119,10 @@ func _init() -> void:
 	_check(crushers_ok, "every material has its own crusher, and only the N ones got stronger")
 	_check([Cards.find("crushw").rarity, Cards.find("crushc").rarity, Cards.find("crushg").rarity, Cards.find("crushd").rarity] == ["N", "N", "R", "SR"],
 		"harder materials have rarer crushers")
-	# 採掘範囲は R、連鎖は N（0118）。金の目利きを加えて N 12・R 8（0146）。
-	_check(Cards.find("range").rarity == "R" and Cards.find("chain").rarity == "N"
-		and Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 8, "range is R and chain is N, with 12 N and 8 R cards")
+	_check(Cards.find("range").rarity == "SR" and Cards.find("pierce").rarity == "R" and Cards.find("chain").rarity == "N",
+		"range is SR, pierce is R and chain is N")
+	_check(Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 8 and Gacha._cards_of("SR").size() == 9,
+		"the rarity swap keeps 12 N, 8 R and 9 SR cards")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.82), "tailwind Lv5 slows the scroll by 18%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 3.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
@@ -142,13 +146,13 @@ func _init() -> void:
 
 	var pierced := Cards.range_shape({"pierce": 1})
 	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
-	_check(Cards.range_shape({"range": 1, "pierce": 1}).size() == 6, "piercing does not repeat range cells")
-	# ドリルラッシュの道は Lv で太くなり（Lv l は採掘範囲 Lv(l−1) の形）、採掘範囲と貫通掘りでは広がらない（0056）。
-	var drill_sizes: Array[int] = []
+	_check(Cards.range_shape({"range": 1, "pierce": 1}).size() == 5, "piercing adds two cells to vertical range")
+	_check(Cards.range_shape({"range": 2, "pierce": 1}).size() == 6, "piercing does not repeat range cells")
 	for lv in range(1, Cards.MAX_LEVEL + 1):
-		drill_sizes.append(Cards.drill_shape({"drill": lv, "range": 5, "pierce": 5}).size())
-		_check(Cards.drill_shape({"drill": lv}) == Cards.range_shape({"range": lv - 1}), "drill Lv%d uses the range Lv%d shape" % [lv, lv - 1])
-	_check(drill_sizes == [1, 5, 9, 13, 21], "the drill path grows with its level only")
+		_check(Cards.drill_shape({"drill": lv}) == [Vector2i.ZERO], "drill Lv%d alone digs one cell" % lv)
+		_check(Cards.drill_shape({"drill": lv, "pierce": 1}) == [Vector2i.ZERO], "piercing does not widen the drill")
+		_check(Cards.drill_shape({"drill": 1, "range": lv}) == Cards.range_shape({"range": lv}), "drill follows range Lv%d" % lv)
+		_check(not Cards.describe("drill", lv).contains("範囲"), "drill Lv%d omits the area" % lv)
 	var golden := ColumnGenerator.new(42, 0.0, 1.0)
 	var gold_only := true
 	var converted := 0

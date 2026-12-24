@@ -1,11 +1,17 @@
 class_name CardCloseup
 extends Control
-## PRAY で初めて見つけたカードを、真ん中に2倍で大きく出す（0084）。
+## PRAY で引いたカードを、真ん中に2倍で大きく出す（0084）。
 ## 説明なしで演出つきで真ん中に出て、演出が終わるとカードが左へ寄り、右に名前・レア度・効果が出る。
 ## 説明が出たら press() で閉じる。演出の途中の press() は演出を飛ばして説明を出す（#133）。
 ## from のカードがあればそこから出てそこへ戻り、なければその場で縮んで消える。
 
 signal closed
+signal flying
+
+const FLIGHT_SECONDS := 0.4
+var _target: Rect2
+var _auto: Tween
+var _flight: Tween
 
 enum State { INTRO, READY, CLOSING }
 
@@ -52,11 +58,16 @@ var _glow := 0.0
 var _spin := 0.0
 
 
-func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
+func setup(new_draw: Dictionary, from: Control = null, target := Rect2(), from_level := 0) -> CardCloseup:
 	drawn = new_draw
 	_from = from
+	_target = target
+	stamp.visible = not target.has_area() or drawn.new
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if target.has_area():
+		mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		_dim.hide()
 	_dim.color = Color(0, 0, 0, DIM_ALPHA)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,6 +96,12 @@ func setup(new_draw: Dictionary, from: Control = null) -> CardCloseup:
 	stamp.modulate.a = 0.0
 	add_child(stamp)
 	_text = _make_text(drawn, TEXT_WIDTH)
+	if target.has_area() and from_level > 0:
+		var change := Label.new()
+		change.text = Cards.level_text(drawn.id, from_level) + "→" + Cards.level_text(drawn.id, drawn.level)
+		change.add_theme_color_override("font_color", Pray.TAG_COLOR)
+		_text.add_child(change)
+		_text.move_child(change, 2)
 	_text.modulate.a = 0.0
 	add_child(_text)
 	_hint.text = "クリックで次へ"
@@ -137,7 +154,8 @@ func _ready() -> void:
 		_holder.position = _at(screen / 2.0)
 		_holder.scale = Vector2(0.3, 0.3)
 		_holder.modulate.a = 0.0
-	Audio.play(&"new_card")
+	if stamp.visible:
+		Audio.play(&"new_card")
 	_intro = create_tween().set_parallel()
 	_intro.tween_property(_dim, "modulate:a", 1.0, 0.2)
 	_intro.tween_property(_holder, "position", _at(screen / 2.0), ARRIVE_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -160,6 +178,9 @@ func _process(delta: float) -> void:
 
 ## クリック・Enter・Space。演出の途中なら飛ばし、説明が出ていれば閉じる。
 func press() -> void:
+	if _target.has_area() and not drawn.new and state != State.CLOSING:
+		_finish()
+		return
 	match state:
 		State.INTRO:
 			_show_text()
@@ -168,14 +189,23 @@ func press() -> void:
 
 
 func close() -> void:
+	if state == State.CLOSING:
+		return
 	state = State.CLOSING
+	if _auto:
+		_auto.kill()
 	if _gloss_repeat:
 		_gloss_repeat.kill()
 	var tween := create_tween().set_parallel()
 	for node: CanvasItem in [_dim, _text, _hint, stamp]:
 		tween.tween_property(node, "modulate:a", 0.0, CLOSE_SECONDS)
 	tween.tween_property(self, "_glow", 0.0, CLOSE_SECONDS)
-	if is_instance_valid(_from):
+	if _target.has_area():
+		_flight = tween
+		flying.emit()
+		tween.tween_property(_holder, "position", _at(_target.get_center()), FLIGHT_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_property(_holder, "scale", _target.size / CardView.SIZE, FLIGHT_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	elif is_instance_valid(_from):
 		tween.tween_property(_holder, "position", _at(_from.get_global_rect().get_center()), CLOSE_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		tween.tween_property(_holder, "scale", Vector2.ONE, CLOSE_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	else:
@@ -200,14 +230,27 @@ func _show_text() -> void:
 	_glow = 1.0
 	_hint.modulate.a = 1.0
 	state = State.READY
+	if _target.has_area():
+		_auto = create_tween()
+		_auto.tween_callback(close).set_delay(1.0)
 	if not _arrived:
 		card.shine()
 	_gloss_repeat = create_tween().set_loops()
 	_gloss_repeat.tween_callback(card.shine).set_delay(GLOSS_INTERVAL)
 
 
+func cancel() -> void:
+	for tween: Tween in [_intro, _auto, _gloss_repeat, _flight]:
+		if tween and tween.is_valid():
+			tween.kill()
+	hide()
+	queue_free()
+
+
 func _finish() -> void:
-	if is_instance_valid(_from):
+	if _target.has_area():
+		hide()
+	elif is_instance_valid(_from):
 		_from.modulate.a = 1.0
 	closed.emit()
 	queue_free()
