@@ -1,9 +1,10 @@
 extends SceneTree
-## ラン画面の上の領域（640×168）に流す、坑道の中の景色を3枚の層に分けて書き出す（#128、試作）。
+## ラン画面の坑道の景色を上の3層と盤面の岩壁に分けて書き出す（#128、#264）。
 ## どの層も横につなげて繰り返せる（左端と右端がつながる）。1点はブロックの素材と同じ 4px。
 ##   far:  奥の岩壁（不透明。背景の単色の代わり）
 ##   mid:  天井と床の岩、天井から吊るしたランタン
 ##   near: 天井から下がる手前の鍾乳石
+##   board: 盤面の後ろの岩壁（far と同じ作り方で、上下を暗くしない。盤面の高さ 192px）
 ##   godot --headless --path . --script res://tools/make_run_background.gd
 ##   godot --headless --path . --import
 
@@ -21,6 +22,7 @@ const FLOOR_TOP := Color("2e2440")
 ## 床の面の高さ（点）。焚き火の土台の下端（Mining の Campfire の y 120 + 12px）に合わせる。
 const FLOOR := 33
 const IRON := Color("1e1e26")
+const LAMP_BRIGHTNESS := 0.75
 const LAMP := [Color("ffe08a"), Color("ffb347"), Color("c8641e")]
 const NEAR := Color("09060e")
 const NEAR_EDGE := Color("17111f")
@@ -32,6 +34,7 @@ func _init() -> void:
 	_save("far", _far())
 	_save("mid", _mid())
 	_save("near", _near())
+	_save("board", _board())
 	quit()
 
 
@@ -73,15 +76,24 @@ func _noise(x: float, y: float, scale: float, period: int, salt: int) -> float:
 
 
 func _far() -> Image:
+	return _wall(H, true)
+
+
+func _board() -> Image:
+	return _wall(48, false)
+
+
+func _wall(height: int, darken_edges: bool) -> Image:
 	var w: int = WIDTH.far
-	var image := Image.create(w, H, false, Image.FORMAT_RGBA8)
-	for y in H:
+	var image := Image.create(w, height, false, Image.FORMAT_RGBA8)
+	for y in height:
 		for x in w:
 			var v := 0.6 * _noise(x, y, 16.0, w, 1) + 0.3 * _noise(x, y, 6.0, w, 2) + 0.1 * _noise(x, y, 3.0, w, 3)
 			# 岩の層の筋をうっすら横に通す。
 			v += 0.08 * sin((y + 6.0 * _wave(x, 40.0, w, 4)) * 0.9)
 			# 上と下（天井と床の近く）は暗くする。
-			v -= 0.35 * pow(absf(y - H * 0.5) / (H * 0.5), 2.0)
+			if darken_edges:
+				v -= 0.35 * pow(absf(y - height * 0.5) / (height * 0.5), 2.0)
 			var level := clampf(v * WALL.size(), 0.0, WALL.size() - 0.001)
 			var step := floori(level)
 			if level - step > (BAYER[(y % 4) * 4 + x % 4] + 0.5) / 16.0 and step + 1 < WALL.size():
@@ -90,7 +102,7 @@ func _far() -> Image:
 	# 壁に埋まった小さな結晶。
 	for i in 7:
 		var cx := floori(_rand(i, 0, 1000, 11) * w)
-		var cy := 8 + floori(_rand(i, 1, 1000, 11) * (H - 16))
+		var cy := 8 + floori(_rand(i, 1, 1000, 11) * (height - 16))
 		for offset: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
 			image.set_pixel(posmod(cx + offset.x, w), cy + offset.y, CRYSTAL[0])
 		image.set_pixel(cx, cy, CRYSTAL[1])
@@ -133,7 +145,7 @@ func _lantern(image: Image, cx: int, top: int) -> void:
 			var d := Vector2(x + 0.5, y + 0.5).distance_to(center)
 			var a := 0.22 if d < 4.5 else 0.13 if d < 8.0 else 0.06 if d < 11.5 else 0.0
 			if a > 0.0 and image.get_pixel(x, y).a == 0.0:
-				image.set_pixel(x, y, Color(LAMP[1], a))
+				image.set_pixel(x, y, Color(LAMP[1], a * LAMP_BRIGHTNESS))
 	for y in range(top, top + 3):
 		image.set_pixel(cx, y, IRON)
 	var body := ["IIII", "ILYI", "IYOI", "IOOI", "IIII"]
@@ -141,6 +153,8 @@ func _lantern(image: Image, cx: int, top: int) -> void:
 		for col in 4:
 			var c: String = body[row][col]
 			var color: Color = {"I": IRON, "Y": LAMP[0], "L": LAMP[0].lightened(0.3), "O": LAMP[1]}[c]
+			if c != "I":
+				color = color.darkened(1.0 - LAMP_BRIGHTNESS)
 			image.set_pixel(cx - 2 + col + 1, top + 3 + row, color)
 
 

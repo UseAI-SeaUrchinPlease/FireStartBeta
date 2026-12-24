@@ -173,7 +173,7 @@ var picked := false
 var _band := TuningBand.new()
 
 @onready var _board: Board = %Board
-## 上の領域の坑道の景色（#128、試作）。盤面より奥に描く。
+## 上の領域と盤面の後ろの坑道の景色（#128、#264）。盤面より奥に描く。
 var _backdrop := Backdrop.new()
 @onready var _player: Player = %Player
 @onready var _campfire: Campfire = %Campfire
@@ -229,6 +229,7 @@ func _ready() -> void:
 	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
 	_campfire.lit = false
 	for x in range(int(START_CELL.x) + 1, EMBER_CELL.x):
@@ -584,6 +585,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
 	scroll_x += _scroll_speed() * _rush * delta
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	popups.position = (_player.position + Vector2(0, -Player.SIZE.y / 2.0 - SkillPopups.SIZE / 2.0 - 6.0)).round()
@@ -911,6 +913,7 @@ func _revive_caught() -> void:
 	_streak = 0.0
 	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
 	_revived()
 
@@ -949,6 +952,7 @@ func _hovered_cell() -> Vector2i:
 
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
+	_effects.break_fx(cell, block)
 	Audio.play(Audio.BREAK_SOUNDS[block])
 	if block == Rules.Block.EMBER:
 		_ember.hide()

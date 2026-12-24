@@ -8,7 +8,7 @@ signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i, 
 enum By { DIG, CHAIN, BLAST, METEOR, MAGNET }
 
 const CELL := 32
-const EMPTY_COLOR := Color("1b1620")
+const EMPTY_COLOR := Color(Color("1b1620"), 0.4)
 ## 空きマスに描くマスの区切りの線（0070）。ブロックは上に描くので、空きマスにだけ見える。
 const GRID_COLOR := Color(1, 1, 1, 0.06)
 ## 素材の絵（images/。1000×1000 の真ん中に描かれている）。
