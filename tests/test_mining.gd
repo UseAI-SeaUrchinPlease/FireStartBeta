@@ -477,7 +477,7 @@ func _run_text_tiers() -> void:
 	card.free()
 	var mining := _start()
 	var heat: Label = mining.get_node("Ui/Hud/HeatLabel")
-	_check(heat.get_theme_font_size("font_size") == 32 and heat.get_theme_color("font_color").is_equal_approx(NUMBER), "the HUD heat is a 32 number")
+	_check(heat.get_theme_font_size("font_size") == 32 and heat.get_theme_color("font_color").is_equal_approx(Color("ffb040")), "the HUD heat is a 32 number")
 	mining.queue_free()
 
 
@@ -692,7 +692,7 @@ func _run_fire_feel() -> void:
 	await get_tree().create_timer(Mining.FLY_SECONDS + 0.2).timeout
 	_check(fire._material.get_shader_parameter("log_half") == 10.0, "the run logs span 10 dots on each side")
 	_check(fire._material.get_shader_parameter("log_bottom") == 6.0, "the run fire is cut at the bottom of the logs under them")
-	_check(mining.get_node("%HeatLabel").offset_top == 130.0, "the heat label starts at y 130")
+	_check(mining.get_node("%HeatLabel").offset_top == 120.0, "the heat label starts at y 120")
 	var top_dots: float = fire._material.get_shader_parameter("top_dots")
 	_check(top_dots == (120.0 - Campfire.POP_TOP) / 2.0 and fire._material.get_shader_parameter("bottom_dots") == 2.0,
 		"the run fire fits between the screen margin and the middle of the logs")
@@ -728,8 +728,9 @@ func _run_fire_feel() -> void:
 	fire.momentum = Campfire.RAINBOW_MOMENTUM
 	fire._process(1.0)
 	fire.feed(1.0)
-	# 弾む途中の拡大は見ず、置いた位置（拡大前の左上）で比べる。
-	_check(is_equal_approx(fire.get_global_transform_with_canvas().origin.y + fire.pop.position.y, Campfire.POP_TOP), "the heat number stays on screen above the biggest fire")
+	# 置いた位置（拡大前の左上）は上の余白にそろえ、弾んで拡大した上の端もその下に収める。
+	_check(is_equal_approx(fire.get_global_transform_with_canvas().origin.y + fire._pop_y, Campfire.POP_TOP)
+		and (fire.pop.get_global_transform_with_canvas() * Vector2.ZERO).y >= Campfire.POP_TOP - 0.01, "the heat number stays on screen above the biggest fire")
 	fire.momentum = 1.0
 	fire._process(1.0)
 	_check(fire._front.get_index() > fire._fire.get_index() and fire._material.shader == Campfire.SHADER,
@@ -883,7 +884,7 @@ func _run_center_fire() -> void:
 	var heat: Label = mining.get_node("%HeatLabel")
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	var width := mining.get_viewport_rect().size.x
-	_check(fire.position.x == width / 2.0 and absf(heat.position.x + heat.size.x / 2.0 - width / 2.0) <= 1.0 and heat.position.y > fire.position.y,
+	_check(fire.position.x == width / 2.0 and absf((heat.position.x + hud._goal_label.get_rect().end.x - width) / 2.0) <= 1.0 and heat.position.y == 120 and heat.get_rect().get_center().y > fire.position.y and hud._goal_label.get_theme_font_size("font_size") == 16,
 		"the fire sits in the middle and the heat right under it")
 	_check(hud.deck_view.position.x == Hud.DECK_X, "the deck moves to the top left")
 	var ten: Array[String] = []
@@ -895,6 +896,7 @@ func _run_center_fire() -> void:
 	# 「+N℃」にはかからない。虹の炎（0.75）の左端は1段目の高さで x 242 あたり（Claude が画面を撮って測った）なので、6枠目には少しかかることがある。
 	var right := view.position.x + view.size.x
 	fire.feed(999.0)
+	fire._process(0.5)
 	_check(view.slot_rect(10) == Rect2(0, 0, DeckView.SLOT, DeckView.SLOT) and view.slot_rect(0).position.x == DeckView.SLOT + DeckView.HOLD_GAP
 		and view.slot_rect(Hud.DECK_COLUMNS).position == Vector2(DeckView.SLOT + DeckView.HOLD_GAP, DeckView.SLOT + DeckView.LEVEL_HEIGHT + DeckView.GAP)
 		and right == Hud.DECK_X + DeckView.SLOT + DeckView.HOLD_GAP + Hud.DECK_COLUMNS * (DeckView.SLOT + DeckView.GAP) - DeckView.GAP
@@ -909,10 +911,96 @@ func _run_center_fire() -> void:
 	var halfway := hud.shown_heat
 	for i in 30:
 		hud._count_heat(0.05)
-	_check(halfway > 0.0 and halfway < 50.0 and hud.shown_heat == 50.0 and heat.text == "50 / 100℃" and heat.scale == Vector2.ONE,
+	_check(halfway > 0.0 and halfway < 50.0 and hud.shown_heat == 50.0 and heat.text == "50" and hud._goal_label.text == "/ 100℃" and heat.scale == Vector2.ONE,
 		"the heat counts up to the new number and stops bouncing")
 	hud.show_state(5.0, 125.0, 20.0, 30.0, 2, 1.0)
-	_check(hud.shown_heat == 5.0 and heat.text == "5 / 125℃", "a drop at phase clear shows at once")
+	_check(hud.shown_heat == 5.0 and heat.text == "5" and hud._goal_label.text == "/ 125℃", "a drop at phase clear shows at once")
+	var fx := hud._heat_fx
+	hud.offset_right = 800 - width
+	_check(absf((heat.position.x + hud._goal_label.get_rect().end.x) / 2 - 400) <= 1 and fx.bar_rect.get_center().x == 400, "the pair and meter center in a wide window")
+	# 大きさ 0 のまま小数の位置へ揺らすと描かれなくなったので、画面と同じ大きさを持たせる。
+	_check(fx.size == hud.size, "the meter layer covers the HUD so a shaken meter is still drawn")
+	hud.offset_right = 640 - width
+	hud.show_state(6, 100, 20, 30, 2, 1)
+	var small := heat.scale.x
+	var count := fx.sparks.size()
+	hud._count_heat(1)
+	hud.show_state(79, 100, 20, 30, 2, 1)
+	var big := heat.scale.x
+	_check(big > small and fx.sparks.size() > count, "larger gains bounce higher and scatter more sparks")
+	hud._count_heat(1)
+	_check(fx.fill == Campfire.FLAME, "79 percent is orange")
+	hud.show_state(80, 100, 20, 30, 2, 1)
+	hud._count_heat(1)
+	_check(fx.fill == Campfire.NEAR and heat.get_theme_color("font_color") == Campfire.NEAR, "80 percent is yellow")
+	hud.show_state(120, 100, 20, 30, 2, 1, 0, 2)
+	big = heat.scale.x
+	hud.show_state(121, 100, 20, 30, 2, 1, 0, 2)
+	_check(heat.scale.x == big and fx.ghost_start == 0.8 and fx.ghost == 1, "a small gain preserves the big bounce and white interval")
+	hud._count_heat(0.1)
+	_check(fx.ratio == 1 and fx.hue_t > 0 and is_equal_approx(fx.stripe_hue(0), 1 - fx.hue_t), "rainbow stripes wrap negative hues and the meter caps at one")
+	hud.show_state(-1, 125, 20, 30, 3, 1)
+	_check(fx.ratio == 0 and fx.ghost_a == 0 and not fx.sparks.is_empty(), "a drop clears the white interval but keeps sparks")
+	fire.target = 100
+	fire.feed(1)
+	small = fire.pop.scale.x
+	fire.feed(30)
+	big = fire.pop.scale.x
+	_check(big > small and fire.pop.get_theme_constant("outline_size") == 6, "the outlined gain bounces higher for larger pieces")
+	fire.tier = 1
+	fire.feed(30)
+	_check(is_equal_approx(fire.pop.scale.x - 1, (big - 1) * 1.25), "gold gain bounce")
+	fire.tier = 2
+	for x in [0, width]:
+		fire.position.x = x
+		fire.feed(30)
+		var rect := fire.pop.get_global_rect()
+		_check(is_equal_approx(fire.pop.scale.x - 1, (big - 1) * 1.55) and rect.position.x >= 3.99 and rect.end.x <= width - 3.99, "rainbow gain bounce stays inside both edges")
+	# 炎が大きく「+N℃」が上の余白に止まっているときも、弾んだ上の端は余白より下。
+	fire.position.x = width / 2.0
+	fire.feed(30)
+	var top: float = (fire.pop.get_global_transform_with_canvas() * Vector2.ZERO).y
+	_check(fire.pop.scale.x > 1.5 and top >= Campfire.POP_TOP - 0.01, "a big gain bounce keeps the top of +N℃ at %.1f below the screen margin" % top)
+	# 続けて増えても、白は満ちた所より先だけに描く。
+	var fx2: Hud.HeatFx = mining._hud._heat_fx
+	fx2.ratio = 0.6
+	fx2.ghost_start = 0.4
+	fx2.ghost = 0.7
+	fx2.ghost_a = 1.0
+	_check(fx2.ghost_from() == 0.6, "the white interval starts at the filled end, not at the first gain")
+	fx2.ratio = 0.3
+	_check(fx2.ghost_from() == 0.4, "before the fill reaches the first gain, the white starts at the first gain")
+	mining.queue_free()
+	_run_pray_hint()
+
+
+func _run_pray_hint() -> void:
+	var mining := _start()
+	var hud := mining._hud
+	var button := hud.pray_button
+	mining.scroll_x = 20
+	mining._player.position.x = 20 + 96 + Player.SIZE.x / 2
+	mining.ash = Gacha.cost(1) * 2
+	hud.show_ash(mining.ash)
+	mining._update_pray_hint()
+	_check(button.modulate.r > 1 and hud.pray_plus_button.modulate.r == 1, "only regular PRAY shines at three cells")
+	mining._player.position.x += 1
+	mining._update_pray_hint()
+	_check(button.modulate == Color.WHITE, "one pixel farther stops the hint")
+	mining._player.position.x = 20
+	mining.ash = 0
+	hud.show_ash(0)
+	mining._update_pray_hint()
+	_check(button.modulate.is_equal_approx(Color(1, 1, 1, Hud.PRAY_DIM)), "unaffordable PRAY stays dim without a hint")
+	mining.ash = Gacha.cost(1) * 2
+	hud.show_ash(mining.ash)
+	mining._update_pray_hint()
+	_check(button.modulate.r > 1, "the hint continues past the left edge")
+	mining.pray()
+	_check(button.modulate == Color.WHITE, "opening PRAY clears the hint immediately")
+	mining._update_pray_hint()
+	_check(button.modulate == Color.WHITE, "no hint during results")
+	mining.pray_window.close_results()
 	mining.queue_free()
 
 
@@ -3333,10 +3421,8 @@ func _run_pray_layout() -> void:
 	for heat in [57, 1234]:
 		hud.show_state(heat, 2000 if heat > 1000 else 100, 30, 30, 1, 1.0)
 		hud._count_heat(1.0)
-		var label := hud._heat_label
-		var font := label.get_theme_font(&"font")
-		var width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size(&"font_size")).x
-		var text_rect := Rect2(label.get_rect().get_center().x - width / 2.0, label.position.y, width, label.size.y)
+		var text_rect := hud._heat_label.get_rect().merge(hud._goal_label.get_rect()).merge(hud._heat_fx.bar_rect.grow(2))
+		_check(text_rect.end.y <= Mining.BOARD_TOP, "the resting heat display clears the board")
 		hud.float_ash(12)
 		var gain: AshCount = hud.get_child(-1)
 		_check(gain.get_rect().end.y == button.position.y - 4.0
@@ -3431,6 +3517,8 @@ func _run_warning() -> void:
 	var edge: WarningEdge = mining.get_node("%WarningEdge")
 	var gauge: ProgressBar = mining.get_node("%TimeGauge")
 	var origin := heat_label.position
+	var normal := heat_label.get_theme_color("font_color")
+	var border := hud._heat_fx.border
 	mining.step(4.9, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.warning_level() == 0 and mining._ticks == 0, "no warning while more than the warning seconds are left")
 	# 残り秒数のゲージ（0113）: フェーズの始めの制限時間でいっぱい、減っていき、警告の間は赤い。
@@ -3438,7 +3526,7 @@ func _run_warning() -> void:
 		and hud._gauge_fill.bg_color != Hud.WARNING_COLOR, "the time gauge empties from the phase time and is not red before the warning")
 	mining.step(0.2, Vector2.ZERO, Mining.NO_CELL)
 	_check(mining.warning_level() == 1 and mining._ticks == 1, "the warning ticks as soon as it starts")
-	_check(heat_label.modulate != Color.WHITE and not edge.visible, "the first stage reddens the text without the edge")
+	_check(heat_label.get_theme_color("font_color").is_equal_approx(Hud.WARNING_COLOR) and hud._heat_fx.fill.is_equal_approx(Hud.WARNING_COLOR) and hud._heat_fx.border.is_equal_approx(Hud.WARNING_COLOR) and not edge.visible, "the first stage reddens the text without the edge")
 	_check(hud._gauge_fill.bg_color == Hud.WARNING_COLOR, "the time gauge turns red during the warning")
 	while mining.time_left > 0.05:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
@@ -3451,7 +3539,7 @@ func _run_warning() -> void:
 	_check(edge.strength < pulsed, "the edge pulses with the tick and fades")
 	mining.add_heat(Rules.target_heat(1))
 	_check(mining.warning_level() == 0, "the warning stops when the phase moves on")
-	_check(heat_label.modulate == Color.WHITE and heat_label.position == origin and not edge.visible,
+	_check(heat_label.get_theme_color("font_color") == normal and hud._heat_fx.fill == normal and hud._heat_fx.border == border and heat_label.position == origin and not edge.visible,
 		"the text and the edge go back at once")
 	_check(gauge.value == gauge.max_value and hud._gauge_fill.bg_color != Hud.WARNING_COLOR, "the time gauge fills again at the next phase")
 	var ticks: int = mining._ticks
@@ -3463,7 +3551,7 @@ func _run_warning() -> void:
 	_check(mining._ticks == ticks + 1, "the warning ticks at once when it starts again")
 	mining.time_left = Rules.warning_seconds + 1.0
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
-	_check(mining.warning_level() == 0 and heat_label.modulate == Color.WHITE, "the warning stops when time is added")
+	_check(mining.warning_level() == 0 and heat_label.get_theme_color("font_color") == normal and hud._heat_fx.fill == normal and hud._heat_fx.border == border, "the warning stops when time is added")
 	mining.time_left = mining.time_full + 5.0
 	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
 	_check(gauge.max_value == mining.time_full and gauge.value == gauge.max_value, "time above the phase time keeps the gauge full")

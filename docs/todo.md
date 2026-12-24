@@ -6,6 +6,8 @@
 
 | 内容 | 値 | 見直すきっかけ | 記録 |
 |---|---|---|---|
+| 温度の弾みと色・火花 | 目標の30%で最大、弾みの振幅0.2〜0.9、80%で黄色、金×1.25・虹×1.55、火花6〜28個 | 増え方の違いが分かりにくい、または演出が強すぎるとき | [0166](decisions/0166-温度の数字を派手に弾ませ下にメーターを置く.md) |
+| PRAYを光らせる距離と周期 | 左端から3マス以内、1秒周期 | 気づくのが遅い、または光が気になるとき | [0167](decisions/0167-プレイヤーが左の端に近いとき引けるPRAYのボタンを光らせる.md) |
 | PRAY の板の色 | 青 #214974、金 #695125、赤 #792d35。不透明度は各72% | レア度の枠より目立たないか | [0164](decisions/0164-PRAYは毎回大写しから3つのゾーンへ飛ばす.md) |
 | PRAY の窓の下の帯 | 名前と説明を「名前：説明」の1つの文にまとめて最大2行。入れ替えを使い切ったときは字を 10px。帯の高さ 52px | 帯の文が読みにくい・切れると感じたら | [0164](decisions/0164-PRAYは毎回大写しから3つのゾーンへ飛ばす.md) |
 | PRAY の大写しの説明から飛ぶまで | 1秒 | 効果を読み切れるか | [0164](decisions/0164-PRAYは毎回大写しから3つのゾーンへ飛ばす.md) |
@@ -73,7 +75,7 @@
 | PRAY の大写し | 演出 0.7秒（0.2秒で真ん中に着き、初めてなら0.3秒で NEW、0.5秒から 0.2秒で左へ寄る）、ゾーンの暗さ 80% | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。短すぎて初めてのカードが出たことを見落とさないか | [0084](decisions/0084-PRAYで初めてのカードは真ん中に大きく出す.md)、[0096](decisions/0096-PRAYの結果は速く出しNEWの大写しを短くし出し終えたらSpaceとEnterで閉じる.md) |
 | PRAY の結果の速さ | めくり 0.25秒（裏 0.1秒・表 0.15秒、0142）、結果の窓を閉じてから次を引けるまで 0.3秒（`Mining.PRAY_AGAIN_SECONDS`）、出し終えてから Space の「もう一度」を受けるまで 0.1秒（`Rules.pray_again_seconds`。数値設定で変えられる。[0147](decisions/0147-PRAYのもう一度のSpaceの待ちを0.1秒に縮め数値設定に出す.md)） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。続けて引きたいときに待たされる感じがしないか | [0096](decisions/0096-PRAYの結果は速く出しNEWの大写しを短くし出し終えたらSpaceとEnterで閉じる.md) |
 | パーフェクトの演出 | 白い光 0.6 から 0.25秒、金の輪 半径 180・0.7秒、揺れ 6、文字は PHASE の 40px 下（`Hud.FLASH_*`・`PERFECT_Y`、`Mining.PERFECT_*`） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。白い光がまぶしすぎないか、揺れで掘っている手元が見にくくならないか | [0101](decisions/0101-画面のブロックを全部掘りきったらパーフェクトの演出を出す.md) |
-| 温度の数え上げと弾み | 差を毎秒 12 の割合で詰める、弾み 1.15倍・0.15秒（`Hud.HEAT_CATCH_UP`・`HEAT_BOUNCE`・`HEAT_BOUNCE_SECONDS`） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。数え上げが遅く感じないか、弾みがうるさくないか | [0102](decisions/0102-焚き火を画面の真ん中に置き温度をその下で数え上げる.md) |
+| 温度の数え上げ | 差を毎秒 12 の割合で詰める（`Hud.HEAT_CATCH_UP`） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。数え上げが遅く感じないか | [0102](decisions/0102-焚き火を画面の真ん中に置き温度をその下で数え上げる.md) |
 | 流星群の隕石の絵 | Claude が描いた 12×12px の代わりの絵（`tools/make_meteor.gd`）を 2倍。尾は 3px の点 8つ（頭に近い3つは 6px）、着弾は 3px の点 16個が 48px まで 0.35秒 | 絵が届いたら差し替える。見た目の値は遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0106](decisions/0106-流星群の隕石をドット絵と3pxの点で描き直す.md) |
 | フェーズクリアの音 | 2声の短いファンファーレ（約 0.74秒、`tools/make_sounds.gd` の `phase_clear`） | 指摘した人に聞いてもらい、チープに聞こえないか確かめる（[#139](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/139)） | [0105](decisions/0105-フェーズクリアの音を2声のファンファーレに作り直す.md) |
 | 時の砂 | 残りが警告の秒数（10秒）以下のとき、壊すたび +0.1l秒、1フェーズで合計 3l秒まで | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。時間切れの緊張が残るか、効いている手応えがあるか | [0098](decisions/0098-時の砂は残りが少ないときだけ効かせ1フェーズで足せる秒数を止める.md) |
@@ -103,7 +105,7 @@
 | 急スクロール | 倍率 ×6、×1 とのあいだを 0.3秒で上げ下げ。素材の割合は列の番号で決まるので、掘り切るほど先の列に早く着き、同じフェーズでも木が減って石・銅・金・ダイヤが増える | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0051](decisions/0051-画面にブロックがなければ次のブロックが入るまでスクロールを速くする.md) |
 | 氷結のボーダー | 起動 50%、解く 20%（画面に全部見えている列のブロックの割合）。起動 ≥ 解く でないと、止める・解くが毎フレーム入れ替わる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0052](decisions/0052-氷結は画面のブロックが一定割合あるときだけ発動し減ったらすぐ解く.md) |
 | 時間切れの警告 | 残り10秒から文字と音、5秒から画面の縁。カチカチの間隔は 1秒 → 0.25秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
-| 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で元の色へ戻る。温度の文字の揺れ ±1.5px。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
+| 時間切れの警告の見た目 | 赤 #ff4040。文字はカチカチで赤くなり 0.3秒で元の色へ戻る。温度の文字の揺れ ±1.5px。メーターも揺らし赤くする。画面の縁は太さ 48px、外側の不透明度 0.15（鳴った瞬間 0.45） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0053](decisions/0053-時間切れが近いと文字と音と画面の縁で知らせる.md) |
 | ボタンの枠 | 枠 2px。ふだん 枠 #b8b0c0・塗り 明るさ 20% の灰を不透明度 80%、ホバー 枠 白・塗り 明るさ 35% の灰を 80%、押している間 枠 白・塗り 黒を 60%、押せない 枠 #6b6470 を 40%・塗り 明るさ 10% の灰を 30% | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0058](decisions/0058-ボタンの枠はふだん灰でホバーは白で選択は点滅にする.md)、[0068](decisions/0068-ボタンのふだんの枠を明るい灰にし塗りも明るくする.md) |
 | ヒビの形と色 | 8通り・4段階。枝は3本から始まり、段階ごとに 3・3・3・4 ドット伸び、3段階目と4段階目で1本ずつ分かれる。色は素材の絵の平均の色の明るさ ×0.55・鮮やかさ ×1.4・不透明度 90%、ふちの明るさ 白 22%。素材ごとには変えない | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。素材ごとに変えたくなったら | [0090](decisions/0090-ヒビはブロックの絵のドットに合わせてコードで生成し4段階で伸ばす.md) |
 | ホールドとデッキの入れ替えの回数 | 1フェーズに 1回（`Rules.hold_swaps`。数値設定で変えられる） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。空き枠を通せば回数を使わずに入れ替えられるので、回数の制限が効いているか | [0127](decisions/0127-PRAYの結果の窓はホールドとデッキと捨てる枠のあいだをドラッグで入れ替え閉じたときに効かせる.md)、[0125](decisions/0125-引いたカードを1枚ホールドしPRAYの結果の窓でデッキと入れ替える.md) |
