@@ -87,17 +87,41 @@ horizontal_alignment = 1
 
 [node name="PlayButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 32)
+custom_minimum_size = Vector2(120, 48)
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 40.0
-offset_top = -138.0
+offset_top = -178.0
 offset_right = 160.0
-offset_bottom = -106.0
+offset_bottom = -130.0
 grow_vertical = 0
+
+[node name="Column" type="VBoxContainer" parent="PlayButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="PlayLabel" type="Label" parent="PlayButton/Column"]
+layout_mode = 2
+mouse_filter = 2
 text = "PLAY"
+horizontal_alignment = 1
+
+[node name="PlayNote" type="Label" parent="PlayButton/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"Note"
+text = "ゲームを始める"
+horizontal_alignment = 1
 
 [node name="Right" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -107,9 +131,9 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -160.0
-offset_top = -138.0
+offset_top = -178.0
 offset_right = -40.0
-offset_bottom = -106.0
+offset_bottom = -130.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
@@ -117,7 +141,7 @@ theme_override_constants/separation = 12
 
 [node name="ZukanButton" type="Button" parent="Right"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 32)
+custom_minimum_size = Vector2(120, 48)
 layout_mode = 2
 text = "図鑑"
 

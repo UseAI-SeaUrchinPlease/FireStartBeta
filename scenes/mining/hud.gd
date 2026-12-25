@@ -148,6 +148,7 @@ var pray_button := Button.new()
 var pray_ash := AshCount.new()
 ## PRAY のボタンの中のキーの札「Space」（0115）。
 var pray_key := PanelContainer.new()
+var pray_note := Label.new()
 var _deny_tween: Tween
 var pray_plus_button := Button.new()
 var _plus_price := AshCount.new()
@@ -237,22 +238,28 @@ func _make_pray_button() -> void:
 	frame.border_color = KEY_BORDER
 	frame.set_border_width_all(1)
 	frame.set_corner_radius_all(3)
-	frame.content_margin_left = 3
-	frame.content_margin_right = 3
+	frame.content_margin_left = 2
+	frame.content_margin_right = 2
 	pray_key.add_theme_stylebox_override("panel", frame)
 	pray_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var key := Label.new()
 	key.text = "Space"
 	key.theme_type_variation = &"Note"
+	key.add_theme_font_size_override("font_size", 10)
+	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pray_key.add_child(key)
+	pray_note.text = "カードを引く"
+	pray_note.theme_type_variation = &"Note"
+	pray_note.add_theme_font_size_override("font_size", 10)
+	pray_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var note := Label.new()
 	note.text = "SR以上確定"
 	note.theme_type_variation = &"Note"
 	note.add_theme_font_size_override("font_size", 10)
 	_pray_price.theme_type_variation = &"Number"
-	_pray_price.text = " / %d" % Gacha.cost(1)
-	_pray_price.add_theme_font_size_override("font_size", 14)
-	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, PRAY_ASH_SIZE))
+	_pray_price.text = "/ %d" % Gacha.cost(1)
+	_pray_price.add_theme_font_size_override("font_size", 12)
+	_fill_pray(pray_button, "PRAY", pray_note, pray_ash.setup(0, false, "", 12, PRAY_ASH_SIZE))
 	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, PRAY_ASH_SIZE))
 	pray_button.pressed.connect(pray_pressed.emit)
 	pray_plus_button.pressed.connect(pray_plus_pressed.emit)
@@ -266,12 +273,14 @@ func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) 
 	add_child(button)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", -5)
+	column.add_theme_constant_override("separation", 0 if button == pray_button else -5)
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(column)
 	var label := Label.new()
 	label.text = title
+	if button == pray_button:
+		label.add_theme_font_size_override("font_size", 12)
 	var top := HBoxContainer.new()
 	var bottom := HBoxContainer.new()
 	for row in [top, bottom]:
@@ -284,7 +293,8 @@ func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) 
 	bottom.add_child(count)
 	if button == pray_button:
 		bottom.add_child(_pray_price)
-	for child in [label, badge, _pray_price]:
+		bottom.add_child(pray_key)
+	for child in [label, badge, _pray_price, pray_key]:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -373,7 +383,7 @@ func show_ash(ash: int) -> void:
 	_plus_price.show_value(Rules.pray_plus_cost)
 	pray_plus_button.modulate.a = 1.0 if ash >= Rules.pray_plus_cost else PRAY_DIM
 	# 値段は数値設定で変わる。
-	_pray_price.text = " / %d" % Gacha.cost(1)
+	_pray_price.text = "/ %d" % Gacha.cost(1)
 	pray_button.modulate.a = 1.0 if ash >= Gacha.cost(1) else PRAY_DIM
 
 
