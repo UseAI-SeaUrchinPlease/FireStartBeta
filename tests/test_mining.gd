@@ -3848,11 +3848,15 @@ func _run_ssr() -> void:
 	mining = _start({"drill": 5})
 	board = mining.get_node("%Board")
 	board.setup(1)
+	var broken := 0
 	for x in range(5, 40):
 		for y in ColumnGenerator.ROWS:
-			if not mining.is_drilling():
-				board.break_block(Vector2i(x, y))
-	_check(mining.is_drilling(), "drill rush starts after enough breaks")
+			var cell := Vector2i(x, y)
+			if broken < 20 and board.block_at(cell) != Rules.Block.EMPTY:
+				board.break_block(cell)
+				broken += 1
+				_check(mining.is_drilling() == (broken == 20), "ドリルラッシュ Lv5 は20個壊したときに発動する")
+	_check(broken == 20 and mining._drill_left == 3.5, "ドリルラッシュ Lv5 は3.5秒間発動する")
 	board.setup(2)
 	mining.step(0.01, Vector2.ZERO, Vector2i(6, 0))
 	mining.step(0.01, Vector2.ZERO, Vector2i(14, 0))
@@ -3860,6 +3864,14 @@ func _run_ssr() -> void:
 	for x in range(6, 15):
 		drilled = drilled and board.block_at(Vector2i(x, 0)) == Rules.Block.EMPTY
 	_check(drilled, "drill rush digs the whole path of the cursor at once")
+	_check(mining._drill_count == 0, "発動中の破壊は次の発動に数えない")
+	mining.step(3.47, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.is_drilling(), "3.5秒に達する直前は発動中")
+	mining.step(0.02, Vector2.ZERO, Mining.NO_CELL)
+	_check(not mining.is_drilling(), "3.5秒を過ぎたら終了する")
+	board.setup(1)
+	board.break_block(Vector2i(5, 0))
+	_check(mining._drill_count == 1, "終了したら次の発動の破壊数を数える")
 	mining.queue_free()
 
 	# 貫通掘りはふつうの採掘だけを広げる（0163）。
