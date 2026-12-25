@@ -14,6 +14,8 @@ var _result: Dictionary = {}
 
 
 func _ready() -> void:
+	# ゲームオーバーの画面を作るたびにリーダーボードのサーバーへ通信しない（#154）。
+	LeaderboardView.fetch_enabled = false
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
@@ -317,6 +319,7 @@ func _run() -> void:
 	await _run_window_drag()
 	_run_hold()
 	await _run_game_over()
+	await _run_leaderboard()
 	await _run_ash_count()
 	_run_text_tiers()
 	await _run_volume()
@@ -686,6 +689,117 @@ func _run_game_over() -> void:
 	_check(not main._screen._campfire.lit and main._screen._ember.visible, "retry starts with a fresh ember")
 	main.queue_free()
 	MetaProgress.reset_progress()
+
+
+## ゲームオーバーの画面のリーダーボード（#154）。結果の表の右にいつも並べ、読めないときは表の代わりに知らせる。
+func _run_leaderboard() -> void:
+	var screen: GameOver = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0, "deck": [] as Array[String], "cards": {}, "ash_earned": 10})
+	var board := screen.leaderboard
+	var stats: Control = screen.get_node("%Stats")
+	_check(board.get_parent() == stats.get_parent() and board.get_index() > stats.get_index(), "the leaderboard sits right of the result")
+	var status: Label = board._status
+	_check(status.visible and status.text == LeaderboardView.LOADING_TEXT and not board._table.visible, "the leaderboard says it is loading at first")
+	var rows: Array[Dictionary] = []
+	for i in 10:
+		rows.append({"rank": i + 1, "name": "なまえ%d" % i, "phase": 20 - i, "temperature": 1000 - i, "seconds": 75})
+	rows[0].name = "とてもながいなまえのひとですよね"
+	board.show_runs(rows)
+	await get_tree().process_frame
+	var cells := board._table.get_children()
+	_check(cells.size() == 5 * 11 and (cells[5] as Label).text == "1" and (cells[6] as Label).text == rows[0].name
+		and (cells[7] as Label).text == "20" and (cells[8] as Label).text == "1000℃" and (cells[9] as Label).text == "1:15",
+		"the leaderboard is a table of rank, name, phase, heat and time")
+	var name_cell: Label = cells[6]
+	_check(name_cell.size.x <= LeaderboardView.NAME_WIDTH + 0.5 and name_cell.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS,
+		"a long name is cut to the name column")
+	_check(name_cell.get_theme_font_size("font_size") == 12 and (cells[7] as Label).get_theme_font_size("font_size") == 12
+		and (cells[7] as Label).get_theme_color("font_color").is_equal_approx(Color("ffe27a")), "the table is 12 and the numbers are the number colour")
+	_check(not status.visible and board._table.visible, "the table replaces the loading text")
+	# 画面（640×360）からはみ出さない。
+	var column: Control = screen.get_node("Center/Column")
+	_check(column.size.x <= 640.0 and column.size.y <= 360.0, "the game over with the leaderboard fits the screen")
+	board._on_completed(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+	_check(status.visible and status.text == LeaderboardView.FAILED_TEXT and not board._table.visible, "a failed load says so instead of the table")
+	board._on_completed(HTTPRequest.RESULT_SUCCESS, 403, PackedStringArray(), "forbidden origin".to_utf8_buffer())
+	_check(status.text == LeaderboardView.FAILED_TEXT, "a refused load says so too")
+	board._on_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"runs":[]}'.to_utf8_buffer())
+	_check(status.visible and status.text == LeaderboardView.EMPTY_TEXT, "an empty board says there are no records yet")
+	screen.queue_free()
+	await get_tree().process_frame
+
+	# 10 位以内に入ったら名前を入れる窓を出す（#154）。
+	LeaderboardEntry.send_enabled = false
+	var full: Array[Dictionary] = []
+	for i in 10:
+		full.append({"id": i + 1, "rank": i + 1, "name": "p%d" % i, "phase": 10, "temperature": 1000 - i * 10, "seconds": 60})
+	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
+	screen = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result(run)
+	screen.leaderboard.show_runs(full)
+	var entry := screen.entry
+	_check(entry != null and entry._heading.text == "4 位に入りました！", "a top ten run opens the name entry with its rank")
+	entry.name_edit.text = "   "
+	entry.submit()
+	_check(entry.status.visible and entry.status.text == "名前を入れてください" and entry.last_payload.is_empty(), "an empty name is not sent")
+	entry.name_edit.text = " ひの "
+	entry.submit()
+	_check(entry.last_payload.name == "ひの" and entry.last_payload.phase == 10 and entry.last_payload.temperature == 975
+		and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
+		and entry.submit_button.disabled, "the run is sent with the trimmed name and waits for the reply")
+	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_personal_best"}'.to_utf8_buffer())
+	_check(entry.status.text.contains("同じ名前") and not entry.submit_button.disabled and entry.submit_button.visible, "a better record under the same name asks for another name")
+	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 201, PackedStringArray(), '{"id":42,"rank":4,"env":"local"}'.to_utf8_buffer())
+	await get_tree().process_frame
+	_check(screen.entry == null and screen.leaderboard.highlight_id == 42, "a registered run closes the entry and marks its row")
+	full[3] = {"id": 42, "rank": 4, "name": "ひの", "phase": 10, "temperature": 975, "seconds": 61}
+	screen.leaderboard.show_runs(full)
+	var mine: Label = screen.leaderboard._table.get_children()[5 * 4 + 1]
+	_check(mine.text == "ひの" and mine.get_theme_color("font_color").is_equal_approx(LeaderboardView.MINE_COLOR) and screen.entry == null,
+		"the own row is marked and the entry does not open again")
+	screen.queue_free()
+	await get_tree().process_frame
+
+	# 先を越されたら、閉じるだけにする。
+	screen = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result(run)
+	screen.leaderboard.show_runs(full.slice(0, 5))
+	entry = screen.entry
+	entry.name_edit.text = "ひの"
+	entry.submit()
+	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_top10"}'.to_utf8_buffer())
+	_check(entry.status.text.contains("先を越され") and not entry.submit_button.visible and entry.skip_button.text == "閉じる", "a run pushed out can only close")
+	entry.skip_button.pressed.emit()
+	await get_tree().process_frame
+	_check(screen.entry == null, "closing removes the entry")
+	screen.queue_free()
+
+	# 10 位に届かない・デッキを直した・数値設定を変えたランには窓を出さない。
+	for case in ["low", "picked", "tuned"]:
+		screen = GAME_OVER.instantiate()
+		add_child(screen)
+		var r := run.duplicate()
+		if case == "low":
+			r.total_heat = 900.0
+		if case == "picked":
+			r.picked = true
+		if case == "tuned":
+			Tuning.capture_defaults()
+			Rules.base_scroll_speed += 1.0
+		screen.show_result(r)
+		screen.leaderboard.show_runs(full)
+		_check(screen.entry == null, "no name entry for a %s run" % case)
+		if case != "low":
+			_check(screen.leaderboard._note.visible and screen.leaderboard._note.text == GameOver.NOT_ELIGIBLE_TEXT, "a %s run says it cannot be registered" % case)
+		if case == "tuned":
+			Rules.base_scroll_speed -= 1.0
+			Tuning.defaults.clear()
+		screen.queue_free()
+	await get_tree().process_frame
+	LeaderboardEntry.send_enabled = true
 
 
 ## 焚き火の手応え（0076）: 着くたびの数字と音、勢いの大きさ、金・虹に入った瞬間。
@@ -1208,7 +1322,7 @@ func _run_flight() -> void:
 	var draws: Array[Dictionary] = [{"id": "mspd", "rarity": "N", "level": 3, "new": false}]
 	var start := func() -> void:
 		pray.show_run_results({"draws": draws}, 5, 0, 0, 2)
-		pray.show_deck(["mspd", "move"], {"mspd": 3, "move": 1}, "", "", "", 1)
+		pray.show_deck(["mspd", "move"], {"mspd": 3, "move": 1}, "", "", 1, 1)
 	var charge := Audio._streams[&"pray_charge"]
 	Audio._streams[&"pray_charge"] = Audio._streams[&"feed"]
 	start.call()
@@ -1247,7 +1361,7 @@ func _run_flight() -> void:
 	var many: Array[String] = ["mspd"]
 	for i in 19:
 		many.append("")
-	pray.show_deck(many, {"mspd": 3}, "", "", "", 1)
+	pray.show_deck(many, {"mspd": 3}, "", "", 1, 1)
 	await get_tree().process_frame
 	pray._process(0.0)
 	var card_rect: Rect2 = pray._target_rect(pray._changed_slot)
@@ -1257,7 +1371,7 @@ func _run_flight() -> void:
 	pray.deny_again()
 	pray.refuse_swap()
 	_check(pray._change != null, "refused actions preserve the change")
-	pray.show_deck(["move", "mspd"], {"mspd": 3, "move": 1}, "", "", "", 1)
+	pray.show_deck(["move", "mspd"], {"mspd": 3, "move": 1}, "", "", 1, 1)
 	_check(pray._change == null, "moving the upgraded card clears the change")
 	var click := InputEventMouseButton.new()
 	click.pressed = true
@@ -1337,7 +1451,7 @@ func _run_flight() -> void:
 	_check(not old_back.get_parent().has_node("RepeatNote"), "discovery has no repeat note")
 	pray.closeup._finish()
 	pray.show_run_results({"draws": draws}, 5, 0, 0, 2, true)
-	pray.show_deck(["mspd"], {"mspd": 3}, "", "", "", 1)
+	pray.show_deck(["mspd"], {"mspd": 3}, "", "", 1, 1)
 	pray._wait_tween.custom_step(0.19)
 	_check(not old_back.visible and pray._effects.is_empty() and pray._charge_player.pitch_scale == 2.0,
 		"again clears old effects and doubles charge pitch")
@@ -1352,7 +1466,7 @@ func _run_flight() -> void:
 	for slot in [0, 2]:
 		draws[0].new = slot == 0
 		pray.show_run_results({"draws": draws}, 5, 0, slot, 0)
-		pray.show_deck(["mspd" if slot == 0 else "move"], {"mspd": 1, "move": 1}, "", "mspd" if slot == 2 else "", "mspd", 1)
+		pray.show_deck(["mspd" if slot == 0 else "move"], {"mspd": 1, "move": 1}, "", "mspd" if slot == 2 else "", 1, 1)
 		if slot == 0:
 			pray._input(click)
 			_check(pray.closeup.stamp.visible and _last_player().stream == Audio._streams[&"new_card"], "first skip keeps NEW and its sound")
@@ -1403,7 +1517,7 @@ func _run_flight() -> void:
 	for slot in [5, 6]:
 		six[5] = "phoenix" if slot == 5 else ""
 		pray.show_run_results({"draws": draws}, 5, 0, slot, 2)
-		pray.show_deck(six, {"phoenix": 3}, "phoenix" if slot == 6 else "", "", "", 1)
+		pray.show_deck(six, {"phoenix": 3}, "phoenix" if slot == 6 else "", "", 1, 1)
 		for step in [0.41, 0.46, 0.11, 0.56]:
 			pray._wait_tween.custom_step(step)
 		_check(pray.closeup._text.get_child(2).text == "×2→×3", "phoenix close-up shows uses")
@@ -1430,7 +1544,7 @@ func _run_flight() -> void:
 		_check(pray._drag_from(Vector2.ONE, side) == null and pray._can_drop(Vector2.ONE, {"slot": 0}, side), "side panels accept drops but only cards start drags")
 	var ten: Array[String] = ["move", "", "", "", "", "", "", "", "", "phoenix"]
 	pray.size = Vector2(640, 360)
-	pray.show_deck(ten, {"phoenix": 3}, "", "", "", 1)
+	pray.show_deck(ten, {"phoenix": 3}, "", "", 1, 1)
 	var band: Label = pray.get_node("%InfoEffect")
 	var bottom: Control = pray.get_node("%Bottom")
 	var idle_rects := []
@@ -1438,7 +1552,7 @@ func _run_flight() -> void:
 		if state == "hold":
 			pray._hover_slot(10)
 		elif state == "refuse":
-			pray.show_deck(ten, {"phoenix": 3}, "", "", "", 0)
+			pray.show_deck(ten, {"phoenix": 3}, "", "", 0, 0)
 			pray.refuse_swap()
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -2206,7 +2320,7 @@ func _run_result_keys() -> void:
 	await get_tree().create_timer(Rules.pray_again_seconds + 0.05).timeout
 	pray._input(space)
 	_check(again[0] == 1 and closed[0] == 1, "Space asks for one more pull on a shown result")
-	pray.show_deck(deck, {}, "", "", "", 1)
+	pray.show_deck(deck, {}, "", "", 1, 1)
 	_check(pray.hold_view.deck == [""] and pray.discard_view.deck == [""] and pray.deck_view.deck == deck, "the window lays out the hold, the deck and the discard slot")
 	pray.close_results()
 	pray.queue_free()
@@ -2235,7 +2349,7 @@ func _all_ids(mining: Mining) -> Array:
 
 
 ## 結果の窓のホールド・デッキ・捨てる枠のあいだの移動（0127）。カードの入った枠に落とすと入れ替わり、空いた枠ならそこへ動く。
-## 回数を使うのは、ホールドのカードとデッキのカードが入れ替わるときだけ（今の1枚で引いたカードが関わるときは使わない）。
+## 窓を開いたときのホールドと比べて最大1回数える（0175）。
 ## ランに効かせるのは窓を閉じたとき。
 func _run_window_moves() -> void:
 	# 指摘の手順（#204）: ホールドに祝福、デッキ5枠がいっぱい、入れ替えの残り 1、残りの灰で灰の恵みを1回引く。動かしてもカードをなくさない。
@@ -2253,38 +2367,28 @@ func _run_window_moves() -> void:
 	var expected := ["ashr", "bless", "meteor", "move", "mspd", "stoneb", "wood"]
 	_check(mining.discard == {"ashr": 1} and mining.held == {"bless": 1} and _all_ids(mining) == expected and mining.swaps_left == 1,
 		"with a full deck the drawn card waits in the discard slot and the hold keeps its card")
+	_check(window._swap_count.text == "あと 1回", "the hold shows the opening count")
 	window._hover_slot(hold)
 	mining._move(bin, hold)
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("ashr").rarity + "　" + Cards.find("ashr").name), "the hovered hold tip follows the swap")
-	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1} and mining.swaps_left == 1 and _all_ids(mining) == expected,
-		"dropping the drawn card on the hold swaps them without using the swap")
+	_check(mining.held == {"ashr": 1} and mining.discard == {"bless": 1} and mining.swaps_left == 0 and _all_ids(mining) == expected,
+		"the drawn card costs one swap")
+	_check(window._swap_count.text == "あと 0回" and window._swap_count.get_theme_color("font_color") == Hud.WARNING_COLOR and not window.hold_view.dimmed,
+		"zero is red but edits remain possible in this window")
 	mining._move(bin, 0)
-	_check(mining.deck[0] == "bless" and mining.discard == {"meteor": 1} and mining.swaps_left == 1 and _all_ids(mining) == expected,
-		"a card in the discard slot dropped on a deck card swaps them without using the swap")
+	_check(mining.deck[0] == "bless" and mining.discard == {"meteor": 1} and mining.swaps_left == 0 and _all_ids(mining) == expected,
+		"moving the discard to the deck leaves the count unchanged")
 	mining._move(bin, hold)
 	_check(mining.held == {"meteor": 1} and mining.discard == {"ashr": 1} and _all_ids(mining) == expected, "the discard slot and the hold swap")
 	mining._move(1, hold)
 	_check(mining.deck[1] == "meteor" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and _all_ids(mining) == expected,
 		"a hold card swapped with a deck card uses this phase's swap")
-	mining._move(2, hold)
-	_check(mining.deck[2] == "move" and mining.held == {"mspd": 1} and mining.swaps_left == 0 and window.get_node("%InfoEffect").text.begins_with("ホールド：このフェーズはもう入れ替えた"),
-		"with the swap used up a hold and deck swap goes back and the band says so")
-	_check(not window.hold_view.dimmed, "while the drawn card is still in the window the hold is not dimmed (it can still take that card)")
-	mining._move(hold, 3)
-	mining._move(3, hold)
-	_check(mining.held == {"mspd": 1} and mining.deck[3] == "wood" and mining.swaps_left == 0, "a used-up swap blocks the other direction too")
-	# 空いた枠への移動は回数を使わない。
-	mining.deck[4] = ""
-	mining.cards.erase("stoneb")
-	window._hover_slot(hold)
-	mining._move(hold, 4)
-	_check(not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("ホールド："), "emptying the hovered hold hides its tip")
-	_check(mining.deck[4] == "mspd" and mining.held.is_empty() and mining.swaps_left == 0, "a hold card goes to an empty deck slot without a swap")
 	mining._move(0, hold)
-	_check(mining.held == {"bless": 1} and mining.deck[0] == "" and mining.swaps_left == 0, "a deck card goes to the empty hold without a swap")
+	_check(mining.held.has("bless") and mining.swaps_left == 1 and window._swap_count.text == "あと 1回" and not window._swap_count.has_theme_color_override("font_color"), "restoring the opening card refunds the swap and clears the red")
 	window.close_results()
-	_check(mining.discard.is_empty() and not _all_ids(mining).has("ashr"), "closing throws away the card left in the discard slot")
+	_check(mining.swaps_left == 1 and mining.discard.is_empty() and not _all_ids(mining).has("ashr"), "closing keeps the refund and discards the last card")
 	mining.queue_free()
+	_run_swap_limits()
 
 	# 窓の中の変更は閉じたときに効く。延長を窓の中で往復させても秒数は増えず、開いたときと同じなら何も起きない。
 	mining = _start({"time": 1, "meteor": 1})
@@ -2329,7 +2433,7 @@ func _run_window_moves() -> void:
 	_check(is_equal_approx(mining.time_left, seconds + Cards.extra_seconds({"time": 2})) and mining._meteor_wait == 0.0 and not mining.cards.has("meteor"),
 		"a 延長 back from the hold adds its seconds once on close, and a card thrown away stops")
 	mining.queue_free()
-	# 回数を使い切り、今の1枚が Lv を上げただけ（新しく入ったカードがない）なら、ホールドを暗くする。
+	# 残り0で開くとホールドは暗い。
 	mining = _start({"meteor": 1})
 	mining.held = {"bless": 1}
 	mining.swaps_left = 0
@@ -2339,7 +2443,7 @@ func _run_window_moves() -> void:
 		mining.seen[card.id] = true
 	_pull(mining)
 	mining.pray_window.skip_presentation()
-	_check(mining._fresh == "" and mining.pray_window.hold_view.dimmed, "with the swap used up and no new card the hold is dimmed")
+	_check(mining.cards.meteor == 2 and mining.swaps_left == 0 and mining.pray_window.hold_view.dimmed, "a level increase leaves the exhausted hold dimmed")
 	mining.pray_window.close_results()
 	mining.queue_free()
 	# 「もう一度」は閉じないので効かせず、比べる元も初めて開いたときのまま。捨てる枠は「もう一度」でも捨てる。
@@ -2364,6 +2468,90 @@ func _run_window_moves() -> void:
 	window.close_results()
 	_check(is_equal_approx(mining.time_left, seconds + Cards.extra_seconds({"time": 1})), "the window applies once on close against the deck it first opened with")
 	mining.queue_free()
+
+
+func _open_swap_window(mining: Mining, id: String) -> void:
+	for card in Cards.ALL:
+		mining.seen[card.id] = true
+	mining.ash = Gacha.cost(1) * 2
+	_seed_for(mining, id)
+	_pull(mining)
+	mining.pray_window.skip_presentation()
+
+
+func _run_swap_limits() -> void:
+	var mining := _start({"meteor": 1, "move": 1})
+	var hold := mining.deck.size()
+	var bin := hold + 1
+	mining.held = {"bless": 1}
+	_open_swap_window(mining, "move")
+	var window := mining.pray_window
+	mining._move(0, 1)
+	mining._move(1, 0)
+	_check(mining.cards.move == 2 and mining.swaps_left == 1, "level and deck order changes are free")
+	mining._move(hold, bin)
+	mining._move(bin, 0)
+	mining._move(bin, hold)
+	_check(mining.held.has("meteor") and mining.swaps_left == 0, "routing through discard costs one swap")
+	window.close_results()
+	_open_swap_window(mining, "ashr")
+	window = mining.pray_window
+	_check(window.hold_view.dimmed and mining.swaps_left == 0, "reopening with a fresh card keeps the hold dimmed")
+	for slot in [0, mining.deck.find("ashr")]:
+		var before := mining.deck.duplicate()
+		mining._move(slot, hold)
+		_check(mining.deck == before and mining.held.has("meteor") and mining.swaps_left == 0
+			and window.get_node("%InfoEffect").text.begins_with("ホールド：このフェーズはもう入れ替えた。"), "refuse both existing and drawn cards")
+		window._swap_shake.custom_step(0.05)
+		_check(window._swap_count.position.x != 0 and window._swap_count.text == "あと 0回", "the remaining count shakes")
+	for slot in [mining.deck.find(""), bin]:
+		window._hover_slot(hold)
+		mining._move(hold, slot)
+		_check(mining.held.is_empty() and not window.tip.visible and window.get_node("%InfoEffect").text.begins_with("ホールド："), "emptying the hovered hold hides its tip")
+		mining._move(slot, hold)
+		_check(mining.held.has("meteor") and mining.swaps_left == 0, "the original card can return even at zero")
+	window.close_results()
+	mining.queue_free()
+
+	mining = _start({"meteor": 1})
+	mining.held = {"bless": 1}
+	_open_swap_window(mining, "ashr")
+	mining._move(hold, 2)
+	mining._move(0, hold)
+	_check(mining.held.has("meteor") and mining.swaps_left == 0, "routing through an empty slot costs one swap")
+	mining._move(2, hold)
+	mining._move(hold, 2)
+	mining._move(2, hold)
+	mining.pray_window.close_results()
+	_check(mining.held.has("bless") and mining.swaps_left == 1, "undoing a direct swap survives close")
+	_open_swap_window(mining, "wood")
+	mining._move(mining.deck.find("wood"), hold)
+	_check(mining.swaps_left == 0, "the new card costs a swap immediately")
+	_seed_for(mining, "stoneb")
+	mining.pray_window.get_node("%AgainButton").pressed.emit()
+	mining.pray_window.skip_presentation()
+	_check(mining.cards.has("stoneb") and mining.swaps_left == 0, "drawing again preserves the count")
+	mining.pray_window.close_results()
+	_check(mining.swaps_left == 0, "keeping the drawn card commits the swap")
+	mining.queue_free()
+
+	var saved := Rules.hold_swaps
+	Rules.hold_swaps = 2
+	mining = _start({"meteor": 1, "move": 1, "wood": 1})
+	mining.held = {"bless": 1}
+	_open_swap_window(mining, "ashr")
+	_check(mining.swaps_left == 2, "two swaps available")
+	mining._move(0, hold)
+	mining._move(1, hold)
+	_check(mining.held.has("move") and mining.swaps_left == 1, "two replacements cost one swap in one window")
+	mining.pray_window.close_results()
+	_check(mining.swaps_left == 1, "one swap remains after closing")
+	_open_swap_window(mining, "wood")
+	mining._move(2, hold)
+	_check(mining.held.has("wood") and mining.swaps_left == 0, "the next window spends the second swap")
+	mining.pray_window.close_results()
+	mining.queue_free()
+	Rules.hold_swaps = saved
 
 
 ## 本物のマウスでドラッグして、ホールド・デッキ・捨てる枠のあいだでカードを動かす（0127）。
@@ -2395,7 +2583,7 @@ func _run_window_drag() -> void:
 	await _mouse_drag(window.slot_center(0), window.slot_center(bin))
 	_check(mining.deck[0] == "bless" and mining.discard == {"meteor": 1}, "dragging a deck card onto the discard slot swaps them")
 	await _mouse_drag(window.slot_center(hold), window.slot_center(1))
-	_check(mining.deck[1] == "ashr" and mining.held == {"mspd": 1} and mining.swaps_left == 1, "dragging the drawn card from the hold onto a deck card swaps them without the swap")
+	_check(mining.deck[1] == "ashr" and mining.held == {"mspd": 1} and mining.swaps_left == 0, "dragging the drawn card from the hold onto a deck card swaps them within the same swap")
 	await _mouse_drag(window.slot_center(2), window.slot_center(hold))
 	_check(mining.deck[2] == "mspd" and mining.held == {"move": 1} and mining.swaps_left == 0 and mining.pray_window == window,
 		"dragging a deck card onto the hold swaps them and uses the swap")
@@ -2436,7 +2624,13 @@ func _run_window_drag() -> void:
 	await _mouse_button(window.slot_center(3), false)
 	_check(window.deck_view.lifted == -1, "releasing on the same slot restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").rarity + "　" + Cards.find("wood").name), "releasing over the source restores its tip")
+	window.close_results()
+	_open_swap_window(mining, "wood")
+	window = mining.pray_window
+	await get_tree().process_frame
+	await get_tree().process_frame
 	await _mouse_drag(window.slot_center(hold), window.slot_center(3))
+	_check(mining.held.has("move") and mining.deck[3] == "wood" and mining.swaps_left == 0, "reverse drag is refused without moving either card")
 	_check(window.hold_view.lifted == -1, "a refused swap restores the source")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").rarity + "　" + Cards.find("wood").name)
 		and window.get_node("%InfoEffect").text.begins_with("ホールド：このフェーズはもう入れ替えた。"), "refusal keeps the warning beside the destination tip")
@@ -4060,7 +4254,7 @@ func _run_phoenix_count() -> void:
 	tile.free()
 	var draws: Array[Dictionary] = [{"id": "phoenix", "rarity": "SSR", "level": 3, "new": false}]
 	pray.show_run_results({"draws": draws}, 5, 0, 0, 2)
-	pray.show_deck(["phoenix"], {"phoenix": 3}, "", "", "", 1)
+	pray.show_deck(["phoenix"], {"phoenix": 3}, "", "", 1, 1)
 	pray.skip_presentation()
 	_check(pray._change.text == "×2→×3", "a phoenix shows the change in remaining uses")
 	pray.queue_free()
