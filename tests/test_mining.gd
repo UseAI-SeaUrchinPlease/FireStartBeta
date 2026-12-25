@@ -28,6 +28,7 @@ func _ready() -> void:
 	# 時間切れの警告は出さない（フェーズが 10秒なので、出すとどのテストでも始めから鳴る）。
 	Rules.warning_seconds = 0.0
 	Rules.restore_delay = 0.5
+	Rules.green_block_chance = 0.0
 	Rules.heat = {Rules.Block.WOOD: 1.0, Rules.Block.STONE: 1.0, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.0, Rules.Block.DIAMOND: 1.0, Rules.Block.HARD: 1.0}
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
@@ -131,8 +132,30 @@ func _run_breaks() -> void:
 	mining.queue_free()
 
 
+func _run_green_block() -> void:
+	Rules.green_block_chance = 1.0
+	var mining := _start()
+	var board := mining._board
+	board.setup(144)
+	var cell := _block_cell(board, 5)
+	var block := board.block_at(cell)
+	var ash := mining.ash
+	_check(board.is_green(cell), "珍しいブロックが生成される")
+	board.dig(cell, board.dig_seconds(block))
+	_check(not board.is_green(cell) and board.block_at(cell) == Rules.Block.EMPTY, "緑の印は破壊で消える")
+	_check(mining._effects.breaks.size() == 1 and mining._effects.breaks[0].green
+		and mining._effects.breaks[0].block == block, "緑の破壊演出に元の素材が渡る")
+	_check(_last_player().stream == Audio._streams[&"new_card"], "緑のブロックを壊すと発見の音が鳴る")
+	var piece: Shards = mining._flying.get_child(0)
+	piece.advance(Shards.FLY_SECONDS + Shards.LAST_SECONDS)
+	_check(mining.heat == Rules.heat[block] and mining.ash == ash, "緑の印は温度と灰に影響しない")
+	mining.queue_free()
+	Rules.green_block_chance = 0.0
+
+
 func _run() -> void:
 	await _run_breaks()
+	_run_green_block()
 	await _run_ember()
 	_run_scroll_teleport()
 	var mining := _start()

@@ -2,7 +2,7 @@ class_name Board
 extends Node2D
 ## 盤面のマスと掘る途中の進み具合。掘るのをやめたマスは少しおいて元に戻る（0082）。座標はこのノードのローカルで、列と行に CELL をかけた位置。
 
-signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i, by: By)
+signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i, by: By, green: bool)
 
 ## 何で壊れたか。連鎖と爆裂は「掘る」と「連鎖」から起きるかどうかが違う（Mining）。
 enum By { DIG, CHAIN, BLAST, METEOR, MAGNET }
@@ -63,9 +63,14 @@ var golden := false:
 		queue_redraw()
 
 const GOLDEN_TINT := Color(1.0, 0.84, 0.29, 0.35)
+const GREEN_TINT := Color(0.55, 1.0, 0.55)
+const GREEN_MARK := Color("a8ff8a")
 
 var _generator: ColumnGenerator
 var _columns: Array[Array] = []
+## 素材の抽選に影響しないよう、緑の印は別の乱数で決める。
+var _green_rng := RandomNumberGenerator.new()
+var _green_cells: Dictionary[Vector2i, bool] = {}
 var _progress: Dictionary[Vector2i, float] = {}
 ## 掘る途中のマスが最後に掘られてからの秒数。
 var _idle: Dictionary[Vector2i, float] = {}
@@ -78,6 +83,8 @@ var _view_width := 640.0
 func setup(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 	_generator = ColumnGenerator.new(seed_value, diamond_bonus, gold_chance)
 	_columns.clear()
+	_green_rng.seed = seed_value ^ 0x144
+	_green_cells.clear()
 	_progress.clear()
 	_idle.clear()
 	_dug.clear()
@@ -92,8 +99,18 @@ func block_at(cell: Vector2i) -> Rules.Block:
 	if cell.x < 0 or cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
 		return Rules.Block.EMPTY
 	while _columns.size() <= cell.x:
-		_columns.append(_generator.column(_columns.size()))
+		var index := _columns.size()
+		var column := _generator.column(index)
+		_columns.append(column)
+		for row in ColumnGenerator.ROWS:
+			if column[row] != Rules.Block.EMPTY and _green_rng.randf() < Rules.green_block_chance:
+				_green_cells[Vector2i(index, row)] = true
 	return _columns[cell.x][cell.y]
+
+
+## 緑の印があるか。未生成の列も作ってから確かめる。
+func is_green(cell: Vector2i) -> bool:
+	return block_at(cell) != Rules.Block.EMPTY and _green_cells.has(cell)
 
 
 ## 盤面の上下と最初の列より左も壁として扱う。
@@ -144,7 +161,8 @@ func break_block(cell: Vector2i, by := By.DIG) -> void:
 	_idle.erase(cell)
 	_columns[cell.x][cell.y] = Rules.Block.EMPTY
 	queue_redraw()
-	block_broken.emit(block, to_global((Vector2(cell) + Vector2(0.5, 0.5)) * CELL), cell, by)
+	var green := _green_cells.erase(cell)
+	block_broken.emit(block, to_global((Vector2(cell) + Vector2(0.5, 0.5)) * CELL), cell, by, green)
 
 
 ## 熱を出さずにマスを空ける（カード「不死鳥」で足場を消す）。
@@ -154,12 +172,14 @@ func clear_block(cell: Vector2i) -> void:
 	_progress.erase(cell)
 	_idle.erase(cell)
 	_columns[cell.x][cell.y] = Rules.Block.EMPTY
+	_green_cells.erase(cell)
 	queue_redraw()
 
 
 ## 生成した列を使い、空きマスにも火種を置く（0132）。
 func place_ember(cell: Vector2i) -> void:
 	block_at(cell)
+	_green_cells.erase(cell)
 	_columns[cell.x][cell.y] = Rules.Block.EMBER
 	queue_redraw()
 
@@ -171,6 +191,7 @@ func set_block(cell: Vector2i, block: Rules.Block) -> void:
 	_progress.erase(cell)
 	_idle.erase(cell)
 	_columns[cell.x][cell.y] = block
+	_green_cells.erase(cell)
 	queue_redraw()
 
 
@@ -232,11 +253,16 @@ func _draw() -> void:
 				draw_rect(Rect2(corner, Vector2(CELL, 1)), GRID_COLOR)
 				continue
 			var progress: float = _progress.get(cell, 0.0) / dig_seconds(block)
-			draw_texture_rect_region(TEXTURES[block], rect, TEXTURE_REGIONS[block])
+			var green := _green_cells.has(cell)
+			draw_texture_rect_region(TEXTURES[block], rect, TEXTURE_REGIONS[block], GREEN_TINT if green else Color.WHITE)
 			if progress > 0.0:
 				draw_rect(rect, DIGGING_TINT)
 			if golden:
 				draw_rect(rect, GOLDEN_TINT)
+			if green:
+				# 色に加えて右上に小さな十字の光を描く。
+				draw_rect(Rect2(rect.position + Vector2(24, 2), Vector2(2, 6)), GREEN_MARK)
+				draw_rect(Rect2(rect.position + Vector2(22, 4), Vector2(6, 2)), GREEN_MARK)
 			draw_cracks(self, rect, progress, crack_variant(cell), block)
 
 

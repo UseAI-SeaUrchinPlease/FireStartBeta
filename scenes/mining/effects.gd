@@ -49,11 +49,11 @@ var _meteors: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
 
 
-func break_fx(cell: Vector2i, block: Rules.Block) -> void:
+func break_fx(cell: Vector2i, block: Rules.Block, green := false) -> void:
 	if _break_frame != Engine.get_process_frames():
 		_break_frame = Engine.get_process_frames()
 		_first_new_break = breaks.size()
-	breaks.append({"cell": cell, "t": 0.0, "block": block})
+	breaks.append({"cell": cell, "t": 0.0, "block": block, "green": green})
 	queue_redraw()
 
 
@@ -196,10 +196,11 @@ func _draw_break(f: Dictionary) -> void:
 	var block: Rules.Block = f.block
 	var rect := _pop_rect(center, t)
 	if rect.has_area():
-		draw_texture_rect_region(Board.TEXTURES[block], rect, Board.TEXTURE_REGIONS[block], Color(1.3, 1.3, 1.3, 1.0 - t / POP_SECONDS))
+		var tint := Board.GREEN_TINT if f.green else Color.WHITE
+		draw_texture_rect_region(Board.TEXTURES[block], rect, Board.TEXTURE_REGIONS[block], tint * Color(1.3, 1.3, 1.3, 1.0 - t / POP_SECONDS))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(f.cell)
-	var base := _avg_color(block)
+	var base := Board.GREEN_MARK if f.green else _avg_color(block)
 	for i in DEBRIS_COUNT:
 		var angle := -PI / 2.0 + rng.randf_range(-1.3, 1.3)
 		var speed := rng.randf_range(70.0, 150.0)

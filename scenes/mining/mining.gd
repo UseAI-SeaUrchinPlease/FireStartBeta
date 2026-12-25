@@ -955,9 +955,11 @@ func _hovered_cell() -> Vector2i:
 	return _board.cell_of(_board.to_local(mouse))
 
 
-func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
-	_effects.break_fx(cell, block)
+func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By, green: bool) -> void:
+	_effects.break_fx(cell, block, green)
 	Audio.play(Audio.BREAK_SOUNDS[block])
+	if green:
+		Audio.play(&"new_card")
 	if block == Rules.Block.EMBER:
 		_ember.hide()
 		var piece := Shards.of_block(block, from)
