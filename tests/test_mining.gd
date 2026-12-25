@@ -734,7 +734,7 @@ func _run_leaderboard() -> void:
 	var full: Array[Dictionary] = []
 	for i in 10:
 		full.append({"id": i + 1, "rank": i + 1, "name": "p%d" % i, "phase": 10, "temperature": 1000 - i * 10, "seconds": 60})
-	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
+	var run := {"cause": Mining.Cause.COLD, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
 	screen = GAME_OVER.instantiate()
 	add_child(screen)
 	screen.show_result(run)
@@ -747,7 +747,7 @@ func _run_leaderboard() -> void:
 	entry.name_edit.text = " ひの "
 	entry.submit()
 	_check(entry.last_payload.name == "ひの" and entry.last_payload.phase == 10 and entry.last_payload.temperature == 975
-		and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
+		and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "cold" and entry.last_payload.env == "local"
 		and entry.submit_button.disabled, "the run is sent with the trimmed name and waits for the reply")
 	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_personal_best"}'.to_utf8_buffer())
 	_check(entry.status.text.contains("同じ名前") and not entry.submit_button.disabled and entry.submit_button.visible, "a better record under the same name asks for another name")
@@ -777,24 +777,37 @@ func _run_leaderboard() -> void:
 	_check(screen.entry == null, "closing removes the entry")
 	screen.queue_free()
 
-	# 10 位に届かない・デッキを直した・数値設定を変えたランには窓を出さない。
-	for case in ["low", "picked", "tuned"]:
+	var caught := run.duplicate()
+	caught.cause = Mining.Cause.CAUGHT
+	screen = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result(caught)
+	screen.leaderboard.show_runs(full)
+	_check(screen.entry != null, "a top ten caught run opens the name entry")
+	screen.queue_free()
+
+	# 10 位に届かない・あきらめた・デッキを直した・数値設定を変えたランには窓を出さない。
+	for case in ["low", "picked", "tuned", "gave_up", "gave_up_tuned", "gave_up_picked"]:
 		screen = GAME_OVER.instantiate()
 		add_child(screen)
 		var r := run.duplicate()
 		if case == "low":
 			r.total_heat = 900.0
-		if case == "picked":
+		if case.begins_with("gave_up"):
+			r.cause = Mining.Cause.GAVE_UP
+		if case.ends_with("picked"):
 			r.picked = true
-		if case == "tuned":
+		if case.ends_with("tuned"):
 			Tuning.capture_defaults()
 			Rules.base_scroll_speed += 1.0
 		screen.show_result(r)
 		screen.leaderboard.show_runs(full)
 		_check(screen.entry == null, "no name entry for a %s run" % case)
-		if case != "low":
+		if case.begins_with("gave_up"):
+			_check(screen.leaderboard._note.visible and screen.leaderboard._note.text == "あきらめたランは登録できません", "a %s run explains that it was abandoned" % case)
+		elif case != "low":
 			_check(screen.leaderboard._note.visible and screen.leaderboard._note.text == GameOver.NOT_ELIGIBLE_TEXT, "a %s run says it cannot be registered" % case)
-		if case == "tuned":
+		if case.ends_with("tuned"):
 			Rules.base_scroll_speed -= 1.0
 			Tuning.defaults.clear()
 		screen.queue_free()
