@@ -82,6 +82,7 @@ func _init() -> void:
 	_check(kept, "copper, hard blocks and gold only replace stone, so empty, diamond and wood cells stay where they were")
 	_run_hard_columns()
 	_run_gold_columns()
+	_run_green_blocks()
 
 	var sizes: Array[int] = []
 	var inside := true
@@ -346,6 +347,52 @@ func _run_cracks() -> void:
 	for x in 20:
 		used[Board.crack_variant(Vector2i(x, 0))] = true
 	_check(used.size() > 1, "neighbouring blocks crack differently")
+
+
+func _run_green_blocks() -> void:
+	var chance := Rules.green_block_chance
+	Rules.green_block_chance = 0.01
+	var board := Board.new()
+	var same := Board.new()
+	board.setup(144)
+	same.setup(144)
+	var generator := ColumnGenerator.new(144)
+	var count := 0
+	var green := 0
+	var valid := true
+	for x in 10000:
+		var column := generator.column(x)
+		for y in ColumnGenerator.ROWS:
+			var cell := Vector2i(x, y)
+			var block := board.block_at(cell)
+			var marked := board.is_green(cell)
+			valid = valid and block == column[y] and marked == same.is_green(cell)
+			if block == Rules.Block.EMPTY:
+				valid = valid and not marked
+			else:
+				count += 1
+				green += int(marked)
+	_check(valid, "緑の印は同じ seed で再現され、素材の抽選や空きマスに影響しない")
+	var rate := float(green) / count
+	print("緑のブロックの出現率 %.3f%%（%d / %d）" % [rate * 100.0, green, count])
+	_check(absf(rate - 0.01) < 0.002, "緑の印の率は約1%%（実測 %.3f%%）" % (rate * 100.0))
+	Rules.green_block_chance = 1.0
+	board.setup(144)
+	for y in ColumnGenerator.ROWS:
+		var cell := Vector2i(5, y)
+		if board.block_at(cell) == Rules.Block.EMPTY:
+			continue
+		_check(board.is_green(cell), "率100%なら生成されたブロックに緑の印が付く")
+		board.set_block(cell, Rules.Block.DIAMOND)
+		_check(not board.is_green(cell), "素材を置き換えると印が消える")
+		break
+	Rules.green_block_chance = 0.0
+	board.setup(144)
+	board.block_at(Vector2i(100, 0))
+	_check(board._green_cells.is_empty(), "盤面を作り直すと印が消え、率0%なら出ない")
+	board.free()
+	same.free()
+	Rules.green_block_chance = chance
 
 
 func _run_gold_columns() -> void:

@@ -37,6 +37,7 @@ const ROWS: Array[Dictionary] = [
 	{"key": "music_fade_seconds", "label": "BGM の入れ替え（秒）", "step": 0.1, "min": 0.1},
 	{"key": "rainbow_music_hold_seconds", "label": "虹のあと盛り上がる曲を続ける（秒）", "step": 0.5, "min": 0.0},
 	{"key": "music_pause_db", "label": "一時停止で BGM を絞る（dB）", "step": 1.0, "min": -60.0, "max": 0.0},
+	{"key": "green_block_chance", "label": "緑の珍しいブロックの率", "step": 0.01, "min": 0.0, "max": 1.0, "note": "これから作る列から効く"},
 	{"key": "restore_delay", "label": "掘るのをやめたマスが戻り始める（秒）", "step": 0.1, "min": 0.0},
 	{"key": "dig_seconds.WOOD", "label": "掘る時間・木（秒）", "step": 0.05, "min": 0.05},
 	{"key": "dig_seconds.STONE", "label": "掘る時間・石（秒）", "step": 0.05, "min": 0.05},
