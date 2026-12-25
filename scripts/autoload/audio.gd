@@ -8,6 +8,17 @@ const SOUNDS: Array[StringName] = [
 	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze", &"perfect",
 	&"menu_hover", &"card_select", &"card_hover", &"pray_charge",
 ]
+## 効果音ごとの音量補正（dB、0210）。素材の wav はそのまま使う。
+const SOUND_DB: Dictionary[StringName, float] = {
+	&"card_hover": 12.0, &"menu_hover": 5.0,
+	&"feed": 2.0, &"card_select": 4.0, &"menu_select": -3.0,
+	&"break_wood": 5.0, &"tick": 8.0, &"break_stone": 0.0,
+	&"pray_charge": -4.0, &"break_copper": 2.0, &"break_gold": 1.0,
+	&"break_hard": -1.0, &"rarity_N": 2.0, &"new_card": 1.0, &"break_diamond": 8.0,
+	&"rarity_R": -1.0, &"power": -2.0, &"blaze": 0.0, &"boom": 0.0,
+	&"perfect": 1.0, &"phase_clear": 1.0, &"rarity_SR": 1.0,
+	&"rarity_SSR": 2.0, &"revive": 3.0, &"game_over": 0.0,
+}
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.WOOD: &"break_wood",
@@ -43,7 +54,7 @@ const SILENT_DB := -80.0
 ## 音量の名前とバス。% は振幅に比例する。
 const VOLUME_BUSES: Dictionary[String, StringName] = {"master": &"Master", "bgm": &"BGM", "se": &"SE"}
 ## 初期値。初期値のときにバスは素通し（0dB）で、振幅は初期値との比で掛ける。
-## BGM・効果音は 50% が今までの大きさで、100% は約 +6dB（そろえたあとの一番大きい所が −7.5dB 前後なので、1つの音では割れない）。
+## BGM・効果音は 50% が基準の大きさで、100% は約 +6dB（そろえたあとの一番大きい所が −7.5dB 前後なので、1つの音では割れない）。
 const DEFAULT_VOLUMES: Dictionary[String, int] = {"master": 100, "bgm": 50, "se": 50}
 const SETTINGS_PATH := "user://settings.json"
 ## カードの押した音・乗った音を鳴らすもの（0099）の group。カードの絵（CardView）、デッキの枠、一時停止の能力のアイコン。
@@ -136,8 +147,13 @@ func play(sound: StringName, pitch := 1.0, db := 0.0) -> void:
 	_next_player = (_next_player + 1) % POOL_SIZE
 	player.stream = _streams[sound]
 	player.pitch_scale = pitch
-	player.volume_db = db
+	player.volume_db = SOUND_DB[sound] + db
 	player.play()
+
+
+## 断る音（0210）。短い警告音を低く鳴らし、決定の上がる音と聞き分ける。
+func deny() -> void:
+	play(&"tick", 0.45, -3.0)
 
 
 ## ランを始めた。mining を頭から鳴らし、虹の状態を戻す。

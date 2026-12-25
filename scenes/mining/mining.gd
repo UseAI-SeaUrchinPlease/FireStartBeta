@@ -320,7 +320,7 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 		return
 	if not _campfire.lit or _cannot_pray(plus):
 		_hud.deny_pray(plus)
-		Audio.play(&"menu_select", 0.7)
+		Audio.deny()
 		return
 	if by_button:
 		Audio.play(&"menu_select")
@@ -348,7 +348,7 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 func _pray_again(by_button: bool) -> void:
 	if _cannot_pray(pray_window.pray_plus):
 		pray_window.deny_again()
-		Audio.play(&"menu_select", 0.7)
+		Audio.deny()
 		return
 	if by_button:
 		Audio.play(&"menu_select")
