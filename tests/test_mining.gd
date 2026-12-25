@@ -268,7 +268,7 @@ func _run() -> void:
 	old.store_string(JSON.stringify({"ash": 80, "best_phase": 7, "cards": {"mspd": 3}, "intro_seen": true}))
 	old.close()
 	MetaProgress.load_from_disk()
-	_check(MetaProgress.best_phase == 7 and MetaProgress.book.is_empty() and MetaProgress.intro_seen,
+	_check(MetaProgress.best_phase == 7 and MetaProgress.book.is_empty() and MetaProgress.intro_seen and MetaProgress.best_time_attack_ms == 0,
 		"an old save drops its cards and ash and keeps the best phase")
 	MetaProgress.save_to_disk()
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
@@ -322,9 +322,80 @@ func _run() -> void:
 	await _run_volume()
 	_run_tuning_next()
 	_run_tuning_deck()
+	await _run_time_attack()
 	_run_wide_screen()
 
 	await _run_cards()
+
+
+## タイトルからゴール、リトライ、失敗、セーブの読み直しまでを確かめる（#252）。
+func _run_time_attack() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.intro_seen = true
+	MetaProgress.best_phase = 3
+	MetaProgress.book = {"bless": 2}
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	Tuning.capture_defaults()
+	main._show_title()
+	var title: Title = main._screen
+	title.get_node("%TimeAttackButton").pressed.emit()
+	var mining: Mining = main._screen
+	mining.set_process(false)
+	_check(mining.time_attack and mining.elapsed == 0.0 and not mining.card_found.is_connected(MetaProgress.discover),
+		"タイムアタックは図鑑を記録せず、着火前は時計が止まる")
+	var columns := mining._board._columns.duplicate(true)
+	_skip_ember(mining)
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.elapsed, 0.5), "着火後に時計が進む")
+	mining.phase = Rules.TIME_ATTACK_GOAL - 2
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(not mining._over and mining.phase == Rules.TIME_ATTACK_GOAL - 1 and mining.ash > Rules.run_start_ash,
+		"ゴール手前までは通常のフェーズクリアと灰の獲得")
+	mining.elapsed = 12.345
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(main._screen is GameOver and mining._over and MetaProgress.best_time_attack_ms == 12345,
+		"目標到達で終わり、タイムを保存する")
+	_check(MetaProgress.best_phase == 3 and MetaProgress.book == {"bless": 2}, "通常ランの記録は変わらない")
+	var result: GameOver = main._screen
+	_check(result.get_node("%CauseLabel").text == "自己ベスト更新！", "結果に自己ベスト更新を出す")
+	result.get_node("%RetryButton").pressed.emit()
+	mining = main._screen
+	mining.set_process(false)
+	_check(mining.time_attack and mining._board._columns == columns and mining.elapsed == 0.0,
+		"リトライは同じ盤面とモードで始まる")
+	_skip_ember(mining)
+	mining.elapsed = 1.0
+	mining._end(Mining.Cause.COLD)
+	_check(MetaProgress.best_time_attack_ms == 12345, "失敗は記録しない")
+	_check(not MetaProgress.record_time_attack(15000) and MetaProgress.record_time_attack(12000),
+		"遅い記録を捨て、速い記録で更新する")
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.best_time_attack_ms == 12000, "自己ベストを読み直せる")
+	result = main._screen
+	result.get_node("%RetryButton").pressed.emit()
+	mining = main._screen
+	mining.set_process(false)
+	_skip_ember(mining)
+	mining._open_tuning()
+	mining.tuning.close()
+	mining.phase = Rules.TIME_ATTACK_GOAL - 1
+	mining.elapsed = 2.0
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(MetaProgress.best_time_attack_ms == 12000, "数値設定を開いたランは記録しない")
+	result = main._screen
+	result.get_node("%BackButton").pressed.emit()
+	title = main._screen
+	_check(title.get_node("%BestTimeLabel").text.ends_with("0:12.000"), "タイトルに自己ベストを出す")
+	title.get_node("%PlayButton").pressed.emit()
+	mining = main._screen
+	_check(not mining.time_attack, "PLAY はエンドレスを始める")
+	main.queue_free()
+	await get_tree().process_frame
+	MetaProgress.reset_progress()
+	_check(MetaProgress.best_time_attack_ms == 0, "初期化で自己ベストを消す")
 
 
 ## 数値設定で「次から効く」値は、今のランやフェーズを変えない。引けるカードがない PRAY は断る（#175）。
@@ -2783,6 +2854,7 @@ func _last_player() -> AudioStreamPlayer:
 
 func _run_title_reset() -> void:
 	MetaProgress.best_phase = 9
+	MetaProgress.best_time_attack_ms = 1000
 	MetaProgress.book = {"bless": 3}
 	var title: Title = TITLE.instantiate()
 	add_child(title)
@@ -2801,9 +2873,9 @@ func _run_title_reset() -> void:
 	for i in Title.RESET_PRESSES:
 		title.press_name(5000 + i * 100)
 	title._on_confirm_reset()
-	_check(MetaProgress.book.is_empty() and MetaProgress.best_phase == 0 and not MetaProgress.intro_seen,
+	_check(MetaProgress.book.is_empty() and MetaProgress.best_phase == 0 and MetaProgress.best_time_attack_ms == 0 and not MetaProgress.intro_seen,
 		"confirming resets to a new save")
-	_check(title.get_node("%ResetBody").text.begins_with("図鑑の記録、最高フェーズ、遊び方を見たか"), "the dialog says what the reset clears")
+	_check(title.get_node("%ResetBody").text.begins_with("図鑑の記録、最高フェーズ、遊び方を見たか") and "自己ベスト" in title.get_node("%ResetBody").text, "the dialog says what the reset clears")
 	MetaProgress.best_phase = 1
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.best_phase == 0, "the reset is saved")

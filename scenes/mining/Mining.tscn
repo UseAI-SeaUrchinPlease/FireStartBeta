@@ -124,6 +124,15 @@ theme_override_constants/outline_size = 4
 text = "×1.00"
 horizontal_alignment = 2
 
+[node name="ElapsedLabel" type="Label" parent="Ui/Hud/TopRight"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Number"
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+horizontal_alignment = 2
+
 [node name="Dark" type="ColorRect" parent="Ui"]
 anchors_preset = 15
 anchor_right = 1.0

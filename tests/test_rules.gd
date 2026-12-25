@@ -5,6 +5,7 @@ var _failures := 0
 
 func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
+	_check(Rules.format_time_attack(0) == "未記録" and Rules.format_time_attack(62345) == "1:02.345", "タイムの表示は分・秒・ミリ秒")
 	_run_card_table()
 	_run_card_sheet()
 	_run_backdrop()

@@ -15,6 +15,7 @@ const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "温度が目標に届かなかった",
 	Mining.Cause.CAUGHT: "スクロールに追いつかれた",
 	Mining.Cause.GAVE_UP: "あきらめた",
+	Mining.Cause.GOAL: "ゴールに到達した",
 }
 
 
@@ -50,6 +51,18 @@ func show_result(result: Dictionary) -> void:
 		["集めた温度", "%d℃" % floori(result.total_heat)],
 		["時間", "%d:%02d" % [seconds / 60, seconds % 60]],
 	]
+	if result.get("time_attack", false):
+		%Heading.text = "タイムアタック クリア" if result.cause == Mining.Cause.GOAL else "タイムアタック 終了"
+		if result.cause == Mining.Cause.GOAL:
+			music_timer.stop()
+			if result.get("new_best", false):
+				%CauseLabel.text = "自己ベスト更新！"
+			elif not result.time_attack_ranked or result.picked:
+				%CauseLabel.text = "数値設定を使ったため記録対象外"
+		rows[4] = ["タイム", Rules.format_time_attack(result.time_attack_ms) if result.time_attack_ms > 0 else "0:00.000"]
+		rows.append(["自己ベスト", Rules.format_time_attack(result.best_time_attack_ms)])
+	else:
+		%Heading.text = "ゲームオーバー"
 	for child in %Stats.get_children():
 		child.free()
 	for row in rows:

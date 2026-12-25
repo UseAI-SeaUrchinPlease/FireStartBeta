@@ -19,6 +19,7 @@ func _ready() -> void:
 func _show_title() -> void:
 	var title: Title = TITLE.instantiate()
 	title.play_pressed.connect(_start_run)
+	title.time_attack_pressed.connect(_start_run.bind(true))
 	title.zukan_pressed.connect(_show_zukan.bind(_show_title))
 	_swap(title)
 
@@ -30,11 +31,15 @@ func _show_zukan(back_to: Callable) -> void:
 	_swap(zukan)
 
 
-func _start_run() -> void:
+func _start_run(time_attack := false) -> void:
 	var mining: Mining = MINING.instantiate()
+	mining.time_attack = time_attack
+	if time_attack:
+		mining.time_attack_ranked = Tuning.changed_keys().is_empty()
 	# ランはデッキが空で始まる（#150）。図鑑の記録は「見つけたカード」として渡し、NEW の判定だけに使う。
 	mining.seen = MetaProgress.book.duplicate()
-	mining.card_found.connect(MetaProgress.discover)
+	if not time_attack:
+		mining.card_found.connect(MetaProgress.discover)
 	mining.show_intro = not MetaProgress.intro_seen
 	mining.intro_closed.connect(_on_intro_closed)
 	mining.finished.connect(_on_run_finished)
@@ -48,11 +53,17 @@ func _on_intro_closed() -> void:
 
 func _on_run_finished(result: Dictionary) -> void:
 	# 数値設定でデッキを直したランは、最高フェーズを残さない（0111）。
-	if not result.picked:
+	var time_attack: bool = result.get("time_attack", false)
+	if time_attack:
+		result["new_best"] = false
+		if result.cause == Mining.Cause.GOAL and result.time_attack_ranked and not result.picked:
+			result["new_best"] = MetaProgress.record_time_attack(result.time_attack_ms)
+		result["best_time_attack_ms"] = MetaProgress.best_time_attack_ms
+	elif not result.picked:
 		MetaProgress.record_run(result.phase)
 	var screen: GameOver = GAME_OVER.instantiate()
 	screen.back_pressed.connect(_show_title)
-	screen.retry_pressed.connect(_start_run)
+	screen.retry_pressed.connect(_start_run.bind(time_attack))
 	_swap(screen)
 	screen.show_result(result)
 

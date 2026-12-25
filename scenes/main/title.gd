@@ -5,6 +5,7 @@ extends Control
 ## 左上に、公開した版のコミットの短いハッシュを出す（0097）。
 
 signal play_pressed
+signal time_attack_pressed
 signal zukan_pressed
 
 ## この回数だけ続けて押すと確認を出す。警告は WARN_FROM 回目から。
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_band.toggled.connect(_on_band_toggled)
 	add_child(tuning)
 	%PlayButton.pressed.connect(_on_play)
+	%TimeAttackButton.pressed.connect(time_attack_pressed.emit)
 	%ZukanButton.pressed.connect(_on_zukan)
 	%SettingsButton.pressed.connect(_open_settings)
 	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))
@@ -122,6 +124,8 @@ func _on_band_toggled(shown: bool) -> void:
 
 func _show_record() -> void:
 	%BestLabel.text = "最高フェーズ %d" % MetaProgress.best_phase
+	%BestTimeLabel.text = "自己ベスト %s" % Rules.format_time_attack(MetaProgress.best_time_attack_ms)
+	%TimeAttackButton.text = "タイムアタック\nPHASE %d 到達" % Rules.TIME_ATTACK_GOAL
 
 
 func _on_play() -> void:

@@ -330,6 +330,13 @@ func show_state(heat: float, target: float, time_left: float, time_full: float, 
 	_show_warning()
 
 
+## タイムアタックの目標と着火後の経過時間を出す。
+func show_time_attack(phase: int, seconds: float) -> void:
+	_phase_label.text = "PHASE %d / %d" % [phase, Rules.TIME_ATTACK_GOAL]
+	%ElapsedLabel.show()
+	%ElapsedLabel.text = "タイム %s" % Rules.format_time_attack(maxi(1, roundi(seconds * 1000.0))) if seconds > 0.0 else "タイム 0:00.000"
+
+
 ## カチカチが鳴った。文字と縁をふっと赤くする。
 func tick() -> void:
 	_pulse = 1.0
