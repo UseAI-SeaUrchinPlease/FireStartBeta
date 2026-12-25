@@ -97,6 +97,9 @@ var _again_wait := Rules.pray_again_seconds
 var _deny_tween: Tween
 ## 揺らす前の「もう一度」の位置。揺れの途中でまた断っても、ここへ戻す。
 var _again_x := 0.0
+## 演出でまだ枠に見えていないカードも含め、捨てる対象を覚える。
+var _discard_text := ""
+var _after_discard: Callable
 
 
 func _ready() -> void:
@@ -105,8 +108,10 @@ func _ready() -> void:
 	add_child(tip)
 	%ResultScroll.get_v_scroll_bar().value_changed.connect(tip.hide.unbind(1))
 	%OkButton.pressed.connect(_on_ok)
+	%DiscardBackButton.pressed.connect(_cancel_discard)
+	%DiscardButton.pressed.connect(_confirm_discard)
 	%AgainButton.pressed.connect(func() -> void:
-		if not _opening and not _closing:
+		if not _opening and not _closing and not %DiscardDialog.visible:
 			again_pressed.emit(true)
 	)
 	# 灰が足りないときは断る音だけにするので、引けたときの押した音は Mining が鳴らす（0099 の PRAY と同じ）。
@@ -148,6 +153,14 @@ func _process(delta: float) -> void:
 ## 見せている途中のクリック・Enter・Space は、カードのボタンより先に受けて残りを飛ばす。
 ## 大写しの間は大写しに渡す（演出を飛ばすか閉じる）。
 func _input(event: InputEvent) -> void:
+	if %DiscardDialog.visible:
+		# キーはここで受け、クリックは確認の窓の中だけに渡す。
+		if not event is InputEventMouse:
+			get_viewport().set_input_as_handled()
+			if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+				Audio.play(&"menu_select")
+				_cancel_discard()
+		return
 	if _closing:
 		get_viewport().set_input_as_handled()
 		return
@@ -209,6 +222,7 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int, to_sl
 ## held・discard はホールドと捨てる枠のカード（空きは ""）、fresh は今の1枚で入ったカード、swaps_left はこのフェーズに残る入れ替えの回数。
 ## 重ねた枠は白い枠にする。
 func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: String, fresh: String, swaps_left: int) -> void:
+	_discard_text = "" if discard == "" else "%s %s" % [Cards.find(discard).name, Cards.level_text(discard, levels[discard])]
 	if not deck_view:
 		_make_deck_row()
 	if _destination >= 0:
@@ -480,9 +494,45 @@ func show_results(result: Dictionary, to_slot := -1, from_level := 0, again := f
 	%ResultLayer.show()
 
 
-func close_results() -> void:
-	if _closing:
+## 捨てる前に確認が必要なら操作を預かる。「戻る」なら預かった操作を取り消す。
+func request_discard(action: Callable) -> bool:
+	if %DiscardDialog.visible:
+		return true
+	if _discard_text == "" or not Audio.confirm_discard:
+		return false
+	_after_discard = action
+	%DiscardBody.text = "%s を捨てる？" % _discard_text
+	%SkipDiscardConfirmation.set_pressed_no_signal(false)
+	_reset_hover()
+	%ResultLayer.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	%DiscardDialog.show()
+	return true
+
+
+func _cancel_discard() -> void:
+	%DiscardDialog.hide()
+	%ResultLayer.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	_after_discard = Callable()
+
+
+func _confirm_discard() -> void:
+	if not %DiscardDialog.visible:
 		return
+	if %SkipDiscardConfirmation.button_pressed:
+		Audio.confirm_discard = false
+		Audio.save_settings()
+	var action := _after_discard
+	_cancel_discard()
+	action.call()
+
+
+func close_results() -> void:
+	if _closing or request_discard(_close_results):
+		return
+	_close_results()
+
+
+func _close_results() -> void:
 	_cancel_result()
 	_reset_hover()
 	closing.emit()

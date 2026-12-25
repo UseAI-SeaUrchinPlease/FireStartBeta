@@ -1,6 +1,7 @@
 class_name SettingsPanel
 extends VBoxContainer
 ## 設定（0073）: 全体・BGM・効果音の音量のスライダー。動かすとすぐ鳴り方が変わり、動かし終えるたびに保存する。
+## 捨てる前の確認もここで切り替えて保存する（#300）。
 ## タイトルは小窓の中に、一時停止は中身を切り替えて置く。「戻る」・Esc で閉じる。動かすのはマウスのドラッグとホイール（1% 刻み）だけ（0083）。
 
 signal closed
@@ -12,6 +13,7 @@ const PREVIEW_KEYS: Array[String] = ["master", "se"]
 
 var sliders: Dictionary[String, HSlider] = {}
 var back_button := Button.new()
+var discard_confirmation := CheckBox.new()
 var _percents: Dictionary[String, Label] = {}
 var _dragging := false
 
@@ -50,6 +52,10 @@ func _init() -> void:
 		percent.custom_minimum_size = Vector2(48, 0)
 		grid.add_child(percent)
 		_percents[key] = percent
+	discard_confirmation.text = "カードを捨てる前に確認する"
+	discard_confirmation.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	discard_confirmation.toggled.connect(_on_discard_confirmation)
+	add_child(discard_confirmation)
 	back_button.text = "戻る"
 	back_button.custom_minimum_size = Vector2(120, 0)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -58,12 +64,18 @@ func _init() -> void:
 	hide()
 
 
-## 今の音量を出して開く。
+## 今の設定を出して開く。
 func open() -> void:
 	for key in sliders:
 		sliders[key].set_value_no_signal(Audio.volumes[key])
 		_show_percent(key)
+	discard_confirmation.set_pressed_no_signal(Audio.confirm_discard)
 	show()
+
+
+func _on_discard_confirmation(enabled: bool) -> void:
+	Audio.confirm_discard = enabled
+	Audio.save_settings()
 
 
 func close() -> void:
