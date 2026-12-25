@@ -303,6 +303,7 @@ func _init() -> void:
 		var snapped: float = x + Board.pixel_snap(x)
 		_check(snapped == roundf(snapped) and absf(Board.pixel_snap(x)) <= 0.5, "the grid snaps to a whole pixel at %s" % x)
 	_run_cracks()
+	_run_leaderboard()
 
 	if _failures == 0:
 		print("test_rules: OK")
@@ -505,6 +506,9 @@ func _run_card_table() -> void:
 			var parts := icon.get_basename().split("_")
 			_check(FileAccess.file_exists("res://art_src/cards/icons/" + icon) and parts[1] == card.rarity and parts[2] == card.id,
 				"%s's icon file matches its rarity and id" % card.id)
+		elif icon.ends_with(".gd"):
+			_check(icon == "make_icon_%s.gd" % card.id and FileAccess.file_exists("res://tools/icons/" + icon),
+				"%s has its own icon drawing script" % card.id)
 		else:
 			var drawn := Array(DirAccess.get_files_at("res://art_src/cards/icons")).any(func(file: String) -> bool: return file.ends_with("_%s.png" % card.id))
 			_check(icon.begins_with("未着") and not drawn, "%s borrows an icon only while its art has not come" % card.id)
@@ -534,3 +538,42 @@ func _run_ui_skin() -> void:
 	var dialog := theme.get_stylebox("panel", "Dialog") as StyleBoxTexture
 	_check(dialog.expand_margin_bottom == 4 and absf(dialog.texture.get_image().get_pixel(8, 19).a - 0.6) < 0.01,
 		"dialog casts a four-pixel shadow")
+
+
+## リーダーボードのサーバーの決まり（#154）。
+func _run_leaderboard() -> void:
+	var pages := Leaderboard.target("useai-seaurchinplease.github.io", "/FireStartBeta/")
+	_check(pages == {"api": Leaderboard.PROD_API, "env": "main"}, "the Pages build reads the main board from the server")
+	_check(Leaderboard.target("useai-seaurchinplease.github.io", "/FireStartBeta/dev/").env == "dev", "the dev build reads the dev board")
+	_check(Leaderboard.target("desktop-x.tail.ts.net", "/").api == "https://desktop-x.tail.ts.net:18787"
+		and Leaderboard.target("desktop-x.tail.ts.net", "/").env == "local", "a tailnet play build reads the local server on the same machine")
+	_check(Leaderboard.target("", "") == {"api": "http://localhost:8787", "env": "local"}, "the editor reads the local server")
+	_check(Leaderboard.target("evil.example", "/") .env == "local", "other places never read the real board")
+	_check(Leaderboard.board_url(pages) == Leaderboard.PROD_API + "/runs?season=1&env=main&limit=10", "the board asks for the top ten")
+	var rows: Variant = Leaderboard.parse_runs('{"season":1,"env":"main","runs":[{"rank":1,"id":5,"name":"たろう","phase":3,"temperature":120,"time_ms":75400,"cause":"cold","version":"abc","created_at":1}]}')
+	_check(rows is Array and rows.size() == 1 and rows[0] == {"id": 5, "rank": 1, "name": "たろう", "phase": 3, "temperature": 120, "seconds": 75},
+		"a reply becomes rows of rank, name, phase, heat and whole seconds")
+	_check(Leaderboard.parse_runs("not json") == null and Leaderboard.parse_runs('{"error":"x"}') == null
+		and Leaderboard.parse_runs('{"runs":[{"rank":"1"}]}') == null, "a broken reply is the same as a failed load")
+	var many := []
+	for i in 12:
+		many.append({"rank": i + 1, "name": "x".repeat(40), "phase": 1, "temperature": 1, "time_ms": 0})
+	var cut: Variant = Leaderboard.parse_runs(JSON.stringify({"runs": many}))
+	_check(cut.size() == 10 and (cut[0].name as String).length() == 16, "at most ten rows and sixteen letters of a name")
+	_check(Leaderboard.format_time(75) == "1:15" and Leaderboard.format_time(5) == "0:05", "time is minutes and seconds")
+	# 10 位以内に入るか。同点は先に登録した方が上なので、同点の行の下になる。
+	var board: Array[Dictionary] = []
+	for i in 10:
+		board.append({"phase": 10 - i, "temperature": 100})
+	_check(Leaderboard.rank_of(board, 11, 0) == 1 and Leaderboard.rank_of(board, 5, 101) == 6, "a run ranks below the better ones")
+	_check(Leaderboard.rank_of(board, 1, 100) == 0 and Leaderboard.rank_of(board, 1, 99) == 0, "a tie with the tenth or worse is out")
+	_check(Leaderboard.rank_of(board.slice(0, 9), 0, 0) == 10 and Leaderboard.rank_of([] as Array[Dictionary], 0, 0) == 1, "a short board has room")
+	var payload := Leaderboard.run_payload("main", "  たろう ", 3, 1234, 75.4567, "gave_up")
+	_check(payload.name == "たろう" and payload.time_ms == 75456 and payload.season == 1 and payload.env == "main"
+		and payload.cause == "gave_up" and payload.temperature == 1234, "the payload has the trimmed name and whole milliseconds")
+	_check(Leaderboard.name_problem("  ") != "" and Leaderboard.name_problem("あ".repeat(17)) != ""
+		and Leaderboard.name_problem(" " + "あ".repeat(16) + " ") == "", "a name is one to sixteen letters after trimming")
+	_check(Leaderboard.register_error_text(HTTPRequest.RESULT_SUCCESS, 409, '{"error":"not_personal_best"}').contains("同じ名前")
+		and Leaderboard.register_error_text(HTTPRequest.RESULT_SUCCESS, 409, '{"error":"not_top10"}').contains("先を越され")
+		and Leaderboard.register_error_text(HTTPRequest.RESULT_CANT_CONNECT, 0, "").contains("送れません")
+		and Leaderboard.register_error_text(HTTPRequest.RESULT_SUCCESS, 429, "").contains("1 分"), "each failure says why")

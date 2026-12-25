@@ -109,3 +109,7 @@ NoteRich/colors/default_color = Color(1, 1, 1, 0.6)
 NoteRich/font_sizes/normal_font_size = 12
 Number/base_type = &"Label"
 Number/colors/font_color = Color(1, 0.8862745, 0.47843137, 1)
+Small/base_type = &"Label"
+Small/font_sizes/font_size = 12
+SmallNumber/base_type = &"Number"
+SmallNumber/font_sizes/font_size = 12
