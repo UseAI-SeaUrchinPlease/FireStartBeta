@@ -26,6 +26,7 @@ const CAUSE_ID: Dictionary[Mining.Cause, String] = {
 }
 ## 数値設定を変えたラン・デッキを直したランは比べられないので登録しない（0059、0111）。
 const NOT_ELIGIBLE_TEXT := "数値設定を変えたランは登録できません"
+const GAVE_UP_TEXT := "あきらめたランは登録できません"
 
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "温度が目標に届かなかった",
@@ -54,7 +55,10 @@ func _ready() -> void:
 ## 結果の表: 到達フェーズ・デッキ（空き枠とホールドも）・獲得灰（始めの灰を含む）・集めた温度・時間（#153）。
 func show_result(result: Dictionary) -> void:
 	_result = result
-	leaderboard.set_note("" if can_register() else NOT_ELIGIBLE_TEXT)
+	if result.cause == Mining.Cause.GAVE_UP:
+		leaderboard.set_note(GAVE_UP_TEXT)
+	else:
+		leaderboard.set_note("" if can_register() else NOT_ELIGIBLE_TEXT)
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
 	# デッキの左にホールドの枠を1つ出す（#195、0126）。
@@ -93,11 +97,13 @@ func show_result(result: Dictionary) -> void:
 		%Stats.add_child(value)
 
 
-## 赤い帯が出ているラン（数値設定を変えた・デッキを直した）は登録しない。
+## あきらめたランと赤い帯が出ているラン（数値設定を変えた・デッキを直した）は登録しない。
 func can_register() -> bool:
+	if _result.is_empty() or _result.cause == Mining.Cause.GAVE_UP:
+		return false
 	# 初期値はゲームの起動時に控える（main.gd）。控えていない（画面だけを作るテスト）ときは変えていない扱い。
 	var tuned := not Tuning.defaults.is_empty() and not Tuning.changed_keys().is_empty()
-	return not _result.is_empty() and not _result.get("picked", false) and not tuned
+	return not _result.get("picked", false) and not tuned
 
 
 ## 読めたリーダーボードに、このランが 10 位以内に入るなら名前を入れる窓を出す。
