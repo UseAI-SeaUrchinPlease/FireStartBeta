@@ -1428,6 +1428,15 @@ func _run_flight() -> void:
 	_check(moves == [[0, 5]], "drag into row two")
 	for side: PrayZone in [pray.hold_view, pray.discard_view]:
 		_check(pray._drag_from(Vector2.ONE, side) == null and pray._can_drop(Vector2.ONE, {"slot": 0}, side), "side panels accept drops but only cards start drags")
+	# 回数を使い切っても空きと捨てる枠、引いたばかりのカードとの入れ替えは光る。
+	pray.show_deck(["move", "", "phoenix"], {"move": 1, "phoenix": 1, "bless": 1}, "bless", "", "phoenix", 0)
+	pray._show_drop_targets(3)
+	_check(pray.deck_view.drop_slots == [1, 2] and pray.hold_view.drop_slots.is_empty()
+		and pray.discard_view.drop_slots == [0], "入れ替えを使い切っても空きと新しく引いた枠は光る")
+	pray._show_drop_targets(2)
+	_check(pray.hold_view.drop_slots == [0], "引いたばかりのカードは使用中のホールドへ移せる")
+	for view: PrayZone in [pray.hold_view, zone, pray.discard_view]:
+		view.show_drop_slots([])
 	var ten: Array[String] = ["move", "", "", "", "", "", "", "", "", "phoenix"]
 	pray.size = Vector2(640, 360)
 	pray.show_deck(ten, {"phoenix": 3}, "", "", "", 1)
@@ -1454,6 +1463,10 @@ func _run_flight() -> void:
 		_check(rects == idle_rects, state + " keeps all zones fixed")
 		for rect: Rect2 in rects:
 			_check(screen.encloses(rect) and rect.end.y <= bottom.global_position.y, state + " zones above bar")
+		for view: PrayZone in [pray.hold_view, zone, pray.discard_view]:
+			var heading: Label = view.get_child(0)
+			_check(heading.position.x + heading.size.x <= view.size.x and heading.position.y + heading.size.y <= PrayZone.TOP,
+				"見出しは板の上端に収まる")
 		for i in ten.size():
 			var slot := zone.slot_rect(i)
 			_check(Rect2(Vector2.ZERO, zone.size).encloses(slot) and slot.size == Vector2(80, 136) and slot.end.y <= zone.size.y - 2,
@@ -2398,6 +2411,9 @@ func _run_window_drag() -> void:
 	await _mouse_move(window.slot_center(3) + Vector2(12, 0), true)
 	_check(get_viewport().gui_is_dragging(), "the drag has started")
 	_check(not window.tip.visible, "starting a drag hides the tip")
+	# 回数を使い切っているので、使用中のホールドと元の枠以外が光る。
+	_check(window.deck_view.drop_slots == [0, 1, 2, 4] and window.hold_view.drop_slots.is_empty()
+		and window.discard_view.drop_slots == [0], "移せる枠だけが光る")
 	await _mouse_move(window.slot_center(bin), true)
 	_check(not window.tip.visible, "the destination tip stays hidden during a drag")
 	await _mouse_move(window.slot_center(3), true)
@@ -2411,6 +2427,8 @@ func _run_window_drag() -> void:
 	_check(not again[0] and window.get_node("%ResultLayer").visible, "Space and Enter do nothing while dragging")
 	await _mouse_button(window.slot_center(3), false)
 	_check(window.deck_view.lifted == -1, "releasing on the same slot restores the source")
+	_check(window.deck_view.drop_slots.is_empty() and window.hold_view.drop_slots.is_empty()
+		and window.discard_view.drop_slots.is_empty(), "ドラッグ終了ですべての行き先の光が消える")
 	_check(window.tip.visible and window.tip._name.text.begins_with(Cards.find("wood").rarity + "　" + Cards.find("wood").name), "releasing over the source restores its tip")
 	await _mouse_drag(window.slot_center(hold), window.slot_center(3))
 	_check(window.hold_view.lifted == -1, "a refused swap restores the source")

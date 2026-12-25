@@ -82,6 +82,11 @@ static func deck_slots_at(phase: int, first: int) -> int:
 	return mini(deck_slot_cap, first + (phase - 1) / deck_slot_every)
 
 
+## ホールドとデッキの入れ替えで回数を使うか（0127）。
+static func counts_hold_swap(from: int, to: int, hold: int, a: String, b: String, fresh: String) -> bool:
+	return b != "" and a != fresh and b != fresh and ((from == hold and to < hold) or (to == hold and from < hold))
+
+
 static func target_heat(phase: int) -> float:
 	var n := phase - 1
 	return 100.0 + 25.0 * n + n * (n - 1)
