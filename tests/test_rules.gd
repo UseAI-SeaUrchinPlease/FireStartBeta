@@ -6,6 +6,7 @@ var _failures := 0
 func _init() -> void:
 	# ほかのテストが Rules を書き換える前に、数値の初期値で表と比べる。
 	_run_card_table()
+	_run_ui_skin()
 	_run_card_sheet()
 	_run_backdrop()
 	_check(Rules.EMBER_HEAT == 10.0 and Rules.EMBER_DIG_SECONDS == 2.0, "the ember gives ten heat in two seconds")
@@ -523,6 +524,20 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		push_error("FAIL: " + message)
+
+
+func _run_ui_skin() -> void:
+	var theme: Theme = load("res://assets/theme.tres")
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var box := theme.get_stylebox(state, "Button") as StyleBoxTexture
+		_check(box != null and box.expand_margin_bottom == 3, state + " uses a textured button")
+		if state in ["pressed", "hover_pressed"]:
+			var image := box.texture.get_image()
+			_check(image.get_pixel(6, 1).a == 0 and image.get_pixel(6, 2).a == 1
+				and box.content_margin_top == 6 and box.content_margin_bottom == 2, "pressed face and text sink two pixels")
+	var dialog := theme.get_stylebox("panel", "Dialog") as StyleBoxTexture
+	_check(dialog.expand_margin_bottom == 4 and absf(dialog.texture.get_image().get_pixel(8, 19).a - 0.6) < 0.01,
+		"dialog casts a four-pixel shadow")
 
 
 ## リーダーボードのサーバーの決まり（#154）。

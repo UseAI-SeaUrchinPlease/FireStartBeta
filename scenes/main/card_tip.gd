@@ -47,5 +47,6 @@ func show_card(id: String, lv: int, rect: Rect2) -> void:
 	var at := Vector2(rect.end.x + GAP, rect.position.y)
 	if at.x + size.x > screen.x:
 		at.x = rect.position.x - GAP - size.x
-	at.y = clampf(at.y, 0.0, screen.y - size.y)
+	var panel := get_theme_stylebox("panel") as StyleBoxTexture
+	at.y = clampf(at.y, 0.0, screen.y - size.y - panel.expand_margin_bottom)
 	global_position = at

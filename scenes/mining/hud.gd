@@ -45,8 +45,6 @@ const PRAY_ASH_SIZE := 16
 const PRAY_GAP := 4.0
 const PRAY_DIM := 0.45
 const DENY_SHAKE := 4.0
-## PRAY のボタンの中のキーの札「Space」（0115）: 枠の色。
-const KEY_BORDER := Color(1, 1, 1, 0.6)
 ## フェーズクリアでもらった灰の「+N」が浮かぶ高さ（px）と秒数。
 const GAIN_RISE := 16.0
 const GAIN_SECONDS := 1.0
@@ -147,7 +145,7 @@ var pray_button := Button.new()
 ## PRAY のボタンの中の、持っているランの灰（0071）。
 var pray_ash := AshCount.new()
 ## PRAY のボタンの中のキーの札「Space」（0115）。
-var pray_key := PanelContainer.new()
+var pray_key := KeyChip.new("Space")
 var _deny_tween: Tween
 var pray_plus_button := Button.new()
 var _plus_price := AshCount.new()
@@ -232,19 +230,6 @@ func _place_deck() -> void:
 
 
 func _make_pray_button() -> void:
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color.TRANSPARENT
-	frame.border_color = KEY_BORDER
-	frame.set_border_width_all(1)
-	frame.set_corner_radius_all(3)
-	frame.content_margin_left = 3
-	frame.content_margin_right = 3
-	pray_key.add_theme_stylebox_override("panel", frame)
-	pray_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var key := Label.new()
-	key.text = "Space"
-	key.theme_type_variation = &"Note"
-	pray_key.add_child(key)
 	var note := Label.new()
 	note.text = "SR以上確定"
 	note.theme_type_variation = &"Note"
@@ -270,6 +255,7 @@ func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) 
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(column)
+	KeyChip._sink(button, column)
 	var label := Label.new()
 	label.text = title
 	var top := HBoxContainer.new()
