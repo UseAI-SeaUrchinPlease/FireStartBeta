@@ -40,7 +40,7 @@ func show_card(id: String, lv: int, rect: Rect2) -> void:
 	var card := Cards.find(id)
 	_name.text = "%s　%s %s" % [card.rarity, card.name, Cards.level_text(id, lv)]
 	_name.add_theme_color_override("font_color", Pray.RARITY_COLORS[card.rarity])
-	_effect.text = Cards.rich_text(Cards.describe(id, lv), ICON_SIZE)
+	TextWrap.set_text(_effect, Cards.rich_text(Cards.describe(id, lv), ICON_SIZE))
 	reset_size()
 	show()
 	var screen := get_viewport_rect().size

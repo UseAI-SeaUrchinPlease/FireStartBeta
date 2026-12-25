@@ -127,7 +127,7 @@ static func _make_text(result: Dictionary, width: float) -> VBoxContainer:
 	effect.bbcode_enabled = true
 	effect.fit_content = true
 	effect.scroll_active = false
-	effect.text = Cards.rich_text(Cards.describe(result.id, result.level), 20)
+	TextWrap.set_text(effect, Cards.rich_text(Cards.describe(result.id, result.level), 20))
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	effect.custom_minimum_size = Vector2(width, 0)
 	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
