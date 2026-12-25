@@ -1213,7 +1213,8 @@ func _run_flight() -> void:
 	Audio._streams[&"pray_charge"] = Audio._streams[&"feed"]
 	start.call()
 	_check(pray._charge_player.playing and pray._charge_player.stream == Audio._streams[&"feed"]
-		and pray._charge_player.pitch_scale == 1.0 and pray._charge_player.bus == &"SE", "the back plays pray_charge on SE")
+		and pray._charge_player.pitch_scale == 1.0 and pray._charge_player.bus == &"SE"
+		and pray._charge_player.volume_db == Audio.SOUND_DB[&"pray_charge"], "the back plays pray_charge on SE")
 	Audio._streams[&"pray_charge"] = charge
 	var face: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
 	pray._wait_tween.custom_step(0.39)
@@ -1256,6 +1257,7 @@ func _run_flight() -> void:
 		"the level change shrinks with a shrunken card and stays inside it: %s in %s" % [label_rect, card_rect])
 	pray.deny_again()
 	pray.refuse_swap()
+	_check(_last_player().stream == Audio._streams[&"tick"] and is_equal_approx(_last_player().pitch_scale, 0.45), "入れ替えを断る音を鳴らす")
 	_check(pray._change != null, "refused actions preserve the change")
 	pray.show_deck(["move", "mspd"], {"mspd": 3, "move": 1}, "", "", "", 1)
 	_check(pray._change == null, "moving the upgraded card clears the change")
@@ -1641,8 +1643,8 @@ func _run_run_pray() -> void:
 	mining.ash = Gacha.cost(1) - 1
 	at = Audio._next_player
 	hud.pray_button.pressed.emit()
-	_check(Audio._next_player == (at + 1) % Audio.POOL_SIZE and _last_player().stream == Audio._streams[&"menu_select"]
-		and is_equal_approx(_last_player().pitch_scale, 0.7), "without enough ash the PRAY button only plays the low no")
+	_check(Audio._next_player == (at + 1) % Audio.POOL_SIZE and _last_player().stream == Audio._streams[&"tick"]
+		and is_equal_approx(_last_player().pitch_scale, 0.45), "without enough ash the PRAY button only plays the low no")
 	mining.ash = Gacha.cost(1)
 	at = Audio._next_player
 	hud.pray_button.pressed.emit()
@@ -1819,6 +1821,7 @@ func _run_deck() -> void:
 	window.get_node("%AgainButton").pressed.emit()
 	_check(mining.pray_window == window and mining.ash == Gacha.cost(1) - 1 and window._deny_tween != null and window._deny_tween.is_valid(),
 		"one more pull without enough ash is refused with a shake")
+	_check(_last_player().stream == Audio._streams[&"tick"] and is_equal_approx(_last_player().pitch_scale, 0.45), "もう一度を断る音を鳴らす")
 	mining.ash = Gacha.cost(1)
 	var pulls := mining._pulls
 	window.get_node("%AgainButton").pressed.emit()
@@ -2710,11 +2713,32 @@ func _run_music() -> void:
 
 
 func _run_sounds() -> void:
+	var rms: Dictionary[StringName, float] = {}
 	for sound in Audio.SOUNDS:
 		var stream := load("res://assets/sounds/%s.wav" % sound) as AudioStreamWAV
 		_check(stream != null and stream.get_length() > 0.0, "the sound %s loads as a wav" % sound)
 		# 圧縮すると音が変わるので、取り込みは非圧縮（16bit）のまま。
 		_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS, "the sound %s is imported uncompressed" % sound)
+		_check(Audio.SOUND_DB.has(sound), "%s に音量補正がある" % sound)
+		var samples := stream.data
+		var sum := 0.0
+		var peak := 0.0
+		for i in range(0, samples.size(), 2):
+			var sample := samples.decode_s16(i) / 32768.0
+			sum += sample * sample
+			peak = maxf(peak, absf(sample))
+		rms[sound] = linear_to_db(sqrt(sum / (samples.size() / 2.0))) + Audio.SOUND_DB[sound]
+		_check(linear_to_db(peak) + Audio.SOUND_DB[sound] <= -6.0, "%s は効果音100%%でも単音で割れない" % sound)
+	var materials: Array[StringName] = [&"feed", &"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_hard", &"break_diamond", &"blaze", &"phase_clear", &"revive"]
+	var rarities: Array[StringName] = [&"pray_charge", &"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR"]
+	for order: Array[StringName] in [materials, rarities]:
+		for i in range(1, order.size()):
+			_check(rms[order[i - 1]] < rms[order[i]], "音の優先順位は %s が %s より小さい" % [order[i], order[i - 1]])
+	Audio.play(&"break_wood", 1.0, -10.0)
+	_check(is_equal_approx(_last_player().volume_db, Audio.SOUND_DB[&"break_wood"] - 10.0), "タイトルの減衰を効果音の補正に足す")
+	Audio.deny()
+	_check(_last_player().stream == Audio._streams[&"tick"] and is_equal_approx(_last_player().pitch_scale, 0.45)
+		and is_equal_approx(_last_player().volume_db, Audio.SOUND_DB[&"tick"] - 3.0), "断る音は短い低い音を使う")
 	var break_sounds := {}
 	_check(Audio.BREAK_SOUNDS[Rules.Block.EMBER] == Audio.BREAK_SOUNDS[Rules.Block.STONE], "the ember reuses stone audio")
 	for block: Rules.Block in Rules.heat:

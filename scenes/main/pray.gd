@@ -366,7 +366,7 @@ func _show_hold_info() -> void:
 
 ## 入れ替えを使い切ったので、落としたカードを元の枠に戻した（Mining が呼ぶ）。帯で知らせ、低い音で断る。
 func refuse_swap() -> void:
-	Audio.play(&"menu_select", 0.7)
+	Audio.deny()
 	_warning = true
 	_show_hold_info()
 
@@ -534,6 +534,7 @@ func _charge(slot: Control, again: bool) -> void:
 	slot.add_child(_back)
 	_charge_player.stream = Audio._streams[&"pray_charge"]
 	_charge_player.pitch_scale = 2.0 if again else 1.0
+	_charge_player.volume_db = Audio.SOUND_DB[&"pray_charge"]
 	_charge_player.play()
 	var seconds := CHARGE_SECONDS / _charge_player.pitch_scale
 	var steps := roundi(seconds * 30)
