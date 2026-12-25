@@ -183,10 +183,12 @@ var _backdrop := Backdrop.new()
 @onready var _effects: Effects = %Effects
 ## 発動したカードのアイコンを頭の上に出す（0066）。
 var popups := SkillPopups.new()
+var run_cursor := preload("res://scenes/mining/run_cursor.gd").new()
 
 
 func _ready() -> void:
 	Audio.start_run_music()
+	$Ui.add_child(run_cursor)
 	Shards.prepare()
 	add_child(_backdrop)
 	move_child(_backdrop, 0)
@@ -533,6 +535,11 @@ func _process(delta: float) -> void:
 	if is_instance_valid(intro):
 		_hud.set_pray_hint(false)
 		return
+	if not run_cursor.ready_to_move():
+		_hud.set_pray_hint(false)
+		if run_cursor.locked:
+			_on_pause_pressed()
+		return
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
 	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
 	_update_pray_hint()
@@ -542,10 +549,16 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		_hud.set_pray_hint(false)
+		run_cursor.release()
 	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
 			and not is_instance_valid(intro) and not is_instance_valid(pray_window):
 		_pause_menu.open()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse and not _over and not is_instance_valid(intro):
+		run_cursor.handle_mouse(event)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -949,7 +962,7 @@ func _revived() -> void:
 
 
 func _hovered_cell() -> Vector2i:
-	var mouse := get_viewport().get_mouse_position()
+	var mouse := run_cursor.position if run_cursor.locked else get_viewport().get_mouse_position()
 	if mouse.y < BOARD_TOP:
 		return NO_CELL
 	return _board.cell_of(_board.to_local(mouse))
@@ -1075,6 +1088,7 @@ func _end(cause: Cause) -> void:
 	if _over:
 		return
 	_over = true
+	run_cursor.release()
 	_hud.set_pray_hint(false)
 	set_process(false)
 	for piece in _flying.get_children():

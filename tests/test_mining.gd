@@ -14,6 +14,7 @@ var _result: Dictionary = {}
 
 
 func _ready() -> void:
+	Audio.set_sensitivity(Audio.DEFAULT_SENSITIVITY)
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
@@ -510,24 +511,41 @@ func _run_volume() -> void:
 	_check(is_equal_approx(AudioServer.get_bus_volume_db(master), linear_to_db(0.5)), "the master at 50% halves the amplitude")
 	_check(AudioServer.is_bus_mute(se) and not AudioServer.is_bus_mute(bgm), "0% is silent")
 	Audio.set_volume("se", 120)
+	Audio.set_sensitivity(146)
 	_check(Audio.volumes["se"] == 100 and not AudioServer.is_bus_mute(se), "a volume stays within 0 to 100")
 	Audio.save_settings()
 	for key in Audio.DEFAULT_VOLUMES:
 		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
+	Audio.set_sensitivity(100)
 	Audio.load_settings()
+	_check(Audio.sensitivity == 150, "保存した感度が10%刻みで戻る")
 	_check(Audio.volumes == {"master": 50, "bgm": 100, "se": 100}, "saved volumes come back")
 	MetaProgress.reset_progress()
+	_check(Audio.sensitivity == 150, "データ初期化で感度は消えない")
 	_check(Audio.volumes["master"] == 50, "starting over keeps the volumes")
 	var file := FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
 	file.store_string('{"bgm": 250, "se": "loud", "speed": 3}')
 	file.close()
 	Audio.load_settings()
+	_check(Audio.sensitivity == 100, "古い設定では感度が初期値になる")
 	_check(Audio.volumes == {"master": 100, "bgm": 100, "se": 50}, "odd values fall back or are clamped")
+	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
+	file.store_string('{"sensitivity": 999}')
+	file.close()
+	Audio.load_settings()
+	_check(Audio.sensitivity == 200, "感度が上限を超えない")
+	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
+	file.store_string('{"sensitivity": "fast"}')
+	file.close()
+	Audio.load_settings()
+	_check(Audio.sensitivity == 100, "感度が数値でなければ初期値になる")
+	Audio.set_sensitivity(0)
+	_check(Audio.sensitivity == 50, "感度が下限を下回らない")
 	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
 	file.store_string("{broken")
 	file.close()
 	Audio.load_settings()
-	_check(Audio.volumes == Audio.DEFAULT_VOLUMES, "a broken file gives the defaults")
+	_check(Audio.volumes == Audio.DEFAULT_VOLUMES and Audio.sensitivity == 100, "a broken file gives the defaults")
 
 	# 一時停止の「設定」は中身を切り替え、Esc で一時停止に戻る。P は効かない（0078）。
 	var mining := _start()
@@ -597,6 +615,15 @@ func _run_volume() -> void:
 	await get_tree().process_frame
 	saved = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
 	_check(Audio.volumes["bgm"] > before and saved.bgm == float(Audio.volumes["bgm"]), "the wheel changes and saves the volume")
+	var sensitivity_slider := title.settings.sliders["sensitivity"]
+	_check(sensitivity_slider.min_value == 50 and sensitivity_slider.max_value == 200
+		and sensitivity_slider.step == 10 and sensitivity_slider.value == 100, "感度の範囲・刻み・初期値が合っている")
+	wheel.position = sensitivity_slider.get_global_rect().get_center()
+	wheel.global_position = wheel.position
+	get_viewport().push_input(wheel, true)
+	await get_tree().process_frame
+	saved = JSON.parse_string(FileAccess.get_file_as_string(TEST_SETTINGS_PATH))
+	_check(Audio.sensitivity == 110 and saved.sensitivity == 110, "ホイールで感度を変えて保存できる")
 	var cancel := InputEventAction.new()
 	cancel.action = "ui_cancel"
 	cancel.pressed = true
@@ -605,8 +632,63 @@ func _run_volume() -> void:
 	await get_tree().process_frame
 	_check(not title.get_node("%SettingsDialog").visible, "Esc closes the settings window")
 	title.queue_free()
+	await get_tree().process_frame
+	await _run_cursor()
+	Audio.set_sensitivity(100)
 	for key in Audio.DEFAULT_VOLUMES:
 		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
+
+
+## ロックの要求自体は実機で確かめる。headless では相対移動・採掘・HUD への入力を同じ処理で確かめる。
+func _run_cursor() -> void:
+	var mining := _start()
+	var cursor := mining.run_cursor
+	Audio.set_sensitivity(200)
+	_check(not cursor.ready_to_move() and cursor.visible, "感度を変えたらクリックを待つ")
+	var time_before := mining.time_left
+	mining._process(0.1)
+	_check(mining.time_left == time_before, "クリックを待つ間はランが進まない")
+	cursor.position = Vector2(100, 200)
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(16, 8)
+	var moved := cursor.remap_mouse(motion)
+	_check(moved.position == Vector2(132, 216), "200%ではカーソルが2倍動く")
+	Audio.set_sensitivity(50)
+	moved = cursor.remap_mouse(motion)
+	_check(moved.position == Vector2(140, 220), "50%ではカーソルが半分動く")
+	motion.relative = Vector2(10000, -10000)
+	moved = cursor.remap_mouse(motion)
+	_check(moved.position == Vector2(get_viewport().get_visible_rect().size.x - 1, 0), "カーソルが画面内に収まる")
+	cursor.locked = true
+	cursor.position = Vector2(100, 200)
+	_check(mining._hovered_cell() == mining._board.cell_of(mining._board.to_local(cursor.position)), "描いたカーソルの位置で掘る")
+	await get_tree().process_frame
+	cursor.position = mining._hud.pause_button.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		cursor.forward_mouse(click)
+	_check(mining._pause_menu.visible and get_tree().paused and not cursor.locked and not cursor.visible,
+		"描いたカーソルでHUDを押すと一時停止してロックを解除する")
+	mining._pause_menu.close()
+	cursor.locked = true
+	cursor.show()
+	mining._process(0.1)
+	_check(mining._pause_menu.visible and get_tree().paused and not cursor.locked,
+		"ロックが外れたら一時停止する")
+	mining._pause_menu.close()
+	cursor.locked = true
+	cursor.show()
+	mining.ash = Gacha.cost(1)
+	mining.pray()
+	_check(get_tree().paused and is_instance_valid(mining.pray_window) and not cursor.locked and not cursor.visible,
+		"PRAY の結果の窓ではロックを解除する")
+	mining.pray_window.close_results()
+	await get_tree().process_frame
+	_check(not get_tree().paused and not cursor.ready_to_move(), "PRAY を閉じたら再びクリックを待つ")
+	mining.queue_free()
+	await get_tree().process_frame
 
 
 ## 灰の数（0071）。絵と数で出し、増え減りは前の数から数える。

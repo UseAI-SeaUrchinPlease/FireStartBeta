@@ -45,6 +45,10 @@ const VOLUME_BUSES: Dictionary[String, StringName] = {"master": &"Master", "bgm"
 ## 初期値。初期値のときにバスは素通し（0dB）で、振幅は初期値との比で掛ける。
 ## BGM・効果音は 50% が今までの大きさで、100% は約 +6dB（そろえたあとの一番大きい所が −7.5dB 前後なので、1つの音では割れない）。
 const DEFAULT_VOLUMES: Dictionary[String, int] = {"master": 100, "bgm": 50, "se": 50}
+const SENSITIVITY_MIN := 50
+const SENSITIVITY_MAX := 200
+const SENSITIVITY_STEP := 10
+const DEFAULT_SENSITIVITY := 100
 const SETTINGS_PATH := "user://settings.json"
 ## カードの押した音・乗った音を鳴らすもの（0099）の group。カードの絵（CardView）、デッキの枠、一時停止の能力のアイコン。
 const CARD_GROUP := &"card_sound"
@@ -55,7 +59,9 @@ const HOVER_GAP := 0.05
 
 ## 音量（0〜100 の %）。変えるのは set_volume で。
 var volumes: Dictionary[String, int] = DEFAULT_VOLUMES.duplicate()
-## 音量の保存先。テストは別のパスにして load_settings で読み直す。
+## ラン中のマウス感度（%）。変えるのは set_sensitivity で。
+var sensitivity := DEFAULT_SENSITIVITY
+## 設定の保存先。テストは別のパスにして load_settings で読み直す。
 var settings_path := SETTINGS_PATH
 ## 今聞こえるようにしている曲（なければ空）。
 var music: StringName = &""
@@ -271,15 +277,21 @@ func volume_db(key: String) -> float:
 	return linear_to_db(float(volumes[key]) / DEFAULT_VOLUMES[key])
 
 
+func set_sensitivity(percent: int) -> void:
+	sensitivity = clampi(snappedi(percent, SENSITIVITY_STEP), SENSITIVITY_MIN, SENSITIVITY_MAX)
+
+
 func save_settings() -> void:
 	var file := FileAccess.open(settings_path, FileAccess.WRITE)
 	if file == null:
-		push_warning("音量を保存できませんでした: %s" % settings_path)
+		push_warning("設定を保存できませんでした: %s" % settings_path)
 		return
-	file.store_string(JSON.stringify(volumes))
+	var saved: Dictionary = volumes.duplicate()
+	saved["sensitivity"] = sensitivity
+	file.store_string(JSON.stringify(saved))
 
 
-## 保存した音量を読んで掛ける。ないとき・壊れているときは初期値。知らない名前は捨て、範囲の外は 0〜100 に丸める。
+## 保存した設定を読む。ないとき・壊れているときは初期値。知らない名前は捨て、範囲の外は各上限・下限に丸める。
 func load_settings() -> void:
 	var saved: Variant = null
 	if FileAccess.file_exists(settings_path):
@@ -287,6 +299,8 @@ func load_settings() -> void:
 	for key in VOLUME_BUSES:
 		var value: Variant = saved.get(key) if saved is Dictionary else null
 		set_volume(key, roundi(value) if value is float else DEFAULT_VOLUMES[key])
+	var value: Variant = saved.get("sensitivity") if saved is Dictionary else null
+	set_sensitivity(roundi(value) if value is float else DEFAULT_SENSITIVITY)
 
 
 ## 曲を Rules.music_lufs にそろえるために足す量（dB）。
