@@ -14,6 +14,8 @@ var _result: Dictionary = {}
 
 
 func _ready() -> void:
+	# ゲームオーバーの画面を作るたびにリーダーボードのサーバーへ通信しない（#154）。
+	LeaderboardView.fetch_enabled = false
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
@@ -317,6 +319,7 @@ func _run() -> void:
 	await _run_window_drag()
 	_run_hold()
 	await _run_game_over()
+	await _run_leaderboard()
 	await _run_ash_count()
 	_run_text_tiers()
 	await _run_volume()
@@ -686,6 +689,117 @@ func _run_game_over() -> void:
 	_check(not main._screen._campfire.lit and main._screen._ember.visible, "retry starts with a fresh ember")
 	main.queue_free()
 	MetaProgress.reset_progress()
+
+
+## ゲームオーバーの画面のリーダーボード（#154）。結果の表の右にいつも並べ、読めないときは表の代わりに知らせる。
+func _run_leaderboard() -> void:
+	var screen: GameOver = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result({"cause": Mining.Cause.COLD, "phase": 3, "total_heat": 100.0, "seconds": 30.0, "deck": [] as Array[String], "cards": {}, "ash_earned": 10})
+	var board := screen.leaderboard
+	var stats: Control = screen.get_node("%Stats")
+	_check(board.get_parent() == stats.get_parent() and board.get_index() > stats.get_index(), "the leaderboard sits right of the result")
+	var status: Label = board._status
+	_check(status.visible and status.text == LeaderboardView.LOADING_TEXT and not board._table.visible, "the leaderboard says it is loading at first")
+	var rows: Array[Dictionary] = []
+	for i in 10:
+		rows.append({"rank": i + 1, "name": "なまえ%d" % i, "phase": 20 - i, "temperature": 1000 - i, "seconds": 75})
+	rows[0].name = "とてもながいなまえのひとですよね"
+	board.show_runs(rows)
+	await get_tree().process_frame
+	var cells := board._table.get_children()
+	_check(cells.size() == 5 * 11 and (cells[5] as Label).text == "1" and (cells[6] as Label).text == rows[0].name
+		and (cells[7] as Label).text == "20" and (cells[8] as Label).text == "1000℃" and (cells[9] as Label).text == "1:15",
+		"the leaderboard is a table of rank, name, phase, heat and time")
+	var name_cell: Label = cells[6]
+	_check(name_cell.size.x <= LeaderboardView.NAME_WIDTH + 0.5 and name_cell.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS,
+		"a long name is cut to the name column")
+	_check(name_cell.get_theme_font_size("font_size") == 12 and (cells[7] as Label).get_theme_font_size("font_size") == 12
+		and (cells[7] as Label).get_theme_color("font_color").is_equal_approx(Color("ffe27a")), "the table is 12 and the numbers are the number colour")
+	_check(not status.visible and board._table.visible, "the table replaces the loading text")
+	# 画面（640×360）からはみ出さない。
+	var column: Control = screen.get_node("Center/Column")
+	_check(column.size.x <= 640.0 and column.size.y <= 360.0, "the game over with the leaderboard fits the screen")
+	board._on_completed(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+	_check(status.visible and status.text == LeaderboardView.FAILED_TEXT and not board._table.visible, "a failed load says so instead of the table")
+	board._on_completed(HTTPRequest.RESULT_SUCCESS, 403, PackedStringArray(), "forbidden origin".to_utf8_buffer())
+	_check(status.text == LeaderboardView.FAILED_TEXT, "a refused load says so too")
+	board._on_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"runs":[]}'.to_utf8_buffer())
+	_check(status.visible and status.text == LeaderboardView.EMPTY_TEXT, "an empty board says there are no records yet")
+	screen.queue_free()
+	await get_tree().process_frame
+
+	# 10 位以内に入ったら名前を入れる窓を出す（#154）。
+	LeaderboardEntry.send_enabled = false
+	var full: Array[Dictionary] = []
+	for i in 10:
+		full.append({"id": i + 1, "rank": i + 1, "name": "p%d" % i, "phase": 10, "temperature": 1000 - i * 10, "seconds": 60})
+	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
+	screen = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result(run)
+	screen.leaderboard.show_runs(full)
+	var entry := screen.entry
+	_check(entry != null and entry._heading.text == "4 位に入りました！", "a top ten run opens the name entry with its rank")
+	entry.name_edit.text = "   "
+	entry.submit()
+	_check(entry.status.visible and entry.status.text == "名前を入れてください" and entry.last_payload.is_empty(), "an empty name is not sent")
+	entry.name_edit.text = " ひの "
+	entry.submit()
+	_check(entry.last_payload.name == "ひの" and entry.last_payload.phase == 10 and entry.last_payload.temperature == 975
+		and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
+		and entry.submit_button.disabled, "the run is sent with the trimmed name and waits for the reply")
+	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_personal_best"}'.to_utf8_buffer())
+	_check(entry.status.text.contains("同じ名前") and not entry.submit_button.disabled and entry.submit_button.visible, "a better record under the same name asks for another name")
+	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 201, PackedStringArray(), '{"id":42,"rank":4,"env":"local"}'.to_utf8_buffer())
+	await get_tree().process_frame
+	_check(screen.entry == null and screen.leaderboard.highlight_id == 42, "a registered run closes the entry and marks its row")
+	full[3] = {"id": 42, "rank": 4, "name": "ひの", "phase": 10, "temperature": 975, "seconds": 61}
+	screen.leaderboard.show_runs(full)
+	var mine: Label = screen.leaderboard._table.get_children()[5 * 4 + 1]
+	_check(mine.text == "ひの" and mine.get_theme_color("font_color").is_equal_approx(LeaderboardView.MINE_COLOR) and screen.entry == null,
+		"the own row is marked and the entry does not open again")
+	screen.queue_free()
+	await get_tree().process_frame
+
+	# 先を越されたら、閉じるだけにする。
+	screen = GAME_OVER.instantiate()
+	add_child(screen)
+	screen.show_result(run)
+	screen.leaderboard.show_runs(full.slice(0, 5))
+	entry = screen.entry
+	entry.name_edit.text = "ひの"
+	entry.submit()
+	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_top10"}'.to_utf8_buffer())
+	_check(entry.status.text.contains("先を越され") and not entry.submit_button.visible and entry.skip_button.text == "閉じる", "a run pushed out can only close")
+	entry.skip_button.pressed.emit()
+	await get_tree().process_frame
+	_check(screen.entry == null, "closing removes the entry")
+	screen.queue_free()
+
+	# 10 位に届かない・デッキを直した・数値設定を変えたランには窓を出さない。
+	for case in ["low", "picked", "tuned"]:
+		screen = GAME_OVER.instantiate()
+		add_child(screen)
+		var r := run.duplicate()
+		if case == "low":
+			r.total_heat = 900.0
+		if case == "picked":
+			r.picked = true
+		if case == "tuned":
+			Tuning.capture_defaults()
+			Rules.base_scroll_speed += 1.0
+		screen.show_result(r)
+		screen.leaderboard.show_runs(full)
+		_check(screen.entry == null, "no name entry for a %s run" % case)
+		if case != "low":
+			_check(screen.leaderboard._note.visible and screen.leaderboard._note.text == GameOver.NOT_ELIGIBLE_TEXT, "a %s run says it cannot be registered" % case)
+		if case == "tuned":
+			Rules.base_scroll_speed -= 1.0
+			Tuning.defaults.clear()
+		screen.queue_free()
+	await get_tree().process_frame
+	LeaderboardEntry.send_enabled = true
 
 
 ## 焚き火の手応え（0076）: 着くたびの数字と音、勢いの大きさ、金・虹に入った瞬間。
