@@ -477,6 +477,24 @@ func _run_backdrop() -> void:
 		backdrop.scroll_to(sprite.texture.get_width() / rate, 640.0)
 		wraps = wraps and sprite.region_rect.position.x == 0.0 and sprite.region_rect.size == Vector2(640, sprite.texture.get_height())
 	_check(wraps, "each backdrop layer loops back after one picture width")
+	# フェーズが変わっても横の位置を保ち、岩壁2枚だけ同じ色の倍率を掛ける。
+	var untouched: Array[Rect2] = []
+	for sprite in backdrop._sprites:
+		untouched.append(sprite.region_rect)
+	var colors: Array[Color] = []
+	for phase in range(1, Backdrop.PHASE_TINTS.size() + 1):
+		backdrop.set_phase(phase)
+		var tint := Backdrop.PHASE_TINTS[phase - 1]
+		colors.append(backdrop._sprites[0].modulate)
+		_check(backdrop._sprites[0].modulate == tint and wall.modulate.is_equal_approx(Color(tint.r * Backdrop.BOARD_BRIGHTNESS, tint.g * Backdrop.BOARD_BRIGHTNESS, tint.b * Backdrop.BOARD_BRIGHTNESS)), "奥と盤面の岩壁が同じ色に変わる")
+		_check(backdrop._sprites[1].modulate == Color.WHITE and backdrop._sprites[2].modulate == Color.WHITE and backdrop._glow.modulate == Color.WHITE, "ランタンと手前の層と焚き火の灯りの色は変わらない")
+	_check(colors[0] == Color.WHITE, "フェーズ1は元の色で始まる")
+	for i in range(1, colors.size()):
+		_check(not colors.slice(0, i).has(colors[i]), "各フェーズの色が異なる")
+	backdrop.set_phase(1000000)
+	_check(backdrop._sprites[0].modulate == colors[-1], "深いフェーズでは最後の色を保つ")
+	for i in backdrop._sprites.size():
+		_check(backdrop._sprites[i].region_rect == untouched[i], "色の切り替えで景色の位置がずれない")
 	backdrop.free()
 
 
