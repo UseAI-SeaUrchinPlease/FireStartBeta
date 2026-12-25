@@ -352,6 +352,12 @@ func _pray_again(by_button: bool) -> void:
 		return
 	if by_button:
 		Audio.play(&"menu_select")
+	if pray_window.request_discard(_draw_again):
+		return
+	_draw_again()
+
+
+func _draw_again() -> void:
 	# 捨てる枠に残したカードは、次を引く前に捨てる（0127）。効果を当て直すのは窓を閉じたとき。
 	discard.clear()
 	_draw_card(true)

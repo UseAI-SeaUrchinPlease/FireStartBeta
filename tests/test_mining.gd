@@ -15,6 +15,7 @@ var _result: Dictionary = {}
 
 func _ready() -> void:
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
+	Audio.confirm_discard = true
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
 	Rules.phase_seconds = 10.0
@@ -313,6 +314,7 @@ func _run() -> void:
 	await _run_pray_plus()
 	await _run_flight()
 	await _run_deck()
+	await _run_discard_confirmation()
 	_run_window_moves()
 	await _run_window_drag()
 	_run_hold()
@@ -523,6 +525,7 @@ func _run_volume() -> void:
 	file.close()
 	Audio.load_settings()
 	_check(Audio.volumes == {"master": 100, "bgm": 100, "se": 50}, "odd values fall back or are clamped")
+	_check(Audio.confirm_discard, "確認の項目がない古い設定でも確認する")
 	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
 	file.store_string("{broken")
 	file.close()
@@ -1799,6 +1802,7 @@ func _run_deck() -> void:
 	var cards_before := mining.cards.duplicate()
 	_check(last_found == [drawn, 1], "a card left in the discard slot still counts as found at Lv1")
 	window.close_results()
+	window.get_node("%DiscardButton").pressed.emit()
 	_check(not window.tip.visible and window.discard_view.hovered == -1, "closing clears the tip and outline")
 	_check(mining.deck == kept and mining.cards == cards_before and mining.discard.is_empty() and not mining.held.has(drawn),
 		"closing throws away the card left in the discard slot")
@@ -1822,9 +1826,12 @@ func _run_deck() -> void:
 	mining.ash = Gacha.cost(1)
 	var pulls := mining._pulls
 	window.get_node("%AgainButton").pressed.emit()
+	window.get_node("%DiscardButton").pressed.emit()
 	_check(mining.pray_window == window and mining._pulls == pulls + 1 and mining.ash == 0 and window.get_node("%AgainButton").modulate.a < 1.0
 		and not mining.cards.has(old) and not mining.held.has(old), "one more pull throws away the discard slot and draws in the same window")
 	window.close_results()
+	if window.get_node("%DiscardDialog").visible:
+		window.get_node("%DiscardButton").pressed.emit()
 	_check(mining.get_node("%Hud").deck_view._glow[2] > 0.0, "slots filled while the window was open light up after it closes")
 	mining.queue_free()
 
@@ -1874,6 +1881,8 @@ func _run_deck() -> void:
 				up_slot = slot
 		var change := window._change.text if window._change else ""
 		window.close_results()
+		if window.get_node("%DiscardDialog").visible:
+			window.get_node("%DiscardButton").pressed.emit()
 		if up_slot >= 0:
 			var id := mining.deck[up_slot]
 			_check(change == Cards.level_text(id, levels[id]) + "→" + Cards.level_text(id, mining.cards[id])
@@ -1889,7 +1898,10 @@ func _run_deck() -> void:
 	for i in 60:
 		_pull(mining)
 		maxed_drawn = maxed_drawn or drawn_ids.call(mining.pray_window).any(func(id: String) -> bool: return all_n.has(id))
-		mining.pray_window.close_results()
+		window = mining.pray_window
+		window.close_results()
+		if window.get_node("%DiscardDialog").visible:
+			window.get_node("%DiscardButton").pressed.emit()
 	_check(not maxed_drawn and mining.cards.values().all(func(level: int) -> bool: return level == Cards.MAX_LEVEL),
 		"deck cards at the cap are never drawn")
 	mining.queue_free()
@@ -2210,6 +2222,69 @@ func _all_ids(mining: Mining) -> Array:
 	return ids
 
 
+## 捨てる枠の確認（#300）。取り消したら灰・カード・時間を保ち、設定は捨てたときだけ保存する。
+func _run_discard_confirmation() -> void:
+	Audio.settings_path = TEST_SETTINGS_PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
+	Audio.load_settings()
+	_check(Audio.confirm_discard, "捨てる前の確認は初期値で有効")
+	var mining := _start({"meteor": 1, "mspd": 1, "move": 1, "wood": 1, "stoneb": 1})
+	for card in Cards.ALL:
+		mining.seen[card.id] = true
+	mining.ash = Gacha.cost(1) * 4
+	_seed_for(mining, "ashr")
+	_pull(mining)
+	var window := mining.pray_window
+	window.skip_presentation()
+	var before := mining.discard.duplicate()
+	var ash := mining.ash
+	var pulls := mining._pulls
+	var seconds := mining.time_left
+	window.get_node("%OkButton").pressed.emit()
+	_check(window.get_node("%DiscardDialog").visible and mining.discard == before and get_tree().paused, "自動で入ったカードも閉じる前に確認する")
+	window.get_node("%SkipDiscardConfirmation").button_pressed = true
+	await _press_key(KEY_ENTER)
+	await _press_key(KEY_SPACE)
+	var ok: Button = window.get_node("%OkButton")
+	await _mouse_button(ok.get_global_rect().get_center(), true)
+	await _mouse_button(ok.get_global_rect().get_center(), false)
+	_check(window.get_node("%DiscardDialog").visible and mining.discard == before and mining.ash == ash and mining._pulls == pulls and mining.time_left == seconds, "確認中のキーと背景のクリックで結果の窓は動かない")
+	await _press_key(KEY_ESCAPE)
+	_check(not window.get_node("%DiscardDialog").visible and mining.pray_window == window and mining.discard == before and Audio.confirm_discard, "Esc で戻り、チェックを保存しない")
+	mining._move(mining.deck.size() + 1, 0)
+	var moved := mining.discard.duplicate()
+	window.get_node("%AgainButton").pressed.emit()
+	_check(window.get_node("%DiscardDialog").visible and mining.discard == moved and not window.get_node("%SkipDiscardConfirmation").button_pressed, "動かしたカードも引き直す前に確認する")
+	window.get_node("%DiscardBackButton").pressed.emit()
+	_check(mining.discard == moved and mining.ash == ash and mining._pulls == pulls and mining.pray_window == window, "戻るで引き直しを取り消す")
+	_seed_for(mining, "mspd")
+	window.get_node("%AgainButton").pressed.emit()
+	window.get_node("%SkipDiscardConfirmation").button_pressed = true
+	window.get_node("%DiscardButton").pressed.emit()
+	_check(mining.discard.is_empty() and mining._pulls == pulls + 1 and mining.ash == ash - Gacha.cost(1) and not Audio.confirm_discard, "捨てて引き直し、確認しない設定を保存する")
+	Audio.confirm_discard = true
+	Audio.load_settings()
+	_check(not Audio.confirm_discard and Audio.volumes == Audio.DEFAULT_VOLUMES, "保存から確認しない設定と音量を読み直せる")
+	window.skip_presentation()
+	mining._move(0, mining.deck.size() + 1)
+	window.close_results()
+	_check(mining.pray_window == null and mining.discard.is_empty(), "次から確認なしで捨てる")
+	var panel := mining._pause_menu.settings
+	panel.open()
+	_check(not panel.discard_confirmation.button_pressed, "設定に保存した値が出る")
+	panel.discard_confirmation.button_pressed = true
+	Audio.confirm_discard = false
+	Audio.load_settings()
+	_check(Audio.confirm_discard, "設定から確認を戻せる")
+	panel.close()
+	_seed_for(mining, "mspd")
+	_pull(mining)
+	_check(mining.discard.is_empty(), "デッキにあるカードを引いたら捨てる枠は空")
+	mining.pray_window.close_results()
+	_check(mining.pray_window == null, "捨てる枠が空なら確認せず閉じる")
+	mining.queue_free()
+
+
 ## 結果の窓のホールド・デッキ・捨てる枠のあいだの移動（0127）。カードの入った枠に落とすと入れ替わり、空いた枠ならそこへ動く。
 ## 回数を使うのは、ホールドのカードとデッキのカードが入れ替わるときだけ（今の1枚で引いたカードが関わるときは使わない）。
 ## ランに効かせるのは窓を閉じたとき。
@@ -2259,6 +2334,7 @@ func _run_window_moves() -> void:
 	mining._move(0, hold)
 	_check(mining.held == {"bless": 1} and mining.deck[0] == "" and mining.swaps_left == 0, "a deck card goes to the empty hold without a swap")
 	window.close_results()
+	window.get_node("%DiscardButton").pressed.emit()
 	_check(mining.discard.is_empty() and not _all_ids(mining).has("ashr"), "closing throws away the card left in the discard slot")
 	mining.queue_free()
 
@@ -2302,6 +2378,7 @@ func _run_window_moves() -> void:
 	mining._move(mining.deck.find("meteor"), hold + 1)
 	_check(mining.time_left == seconds and mining._meteor_wait == 1.5, "nothing changes in the run while the window is open")
 	window.close_results()
+	window.get_node("%DiscardButton").pressed.emit()
 	_check(is_equal_approx(mining.time_left, seconds + Cards.extra_seconds({"time": 2})) and mining._meteor_wait == 0.0 and not mining.cards.has("meteor"),
 		"a 延長 back from the hold adds its seconds once on close, and a card thrown away stops")
 	mining.queue_free()
@@ -2334,6 +2411,7 @@ func _run_window_moves() -> void:
 	_check(mining.discard == {"ashr": 1}, "the drawn card waits in the discard slot")
 	_seed_for(mining, "mspd")
 	window.get_node("%AgainButton").pressed.emit()
+	window.get_node("%DiscardButton").pressed.emit()
 	_check(mining._pulls == pulls + 1 and mining.time_left == seconds and mining.deck[0] == "time" and not mining.held.has("ashr")
 		and mining.discard.is_empty() and mining.cards.get("mspd", 0) == 2,
 		"one more pull does not apply the window and throws away the discard slot before drawing (the next draw only levels up)")
@@ -2421,6 +2499,7 @@ func _run_window_drag() -> void:
 	await _mouse_move(window.slot_center(2))
 	_check(window.get_node("%InfoEffect").text == "カードはドラッグで動かせる", "the warning goes when the mouse reaches another slot")
 	window.close_results()
+	window.get_node("%DiscardButton").pressed.emit()
 	mining.queue_free()
 
 
@@ -4012,6 +4091,7 @@ func _run_phoenix_count() -> void:
 	_pull(mining)
 	mining._move(mining.deck.find("phoenix"), mining.deck.size() + 1)
 	mining.pray_window.close_results()
+	mining.pray_window.get_node("%DiscardButton").pressed.emit()
 	_check(Cards.revives(mining.cards) == 0 and not mining.deck.has("phoenix"), "a phoenix left in the discard slot loses its count")
 	mining.queue_free()
 	# 5 なら抽選から抜け、使って 4 になったらまた出る（0093）。

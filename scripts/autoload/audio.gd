@@ -55,7 +55,9 @@ const HOVER_GAP := 0.05
 
 ## 音量（0〜100 の %）。変えるのは set_volume で。
 var volumes: Dictionary[String, int] = DEFAULT_VOLUMES.duplicate()
-## 音量の保存先。テストは別のパスにして load_settings で読み直す。
+## カードを捨てる前に確認する（#300）。
+var confirm_discard := true
+## 設定の保存先。テストは別のパスにして load_settings で読み直す。
 var settings_path := SETTINGS_PATH
 ## 今聞こえるようにしている曲（なければ空）。
 var music: StringName = &""
@@ -274,16 +276,22 @@ func volume_db(key: String) -> float:
 func save_settings() -> void:
 	var file := FileAccess.open(settings_path, FileAccess.WRITE)
 	if file == null:
-		push_warning("音量を保存できませんでした: %s" % settings_path)
+		push_warning("設定を保存できませんでした: %s" % settings_path)
 		return
-	file.store_string(JSON.stringify(volumes))
+	var settings: Dictionary = {}
+	settings.merge(volumes)
+	settings["confirm_discard"] = confirm_discard
+	file.store_string(JSON.stringify(settings))
 
 
-## 保存した音量を読んで掛ける。ないとき・壊れているときは初期値。知らない名前は捨て、範囲の外は 0〜100 に丸める。
+## 保存した設定を読む。ないとき・壊れているときは初期値。知らない名前は捨て、範囲の外は 0〜100 に丸める。
 func load_settings() -> void:
 	var saved: Variant = null
 	if FileAccess.file_exists(settings_path):
 		saved = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
+	confirm_discard = true
+	if saved is Dictionary and saved.get("confirm_discard") is bool:
+		confirm_discard = saved.confirm_discard
 	for key in VOLUME_BUSES:
 		var value: Variant = saved.get(key) if saved is Dictionary else null
 		set_volume(key, roundi(value) if value is float else DEFAULT_VOLUMES[key])

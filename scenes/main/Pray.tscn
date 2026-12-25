@@ -94,3 +94,79 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 0)
 layout_mode = 2
 text = "OK [Enter]"
+
+[node name="DiscardDialog" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="DiscardDialog"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.75)
+
+[node name="Panel" type="PanelContainer" parent="DiscardDialog"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -80.0
+offset_right = 220.0
+offset_bottom = 80.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"Dialog"
+
+[node name="Column" type="VBoxContainer" parent="DiscardDialog/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="DiscardDialog/Panel/Column"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "カードを捨てますか？"
+horizontal_alignment = 1
+
+[node name="DiscardBody" type="Label" parent="DiscardDialog/Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Note"
+text = "カード名 Lv1"
+horizontal_alignment = 1
+
+[node name="SkipDiscardConfirmation" type="CheckBox" parent="DiscardDialog/Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "次回から確認しない"
+
+[node name="Buttons" type="HBoxContainer" parent="DiscardDialog/Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="DiscardBackButton" type="Button" parent="DiscardDialog/Panel/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+text = "戻る [Esc]"
+
+[node name="DiscardButton" type="Button" parent="DiscardDialog/Panel/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.541176, 0.239216, 1)
+text = "捨てる"
