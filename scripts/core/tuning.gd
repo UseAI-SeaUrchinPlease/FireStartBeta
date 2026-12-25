@@ -9,6 +9,8 @@ const DEFAULT_PATH := "user://tuning.json"
 const ROWS: Array[Dictionary] = [
 	{"key": "phase_seconds", "label": "フェーズの長さ（秒）", "step": 1.0, "min": 1.0, "note": "次のフェーズから効く"},
 	{"key": "base_scroll_speed", "label": "スクロールの速さ（px/秒）", "step": 1.0, "min": 1.0},
+	{"key": "early_heat_relief", "label": "序盤の目標温度の緩和（℃）", "step": 1.0, "min": 0.0, "max": 20.0, "note": "フェーズ1は4倍、5で0になる"},
+	{"key": "early_scroll_relief", "label": "序盤のスクロール倍率の緩和", "step": 0.005, "min": 0.0, "max": 0.2, "note": "フェーズ1は4倍、5で0になる"},
 	{"key": "player_speed", "label": "移動速度（px/秒）", "step": 5.0, "min": 5.0, "note": "ラン中は閉じたときに効く"},
 	{"key": "run_start_ash", "label": "ランの始めの灰", "step": 1.0, "min": 0.0, "note": "次のランから効く"},
 	{"key": "clear_ash_base", "label": "クリアの灰・基本", "step": 0.5, "min": 0.0},

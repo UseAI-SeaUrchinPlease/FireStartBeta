@@ -45,8 +45,7 @@
 | フェーズの長さ | 30秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 温度の始まり | 各フェーズの始めに 0（試作は 2） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
 | 目標に届いたとき | 制限時間を待たずにすぐ次のフェーズ | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| 目標温度 | 100 + 25(n−1) + (n−1)(n−2) | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
-| スクロール速度 | 24px/s ×(1 + 0.12(n−1))、上限なし（試作の 36px/s を 640 幅に合わせた）。カード「追い風」の倍率が掛かる | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md) |
+| 序盤の目標温度とスクロール速度 | 目標温度 100 + 25(n−1) + (n−1)(n−2) − 10 max(5−n, 0)、速さ 24px/s ×(1 + 0.12(n−1) − 0.075 max(5−n, 0))。フェーズ5から従来の式に戻る。追い風の倍率が掛かる。補正係数は数値設定で直せる | 初めて遊ぶ人がフェーズ3まで進めるか、敗因と緊張感、PRAY の使われ方を確認する（#185、#130、#12、#184） | [0186](decisions/0186-序盤の目標温度とスクロール速度を緩める.md) |
 | 掘る時間 | 木 0.3秒、石 0.6秒、銅 0.8秒、金 1.0秒、ダイヤ 1.2秒 | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md)、[0043](decisions/0043-素材に銅を足し値は石と銅と金とダイヤの順にする.md) |
 | 掘るのをやめたマスが戻り始めるまで | 0.5秒。戻る速さは1秒で掘る1秒分（カードでは変わらない） | 遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)）。掘る時間が今のままで硬いブロックを掘り切るのが難しすぎないか | [0082](decisions/0082-掘るのをやめたブロックは少しおいて元に戻る.md) |
 | 素材の温度 | 木 1℃、石 5℃、銅 7℃、金 8℃、ダイヤ 10℃ | 金が自然に出るようになったので、遊んで決める（[#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)） | [0008](decisions/0008-数値は試作の値を仮決めにする.md)、[0043](decisions/0043-素材に銅を足し値は石と銅と金とダイヤの順にする.md) |

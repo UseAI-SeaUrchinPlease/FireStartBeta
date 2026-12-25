@@ -16,13 +16,20 @@ func _init() -> void:
 	ember_board.place_ember(Vector2i(5, 2))
 	_check(ember_board.block_at(Vector2i(5, 2)) == Rules.Block.EMBER, "the ember can occupy an empty cell")
 	ember_board.free()
-	_check(Rules.target_heat(1) == 100.0, "phase 1 needs 100")
-	_check(Rules.target_heat(2) == 125.0, "phase 2 needs 125")
-	_check(Rules.target_heat(3) == 152.0, "phase 3 adds the (n-1)(n-2) term")
+	# 序盤の補正だけを固定し、フェーズ5以降は元の式に戻ることを確かめる。
+	Rules.early_heat_relief = 10.0
+	Rules.early_scroll_relief = 0.075
+	_check(Rules.target_heat(1) == 60.0, "フェーズ1の目標は60")
+	_check(Rules.target_heat(2) == 95.0, "フェーズ2の目標は95")
+	_check(Rules.target_heat(3) == 132.0, "フェーズ3の目標は132")
+	_check(Rules.target_heat(4) == 171.0 and Rules.target_heat(5) == 212.0 and Rules.target_heat(10) == 397.0,
+		"フェーズ5から元の目標に戻る")
 
 	Rules.base_scroll_speed = 10.0
-	_check(is_equal_approx(Rules.scroll_speed(1), 10.0), "phase 1 scrolls at the base speed")
-	_check(is_equal_approx(Rules.scroll_speed(3), 12.4), "each phase adds 0.12 of the base")
+	_check(is_equal_approx(Rules.scroll_speed(1), 7.0), "フェーズ1は基準の70%")
+	_check(is_equal_approx(Rules.scroll_speed(2), 8.95) and is_equal_approx(Rules.scroll_speed(3), 10.9), "序盤は徐々に速くなる")
+	_check(is_equal_approx(Rules.scroll_speed(4), 12.85) and is_equal_approx(Rules.scroll_speed(5), 14.8)
+		and is_equal_approx(Rules.scroll_speed(10), 20.8), "フェーズ5から元の速さに戻る")
 	Rules.warning_seconds = 10.0
 	Rules.warning_tick_slow = 1.0
 	Rules.warning_tick_fast = 0.25
