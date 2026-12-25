@@ -12,8 +12,8 @@ var tip := CardTip.new()
 var music_timer := Timer.new()
 
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
-	Mining.Cause.COLD: "温度が目標に届かなかった",
-	Mining.Cause.CAUGHT: "スクロールに追いつかれた",
+	Mining.Cause.COLD: "時間切れ：温度が目標に届かなかった",
+	Mining.Cause.CAUGHT: "スクロールに追いつかれ、画面の左端から外に出た",
 	Mining.Cause.GAVE_UP: "あきらめた",
 }
 

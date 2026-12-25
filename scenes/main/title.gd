@@ -19,9 +19,11 @@ var _last_press_ms := 0
 var tuning := TuningPanel.new()
 var _band := TuningBand.new()
 var settings := SettingsPanel.new()
+var intro: IntroSheet
 @onready var _top: Control = $Top
 @onready var _top_offsets := Vector2(_top.offset_top, _top.offset_bottom)
 @onready var _settings_offsets := Vector2(%SettingsButton.offset_top, %SettingsButton.offset_bottom)
+@onready var _help_offsets := Vector2(%HelpButton.offset_top, %HelpButton.offset_bottom)
 @onready var _version_offsets := Vector2(%VersionLabel.offset_top, %VersionLabel.offset_bottom)
 
 
@@ -41,6 +43,7 @@ func _ready() -> void:
 	%PlayButton.pressed.connect(_on_play)
 	%ZukanButton.pressed.connect(_on_zukan)
 	%SettingsButton.pressed.connect(_open_settings)
+	%HelpButton.pressed.connect(_open_help)
 	%NameButton.pressed.connect(func() -> void: press_name(Time.get_ticks_msec(), Input.is_key_pressed(KEY_SHIFT)))
 	%CancelButton.pressed.connect(_close_reset)
 	%ConfirmButton.pressed.connect(_on_confirm_reset)
@@ -48,7 +51,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# 小窓を開いている間は、鉱夫が壊す音を鳴らさない（0089）。
-	%Scene.muted = %ResetDialog.visible or %SettingsDialog.visible or tuning.visible
+	%Scene.muted = %ResetDialog.visible or %SettingsDialog.visible or tuning.visible or is_instance_valid(intro)
 	if _presses > 0 and Time.get_ticks_msec() - _last_press_ms > RESET_GAP_MS:
 		# 警告を出していたときだけ消す（「データを初期化しました。」は残す）。
 		if _presses >= WARN_FROM:
@@ -87,6 +90,14 @@ func press_name(now_ms: int, shift := false) -> int:
 	return _presses
 
 
+func _open_help() -> void:
+	if is_instance_valid(intro):
+		return
+	intro = IntroSheet.new()
+	intro.start_button.text = "閉じる"
+	add_child(intro)
+
+
 func _open_settings() -> void:
 	%SettingsDialog.show()
 	settings.open()
@@ -116,6 +127,8 @@ func _on_band_toggled(shown: bool) -> void:
 	_top.offset_bottom = _top_offsets.y + shift
 	%SettingsButton.offset_top = _settings_offsets.x + shift
 	%SettingsButton.offset_bottom = _settings_offsets.y + shift
+	%HelpButton.offset_top = _help_offsets.x + shift
+	%HelpButton.offset_bottom = _help_offsets.y + shift
 	%VersionLabel.offset_top = _version_offsets.x + shift
 	%VersionLabel.offset_bottom = _version_offsets.y + shift
 

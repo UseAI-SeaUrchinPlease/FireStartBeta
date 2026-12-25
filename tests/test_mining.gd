@@ -463,6 +463,9 @@ func _run_text_tiers() -> void:
 	_check(heading.get_theme_font_size("font_size") == 32 and cause.get_theme_font_size("font_size") == 16, "the big heading is 32 and body text 16")
 	_check(cause.get_theme_color("font_color").is_equal_approx(BODY) and cells[0].get_theme_color("font_color").is_equal_approx(BODY)
 		and cells[1].get_theme_color("font_color").is_equal_approx(NUMBER), "names are body colour and values are the number colour")
+	_check(cause.text.contains("時間切れ") and cause.text.contains("目標"), "温度不足で負けた理由を伝える")
+	screen.show_result({"cause": Mining.Cause.CAUGHT, "phase": 3, "total_heat": 100.0, "seconds": 30.0, "deck": [] as Array[String], "cards": {}, "ash_earned": 10})
+	_check(cause.text.contains("左端"), "スクロールに追いつかれて負けた理由を伝える")
 	screen.queue_free()
 	var zukan: Zukan = ZUKAN.instantiate()
 	add_child(zukan)
@@ -810,7 +813,7 @@ func _run_fire_feel() -> void:
 	title.queue_free()
 
 
-## ルールの伝え方（0081）: 初めてのランの遊び方の1枚、負けた理由のヒント、ガチャを促す一文、PRAY の札。
+## ルールの伝え方（0198、0199）: 初回とタイトルの遊び方、負けた理由。
 func _run_how_to_play() -> void:
 	var mining: Mining = MINING.instantiate()
 	mining.show_intro = true
@@ -823,6 +826,9 @@ func _run_how_to_play() -> void:
 	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
 		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
 	_check(IntroSheet.LINES.any(func(line: String) -> bool: return line.contains("PRAY（Space）")), "the sheet tells how PRAY works")
+	var panel: PanelContainer = sheet.get_child(1).get_child(0)
+	_check(panel.get_combined_minimum_size().x <= 640.0 and panel.get_combined_minimum_size().y <= 360.0,
+		"遊び方の全行とボタンが基本の画面サイズに収まる")
 	var before := mining.time_left
 	mining._process(0.5)
 	_check(mining.time_left == before, "the run waits while the sheet is up")
@@ -869,6 +875,26 @@ func _run_how_to_play() -> void:
 	_check(title.get_node("%ZukanButton").global_position.y == title.get_node("%PlayButton").global_position.y,
 		"the book button lines up with PLAY")
 	_check(title.get_node("%VersionLabel").text == "", "the title shows no version when the build has none")
+	var play_started := [false]
+	title.play_pressed.connect(func() -> void: play_started[0] = true)
+	for seen in [false, true]:
+		MetaProgress.intro_seen = seen
+		title.get_node("%HelpButton").pressed.emit()
+		await get_tree().process_frame
+		var help := title.intro
+		_check(is_instance_valid(help) and help.start_button.text == "閉じる", "タイトルから遊び方を開ける")
+		title._process(0.0)
+		_check(title.get_node("%Scene").muted, "遊び方の表示中はタイトルの採掘音を止める")
+		if seen:
+			Input.parse_input_event(esc)
+		else:
+			help.start_button.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check(not is_instance_valid(help) and MetaProgress.intro_seen == seen and not play_started[0],
+			"閉じるか Esc でタイトルに戻り、初回の表示記録は変えない")
+		title._process(0.0)
+		_check(not title.get_node("%Scene").muted, "遊び方を閉じるとタイトルの採掘音が戻る")
 	title.queue_free()
 	MetaProgress.reset_progress()
 
