@@ -67,8 +67,8 @@ var _source_view: PrayZone
 var drag_preview: Control
 ## 入れ替えを断った知らせを帯に残しているか。枠のすき間や背景に出ても消さず、別の枠やカードに重ねるか出し直すまで残す（0128）。
 var _warning := false
-## 今の1枚で入ったカードの id（ホールドを暗くするかに使う）。入っていなければ ""。
-var _fresh := ""
+var _swap_count: Label
+var _swap_shake: Tween
 ## このフェーズで、あと何回ホールドとデッキを入れ替えられるか（#195）。
 var _swaps_left := 0
 ## 重ねている枠について、吹き出しと帯に出した中身（_slot_key）。枠の中身が変わったら吹き出しと帯を出し直す。
@@ -206,13 +206,13 @@ func show_run_results(result: Dictionary, ash_before: int, ash_after: int, to_sl
 
 
 ## 窓の下の帯の上にホールド・デッキ・捨てる枠を出す（出し直す）。levels は枠のカードの Lv（ホールドと捨てる枠も）、
-## held・discard はホールドと捨てる枠のカード（空きは ""）、fresh は今の1枚で入ったカード、swaps_left はこのフェーズに残る入れ替えの回数。
+## held・discard はホールドと捨てる枠のカード（空きは ""）、swaps_left は現在の残り、opening_swaps は窓を開いたときの残り（0175）。
 ## 重ねた枠は白い枠にする。
-func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: String, fresh: String, swaps_left: int) -> void:
+func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: String, swaps_left: int, opening_swaps: int) -> void:
 	if not deck_view:
 		_make_deck_row()
 	if _destination >= 0:
-		_apply_deck = show_deck.bind(deck, levels, held, discard, fresh, swaps_left)
+		_apply_deck = show_deck.bind(deck, levels, held, discard, swaps_left, opening_swaps)
 		if _from_level > 0:
 			levels = levels.duplicate()
 			levels[held if _destination == deck.size() else deck[_destination]] = _from_level
@@ -221,7 +221,6 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 			deck[_destination] = ""
 		else:
 			discard = ""
-	_fresh = fresh
 	_swaps_left = swaps_left
 	var one: Array[String] = [held]
 	hold_view.show_deck(one, levels)
@@ -230,8 +229,12 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 	discard_view.show_deck(one, levels)
 	if _change and _id_at(_changed_slot) != _changed_id:
 		_clear_change()
-	# 入れ替えを使い切り、引いて入ったカードもないときは、ホールドの枠を押せない見た目にする（空き枠とのやりとりはできる）。
-	hold_view.dimmed = _swaps_left <= 0 and _fresh == ""
+	_swap_count.text = "あと %d回" % swaps_left
+	if swaps_left <= 0:
+		_swap_count.add_theme_color_override("font_color", Hud.WARNING_COLOR)
+	else:
+		_swap_count.remove_theme_color_override("font_color")
+	hold_view.dimmed = opening_swaps <= 0
 	hold_view.queue_redraw()
 	# 重ねたまま枠の中身や入れ替えの残りが変わったら、吹き出しと帯を出し直す。
 	if _hovered >= 0 and _slot_key(_hovered) != _shown_key:
@@ -240,6 +243,19 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 
 func _make_deck_row() -> void:
 	hold_view = PrayZone.new().setup("ホールド", Color("214974b8"), true)
+	for i in 2:
+		var line := Label.new()
+		line.theme_type_variation = &"Note"
+		line.add_theme_font_size_override("font_size", 12)
+		line.mouse_filter = MOUSE_FILTER_IGNORE
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.size.x = hold_view.custom_minimum_size.x
+		line.position.y = PrayZone.TOP + CardView.SIZE.y + 6 + i * 18
+		hold_view.add_child(line)
+		if i == 0:
+			line.text = "入れ替え"
+		else:
+			_swap_count = line
 	deck_view = PrayZone.new().setup("デッキ", Color("695125b8"), false)
 	discard_view = PrayZone.new().setup("捨てる", Color("792d35b8"), true)
 	for part: Array in [[hold_view, "Hold"], [deck_view, "Deck"], [discard_view, "Discard"]]:
@@ -357,7 +373,7 @@ func _slot_key(slot: int) -> String:
 func _show_hold_info() -> void:
 	%InfoEffect.modulate.a = 1.0
 	var effect := "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps
-	# 引いて入ったカードがあればホールドは暗くしないが、使い切ったことは帯で伝える。
+	# この窓で使って 0 回になったときは暗くしないが、使い切ったことは帯で伝える（0175）。
 	if _swaps_left <= 0:
 		%InfoEffect.add_theme_font_size_override("font_size", 10)
 		effect = "このフェーズはもう入れ替えた。" + effect
@@ -369,6 +385,12 @@ func refuse_swap() -> void:
 	Audio.play(&"menu_select", 0.7)
 	_warning = true
 	_show_hold_info()
+	if _swap_shake and _swap_shake.is_valid():
+		_swap_shake.kill()
+	_swap_count.position.x = 0.0
+	_swap_shake = _swap_count.create_tween()
+	for offset: float in [Hud.DENY_SHAKE, -Hud.DENY_SHAKE, Hud.DENY_SHAKE / 2.0, 0.0]:
+		_swap_shake.tween_property(_swap_count, "position:x", offset, 0.05)
 
 
 ## ドラッグが終わったら、マウスの下の枠に合わせて吹き出しと帯を出し直す。
