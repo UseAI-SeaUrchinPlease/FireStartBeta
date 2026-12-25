@@ -868,6 +868,18 @@ func _run_how_to_play() -> void:
 		and title.get_node("%BestLabel").text == "最高フェーズ 4", "the title has no PRAY or ash and shows the best phase")
 	_check(title.get_node("%ZukanButton").global_position.y == title.get_node("%PlayButton").global_position.y,
 		"the book button lines up with PLAY")
+	var play: Button = title.get_node("%PlayButton")
+	var howto: Label = title.get_node("HowTo")
+	var play_note: Label = title.get_node("%PlayNote")
+	var play_label: Label = play.get_node("Column/PlayLabel")
+	var scene: TitleScene = title.get_node("%Scene")
+	var miner_top := scene.size.y - TitleScene.GROUND_ROWS * Board.CELL - TitleScene.MINER_SIZE.y - TitleScene.BOB
+	_check(play_note.text == "ゲームを始める" and play_note.is_visible_in_tree()
+		and play.get_global_rect().encloses(play_note.get_global_rect())
+		and play_label.text == "PLAY" and not play_label.get_global_rect().intersects(play_note.get_global_rect())
+		and play.get_global_rect().end.y <= howto.get_global_rect().position.y
+		and play.get_global_rect().end.y <= miner_top,
+		"PLAY の日本語の説明がボタンに収まり鉱夫と操作説明の帯より上にある")
 	_check(title.get_node("%VersionLabel").text == "", "the title shows no version when the build has none")
 	title.queue_free()
 	MetaProgress.reset_progress()
@@ -1539,22 +1551,32 @@ func _run_run_pray() -> void:
 	mining._magnet_wait = Cards.magnet_interval(given)
 	var hud: Hud = mining.get_node("%Hud")
 	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
-	# Space でも引けることを、ボタンの中の1段目にキーの札で示す（0149）。
+	# Space でも引けることを灰の数の右にキーの札で示す（0174）。
 	await get_tree().process_frame
 	var key_rect := hud.pray_key.get_global_rect()
-	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.y < hud._pray_price.get_global_rect().position.y
-		and (hud.pray_key.get_child(0) as Label).text == "Space", "the PRAY button shows the Space key tag above the price")
+	_check(hud.pray_button.get_global_rect().encloses(key_rect) and key_rect.position.x >= hud._pray_price.get_global_rect().end.x
+		and (hud.pray_key.get_child(0) as Label).text == "Space", "PRAY の値段の右に Space の札が収まる")
 	# 灰の絵は弾んで大きくなってもボタンの枠の中に収まる。赤い帯でボタンが 40px に縮んだときも（#276）。
 	var plus_shown := hud.pray_plus_button.visible
 	hud.pray_plus_button.show()
 	for band in [false, true]:
 		hud.shift_for_band(band)
 		await get_tree().process_frame
+		var note_rect := hud.pray_note.get_global_rect()
+		var title_label: Label = hud.pray_note.get_parent().get_child(0)
+		_check(hud.pray_note.text == "カードを引く" and hud.pray_note.is_visible_in_tree()
+			and hud.pray_button.get_global_rect().encloses(note_rect)
+			and not note_rect.intersects(title_label.get_global_rect())
+			and not note_rect.intersects(hud.pray_key.get_global_rect())
+			and not note_rect.intersects(hud._pray_price.get_global_rect())
+			and not note_rect.intersects(hud.pray_ash.get_global_rect()),
+			"PRAY の説明 %s が英語 %s・Space %s・値段 %s と重ならない (赤い帯 %s)" % [note_rect, title_label.get_global_rect(), hud.pray_key.get_global_rect(), hud._pray_price.get_global_rect(), band])
 		for pair in [[hud.pray_button, hud.pray_ash], [hud.pray_plus_button, hud._plus_price]]:
 			var icon: TextureRect = pair[1].icon_rect
 			var bounced := icon.size * AshCount.BOUNCE
 			var grown := Rect2(icon.get_global_rect().get_center() - bounced / 2.0, bounced)
 			_check(pair[0].get_global_rect().encloses(grown), "the bouncing ash icon stays inside the PRAY button (band %s)" % band)
+			_check(not grown.intersects(note_rect), "弾んだ灰の絵が PRAY の説明と重ならない (赤い帯 %s)" % band)
 	hud.shift_for_band(false)
 	hud.pray_plus_button.visible = plus_shown
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
@@ -3413,6 +3435,10 @@ func _run_pray_layout() -> void:
 	for b: Button in [button, plus]:
 		var column: VBoxContainer = b.get_child(0)
 		_check(column.get_combined_minimum_size().x <= b.size.x, "PRAY rows fit with four digits and the guarantee label (%s)" % column.get_combined_minimum_size())
+	_check(button.get_global_rect().encloses(hud.pray_key.get_global_rect())
+		and not hud.pray_key.get_global_rect().intersects(hud._pray_price.get_global_rect())
+		and not hud.pray_ash.get_global_rect().intersects(hud._pray_price.get_global_rect()),
+		"灰が4桁でも Space の札と数字が重ならない")
 	var slots: Array[String] = [""]
 	hud.show_deck(slots, {})
 	var origin := button.position
@@ -3437,7 +3463,8 @@ func _run_pray_layout() -> void:
 		_check(gain.get_rect().end.y == button.position.y - 4.0
 			and gain.get_global_rect().get_center().x == hud.pray_ash.get_global_rect().get_center().x
 			and Rect2(Vector2.ZERO, hud.size).encloses(gain.get_rect())
-			and not gain.get_rect().intersects(text_rect),
+			and not gain.get_rect().intersects(text_rect)
+			and not gain.get_global_rect().intersects(hud.pray_note.get_global_rect()),
 			"ash %s floats above the ash count in PRAY %s on screen %s clear of heat %s" % [gain.get_rect(), button.get_rect(), hud.size, text_rect])
 	slots.resize(13)
 	hud.show_deck(slots, {})
