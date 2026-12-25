@@ -3099,6 +3099,7 @@ func _run_cards() -> void:
 	_run_push()
 	_run_rush()
 	_run_range_outline()
+	_run_cursor_hold()
 	_run_freeze()
 	_run_warning()
 	_run_autopause()
@@ -3164,6 +3165,70 @@ func _run_range_outline() -> void:
 	mining.step(0.01, Vector2.ZERO, at)
 	_check(not effects.outline.is_empty() and effects.range_outline == Effects.perimeter([at]), "during a drill rush both frames show")
 	mining.queue_free()
+
+
+## マウスを止めている間は、スクロールしても同じマスを掘る（0177）。
+func _run_cursor_hold() -> void:
+	var seconds := Rules.dig_seconds.duplicate()
+	Rules.dig_seconds[Rules.Block.DIAMOND] = 1.2
+	Rules.dig_seconds[Rules.Block.HARD] = 10.0
+	Rules.base_scroll_speed = 24.0
+	for block: Rules.Block in [Rules.Block.DIAMOND, Rules.Block.HARD]:
+		var mining := _start()
+		_wall(mining, [])
+		mining.time_left = 100.0
+		var board := mining._board
+		var at := Vector2i(12, 0)
+		var neighbor := at + Vector2i.RIGHT
+		board._columns[at.x][at.y] = block
+		board._columns[neighbor.x][neighbor.y] = Rules.Block.HARD
+		var mouse := board.to_global(Vector2(at * Board.CELL) + Vector2(30, 16))
+		for i in ceili(board.dig_seconds(block) / 0.1) + 1:
+			mining.step(0.1, Vector2.ZERO, mining._hovered_cell(mouse))
+		_check(mining.scroll_x > 0.0 and board.cell_of(board.to_local(mouse)) != at
+			and board.block_at(at) == Rules.Block.EMPTY and board.progress_at(neighbor) == 0.0
+			and mining._last_hovered == at and _result.is_empty(), "マウスを止めたままダイヤ・硬いブロックを掘りきれる")
+		_check(mining._effects.range_outline == Effects.perimeter([at]) and mining._effects.origin == board.position,
+			"採掘範囲の線は流れたマスに残る")
+		var moved := mouse + Vector2.RIGHT
+		var next := board.cell_of(board.to_local(moved))
+		board._columns[next.x][next.y] = Rules.Block.HARD
+		mining.step(0.1, Vector2.ZERO, mining._hovered_cell(moved))
+		_check(mining._last_hovered == next and board.progress_at(next) > 0.0, "1px 動かすとすぐマウスの下を掘る")
+		mining.queue_free()
+
+	var mining := _start({"drill": 1})
+	_wall(mining, [])
+	var board := mining._board
+	var at := Vector2i(2, 0)
+	var mouse := board.to_global((Vector2(at) + Vector2(0.5, 0.5)) * Board.CELL)
+	mining._drill_left = 100.0
+	mining.step(0.1, Vector2.ZERO, mining._hovered_cell(mouse))
+	mining.scroll_x = (at.x + 1) * Board.CELL - 1
+	board.scroll_to(mining.scroll_x, mining._view_width())
+	mining.step(0.01, Vector2.ZERO, mining._hovered_cell(mouse))
+	_check(mining._last_hovered == at and mining._effects.range_outline == Effects.perimeter([at])
+		and not mining._effects.outline.is_empty()
+		and mining._effects.outline.all(func(rect: Rect2) -> bool: return rect.position == Vector2(at * Board.CELL)),
+		"左端に一部でも残るマスは保持し、両方の枠も一緒に流す")
+	mining.scroll_x += 1.0
+	board.scroll_to(mining.scroll_x, mining._view_width())
+	var next := board.cell_of(board.to_local(mouse))
+	var between := at + Vector2i.RIGHT
+	board._columns[between.x][between.y] = Rules.Block.HARD
+	board._columns[next.x][next.y] = Rules.Block.HARD
+	mining.step(0.1, Vector2.ZERO, mining._hovered_cell(mouse))
+	_check(board.block_at(next) == Rules.Block.EMPTY and board.block_at(between) == Rules.Block.HARD,
+		"左端から出たら狙い直し、ドリルで間のマスを壊さない")
+	_check(mining._effects.range_outline == Effects.perimeter([next])
+		and not mining._effects.outline.is_empty()
+		and mining._effects.outline.all(func(rect: Rect2) -> bool: return rect.position == Vector2(next * Board.CELL)),
+		"採掘範囲とドリルラッシュの枠は狙い直したマスに出る")
+	mining.step(0.1, Vector2.ZERO, mining._hovered_cell(Vector2(mouse.x, Mining.BOARD_TOP - 1)))
+	_check(mining._effects.range_outline.is_empty() and mining._effects.outline.is_empty(), "HUD の上ではどちらの枠も消える")
+	mining.queue_free()
+	Rules.dig_seconds = seconds
+	Rules.base_scroll_speed = 0.0
 
 
 ## rects が cells の形の内側の太さ RANGE_WIDTH の帯をちょうど1回ずつ塗るか（外周の辺だけで、重なりも穴もない）。

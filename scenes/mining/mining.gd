@@ -147,6 +147,8 @@ var _magnet_wait := 0.0
 var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
+## スクロールとマウス自体の移動を見分けるため、前のフレームの画面上の位置を控える（0177）。
+var _last_mouse := Vector2.INF
 var _ember_time := 0.0
 @onready var _ember: Node2D = $Ui/Ember
 @onready var _dark: ColorRect = $Ui/Dark
@@ -533,14 +535,17 @@ func _process(delta: float) -> void:
 	if is_instance_valid(intro):
 		_hud.set_pray_hint(false)
 		return
+	var hovered := _hovered_cell(get_viewport().get_mouse_position())
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
-	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
+	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), hovered)
 	_update_pray_hint()
 
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and is_node_ready():
+		_last_mouse = Vector2.INF
+		_last_hovered = NO_CELL
 		_hud.set_pray_hint(false)
 	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
@@ -909,6 +914,7 @@ func _erupt() -> void:
 
 ## 追いつかれから戻る: 画面を戻してキャラを左から3マス目にし、周りの列の足場を消し、少しスクロールを止める。
 func _revive_caught() -> void:
+	_last_hovered = NO_CELL
 	scroll_x = maxf(0.0, _player.position.x - Board.CELL * 3.0)
 	var column := floori(_player.position.x / Board.CELL)
 	for x in range(column - 1, column + 4):
@@ -948,10 +954,20 @@ func _revived() -> void:
 	_announce("phoenix")
 
 
-func _hovered_cell() -> Vector2i:
-	var mouse := get_viewport().get_mouse_position()
-	if mouse.y < BOARD_TOP:
+func _hovered_cell(mouse: Vector2) -> Vector2i:
+	var moved := mouse != _last_mouse
+	_last_mouse = mouse
+	if mouse.y < BOARD_TOP or mouse.y >= BOARD_TOP + ColumnGenerator.ROWS * Board.CELL \
+			or not get_viewport_rect().has_point(mouse):
 		return NO_CELL
+	# マウスを止めている間は、前のマスを盤面と一緒に流す。空きマスでも同じ。
+	if _last_hovered != NO_CELL:
+		var left := _last_hovered.x * Board.CELL
+		if left + Board.CELL <= scroll_x or left >= scroll_x + _view_width():
+			# 画面外から狙い直すとき、ドリルで間のマスを一気に壊さない。
+			_last_hovered = NO_CELL
+		elif not moved:
+			return _last_hovered
 	return _board.cell_of(_board.to_local(mouse))
 
 
