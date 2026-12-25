@@ -465,7 +465,7 @@ func _move(from: int, to: int) -> void:
 	if from == to or a == "":
 		return
 	var hold := deck.size()
-	var counted := b != "" and a != _fresh and b != _fresh and ((from == hold and to < hold) or (to == hold and from < hold))
+	var counted := Rules.counts_hold_swap(from, to, hold, a, b, _fresh)
 	if counted and swaps_left <= 0:
 		if is_instance_valid(pray_window):
 			pray_window.refuse_swap()

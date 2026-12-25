@@ -239,9 +239,9 @@ func show_deck(deck: Array[String], levels: Dictionary, held: String, discard: S
 
 
 func _make_deck_row() -> void:
-	hold_view = PrayZone.new().setup("ホールド", Color("214974b8"), true)
-	deck_view = PrayZone.new().setup("デッキ", Color("695125b8"), false)
-	discard_view = PrayZone.new().setup("捨てる", Color("792d35b8"), true)
+	hold_view = PrayZone.new().setup("ホールド", Color("30465c"), PrayZone.Kind.HOLD)
+	deck_view = PrayZone.new().setup("デッキ", Color("544833"), PrayZone.Kind.DECK)
+	discard_view = PrayZone.new().setup("捨てる", Color("603632"), PrayZone.Kind.DISCARD)
 	for part: Array in [[hold_view, "Hold"], [deck_view, "Deck"], [discard_view, "Discard"]]:
 		var view: PrayZone = part[0]
 		view.name = part[1]
@@ -378,6 +378,8 @@ func _notification(what: int) -> void:
 	_dragging = false
 	_source_view.lifted = -1
 	_source_view = null
+	for view: PrayZone in [hold_view, deck_view, discard_view]:
+		view.show_drop_slots([])
 	drag_preview = null
 	if not %ResultLayer.visible or closeup:
 		return
@@ -413,6 +415,7 @@ func _drag_from(at: Vector2, view: PrayZone) -> Variant:
 		tip.hide()
 		_source_view = view
 		view.lifted = view.slot_at(at)
+		_show_drop_targets(slot)
 		var rect := view.slot_rect(view.lifted)
 		var id := _id_at(slot)
 		var card := CardView.new().setup(Cards.find(id), view.levels.get(id, 1))
@@ -425,6 +428,18 @@ func _drag_from(at: Vector2, view: PrayZone) -> Variant:
 		drag_preview.add_child(card)
 		view.set_drag_preview(drag_preview)
 	return {"slot": slot}
+
+
+## 回数を使い切った入れ替えは光らせない。ドロップ自体は受け、今までどおり Mining が断って帯に知らせる。
+func _show_drop_targets(from: int) -> void:
+	var hold := deck_view.deck.size()
+	for view: PrayZone in [hold_view, deck_view, discard_view]:
+		var slots: Array[int] = []
+		for i in view.deck.size():
+			var to := _base(view) + i
+			if to != from and (_swaps_left > 0 or not Rules.counts_hold_swap(from, to, hold, _id_at(from), _id_at(to), _fresh)):
+				slots.append(i)
+		view.show_drop_slots(slots)
 
 
 func _can_drop(at: Vector2, data: Variant, view: PrayZone) -> bool:
