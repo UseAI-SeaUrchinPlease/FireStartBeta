@@ -329,7 +329,7 @@ static func describe(id: String, lv: int) -> String:
 		"wind":
 			return "スクロール速度 -%d%%" % roundi(100.0 * (1.0 - scroll_rate(only)))
 		"ash":
-			return "獲得する灰 +%d%%" % (10 * n_level(only, id))
+			return "クリア時の灰 +%d%%（Lv%dで+%d%%）" % [10 * n_level(only, id), MAX_LEVEL, 10 * n_level({id: MAX_LEVEL}, id)]
 		"bless":
 			return "ブロックを壊した時、温度が%d倍上がる" % pieces(only)
 		"spark":
@@ -341,7 +341,7 @@ static func describe(id: String, lv: int) -> String:
 		"chain":
 			return "隣の同じブロックを%d%%で連鎖して掘る" % (10 * lv)
 		"ashr":
-			return "獲得する灰 +%d%%" % (25 * lv)
+			return "クリア時の灰 +%d%%（Lv%dで+%d%%）" % [25 * lv, MAX_LEVEL, 25 * MAX_LEVEL]
 		"blast":
 			return "%d%%で周囲3×3を一斉に破壊" % (5 * lv)
 		"pierce":

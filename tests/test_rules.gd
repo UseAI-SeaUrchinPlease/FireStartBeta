@@ -128,6 +128,10 @@ func _init() -> void:
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
 	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.45), "both ash cards add up, and only the N one got stronger")
+	# 灰拾いと灰の恵みは今の増加率と Lv5 の増加率で伸びの違いを伝える（0192）。
+	for lv in range(1, Cards.MAX_LEVEL + 1):
+		_check(Cards.describe("ash", lv) == "クリア時の灰 +%d%%（Lv5で+60%%）" % (10 * (lv + 1)), "灰拾いの説明に現在とLv5の増加率が出る")
+		_check(Cards.describe("ashr", lv) == "クリア時の灰 +%d%%（Lv5で+125%%）" % (25 * lv), "灰の恵みの説明に現在とLv5の増加率が出る")
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
