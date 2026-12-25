@@ -14,6 +14,7 @@ var _result: Dictionary = {}
 
 
 func _ready() -> void:
+	await _run_text_wrap()
 	# 仮決めの数値を直してもテストが壊れないように固定値を入れる。
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
@@ -36,6 +37,77 @@ func _ready() -> void:
 	if _failures == 0:
 		print("test_mining: OK")
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## 全カードの全 Lv を実際の吹き出しと大写しの幅・字体で折り返す（0171）。
+func _run_text_wrap() -> void:
+	var tip := CardTip.new()
+	add_child(tip)
+	for card in Cards.ALL:
+		for lv in range(1, Cards.MAX_LEVEL + 1):
+			tip.show_card(card.id, lv, Rect2(0, 0, 10, 10))
+			var column := CardCloseup._make_text({"id": card.id, "level": lv}, CardCloseup.TEXT_WIDTH)
+			add_child(column)
+			column.size.x = CardCloseup.TEXT_WIDTH
+			var effect: RichTextLabel = column.get_child(2)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_check(tip._effect.size.x >= CardTip.WIDTH and effect.size.x == CardCloseup.TEXT_WIDTH, "実際の説明欄の幅")
+			_check(not TextWrap.has_orphan(tip._effect), "吹き出しの折り返し %s Lv%d" % [card.id, lv])
+			_check(not TextWrap.has_orphan(effect), "大写しの折り返し %s Lv%d" % [card.id, lv])
+			_check(tip._effect.text == Cards.rich_text(Cards.describe(card.id, lv), CardTip.ICON_SIZE)
+				and effect.text == Cards.rich_text(Cards.describe(card.id, lv), 20), "折り返しても文と絵が変わらない")
+			column.free()
+	tip.free()
+
+	# 句読点・% だけの最後の行も直し、幅や文が変われば元の余白に戻す。
+	for label: Control in [Label.new(), RichTextLabel.new()]:
+		add_child(label)
+		label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		if label is RichTextLabel:
+			label.scroll_active = false
+		label.size = Vector2(64, 100)
+		for value: String in ["あいうえ。", "あいうえ%"]:
+			label.text = value
+			# % の字幅は小さいが、4文字で幅を使い切ると次の行に残る。
+			_check(TextWrap.has_orphan(label), "修正前は最後の行が1文字")
+			TextWrap.set_text(label, value)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_check(not TextWrap.has_orphan(label) and label.get_line_count() == 2, "同じ行数で折り直す")
+			label.size.x = 96
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_check(label.get_line_count() == 1 and not label.has_theme_stylebox_override("normal"), "幅が広がれば元の余白に戻る")
+			label.size.x = 64
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_check(not TextWrap.has_orphan(label), "幅が狭まっても折り直す")
+			TextWrap.set_text(label, "短い文")
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_check(not label.has_theme_stylebox_override("normal"), "短い文に替えれば元の余白に戻る")
+		label.free()
+
+	var tuning := TuningPanel.new()
+	add_child(tuning)
+	tuning.open()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for changed: bool in [false, true]:
+		if changed:
+			Tuning.set_value("player_speed", Rules.player_speed + 5.0)
+			tuning._refresh()
+			await get_tree().process_frame
+			await get_tree().process_frame
+		for key: String in tuning.rows:
+			var note: Label = tuning.rows[key].note
+			_check(note.size.x > 0 and note.get_visible_line_count() == note.get_line_count()
+				and not TextWrap.has_orphan(note), "数値設定の注記 " + key)
+	Tuning.reset("player_speed")
+	tuning.close()
+	tuning.free()
+	Tuning.defaults.clear()
 
 
 ## 既存のテストは温度 0 のまま着火後から始める。
@@ -1434,9 +1506,11 @@ func _run_flight() -> void:
 	var band: Label = pray.get_node("%InfoEffect")
 	var bottom: Control = pray.get_node("%Bottom")
 	var idle_rects := []
-	for state in ["idle", "hold", "refuse"]:
+	for state in ["idle", "hold", "discard", "refuse"]:
 		if state == "hold":
 			pray._hover_slot(10)
+		elif state == "discard":
+			pray._hover_slot(11)
 		elif state == "refuse":
 			pray.show_deck(ten, {"phoenix": 3}, "", "", "", 0)
 			pray.refuse_swap()
@@ -1448,10 +1522,13 @@ func _run_flight() -> void:
 		if state == "idle":
 			idle_rects = rects
 			_check(band.text == "カードはドラッグで動かせる", "idle drag hint")
+		elif state == "discard":
+			_check(band.text == "捨てる枠：ここに残したカードは、窓を閉じるか「もう一度」で捨てる", "捨てる枠の説明")
 		else:
 			var warning := "このフェーズはもう入れ替えた。" if state == "refuse" else ""
 			_check(band.text == "ホールド：" + warning + "デッキに入れずに1枚取っておける。デッキのカードとの入れ替えは1フェーズに%d回" % Rules.hold_swaps, state + " explanation")
 		_check(rects == idle_rects, state + " keeps all zones fixed")
+		_check(not TextWrap.has_orphan(band), state + " 帯の折り返し")
 		for rect: Rect2 in rects:
 			_check(screen.encloses(rect) and rect.end.y <= bottom.global_position.y, state + " zones above bar")
 		for i in ten.size():

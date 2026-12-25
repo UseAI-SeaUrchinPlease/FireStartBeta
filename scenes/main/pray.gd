@@ -331,7 +331,7 @@ func _show_slot_info(slot: int) -> void:
 	_warning = false
 	var hint := (_destination >= 0 or deck_view != null) and (slot < 0 or slot < deck_view.deck.size())
 	%InfoEffect.remove_theme_font_size_override("font_size")
-	%InfoEffect.text = "カードはドラッグで動かせる" if hint else ""
+	TextWrap.set_text(%InfoEffect, "カードはドラッグで動かせる" if hint else "")
 	%InfoEffect.modulate.a = 0.6 if hint else 1.0
 	if slot < 0 or closeup:
 		return
@@ -344,7 +344,7 @@ func _show_slot_info(slot: int) -> void:
 	if slot == deck_view.deck.size():
 		_show_hold_info()
 	elif slot > deck_view.deck.size():
-		%InfoEffect.text = "捨てる枠：ここに残したカードは、窓を閉じるか「もう一度」で捨てる"
+		TextWrap.set_text(%InfoEffect, "捨てる枠：ここに残したカードは、窓を閉じるか「もう一度」で捨てる")
 
 
 ## 吹き出しと帯に出す中身が変わったかを見るための、枠のカード・Lv・入れ替えを使い切ったか。
@@ -361,7 +361,7 @@ func _show_hold_info() -> void:
 	if _swaps_left <= 0:
 		%InfoEffect.add_theme_font_size_override("font_size", 10)
 		effect = "このフェーズはもう入れ替えた。" + effect
-	%InfoEffect.text = "ホールド：" + effect
+	TextWrap.set_text(%InfoEffect, "ホールド：" + effect)
 
 
 ## 入れ替えを使い切ったので、落としたカードを元の枠に戻した（Mining が呼ぶ）。帯で知らせ、低い音で断る。

@@ -256,7 +256,7 @@ func _refresh() -> void:
 		var note: String = check if check != "" else parts.row.get("note", "")
 		if changed and check == "":
 			note = "初期値 %s。%s" % [Tuning.format(Tuning.defaults[key]), note]
-		parts.note.text = note
+		TextWrap.set_text(parts.note, note)
 		parts.note.add_theme_color_override("font_color", CHECK_COLOR if check != "" else NOTE_COLOR)
 	_refreshing = false
 
