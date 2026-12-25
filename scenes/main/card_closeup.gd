@@ -32,11 +32,6 @@ const BURST_SECONDS := INTRO_SECONDS - ARRIVE_SECONDS
 const TEXT_WIDTH := 320.0
 const TEXT_GAP := 32.0
 const TEXT_MARGIN := 16.0
-## 後ろの光: 回る光線の数と長さ、丸い光の大きさ。
-const RAY_COUNT := 12
-const RAY_FROM := 90.0
-const RAY_TO := 260.0
-const HALO_RADIUS := 150.0
 
 ## 大写しにする引いた結果（{id, rarity, level, new, refund}）。
 var drawn: Dictionary
@@ -55,7 +50,7 @@ var _gloss_repeat: Tween
 var _arrived := false
 var _burst: PrayBurst
 var _glow := 0.0
-var _spin := 0.0
+var _time := 0.0
 
 
 func setup(new_draw: Dictionary, from: Control = null, target := Rect2(), from_level := 0) -> CardCloseup:
@@ -170,8 +165,14 @@ func _ready() -> void:
 	_intro.chain().tween_callback(_show_text)
 
 
+func _sync_burst() -> void:
+	if is_instance_valid(_burst):
+		_burst.position = _holder.position + _holder.pivot_offset
+
+
 func _process(delta: float) -> void:
-	_spin += delta * 0.5
+	_sync_burst()
+	_time += delta
 	_halo.queue_redraw()
 	_place_stamp()
 
@@ -260,8 +261,13 @@ func _finish() -> void:
 func _start_burst() -> void:
 	_arrived = true
 	card.shine()
-	_burst = PrayBurst.new().setup(PrayBurst.Mode.BURST, Pray.RARITY_COLORS[drawn.rarity], true)
-	_burst.position = _holder.position + _holder.pivot_offset
+	# N・R は弱いぼかした光だけにし、出た瞬間の光は出さない。
+	if drawn.rarity in ["N", "R"]:
+		return
+	_burst = PrayBurst.new().setup(PrayBurst.Mode.BURST, Pray.RARITY_COLORS[drawn.rarity], drawn.rarity)
+	_sync_burst()
+	# Tween が _process のあとにカードを動かしたフレームも、描く前に位置を合わせる。
+	_holder.item_rect_changed.connect(_sync_burst)
 	_burst.scale = Vector2.ONE * CARD_SCALE
 	add_child(_burst)
 	move_child(_burst, _holder.get_index())
@@ -294,18 +300,10 @@ func _text_left() -> float:
 	return card_left() + CardView.SIZE.x * CARD_SCALE + TEXT_GAP
 
 
-## カードの後ろの丸い光と、ゆっくり回る光線（レア度の色）。
+## カードの後ろの丸い光と、伸び縮みする光線（レア度の色）。
 func _draw_halo() -> void:
 	if _glow <= 0.0:
 		return
 	var color: Color = Pray.RARITY_COLORS[drawn.rarity]
 	var center := _holder.position + _holder.pivot_offset
-	for ring: Array in [[HALO_RADIUS, 0.12], [HALO_RADIUS * 0.7, 0.18]]:
-		var halo := color
-		halo.a = ring[1] * _glow
-		_halo.draw_circle(center, ring[0], halo)
-	var ray := color
-	ray.a = 0.22 * _glow
-	for i in RAY_COUNT:
-		var direction := Vector2.from_angle(TAU * i / RAY_COUNT + _spin)
-		_halo.draw_line(center + direction * RAY_FROM, center + direction * RAY_TO, ray, 8.0)
+	PrayBurst.draw_aura(_halo, center, drawn.rarity, color, _glow, _time, CardView.SIZE.x * CARD_SCALE / 2.0 + TEXT_GAP)
