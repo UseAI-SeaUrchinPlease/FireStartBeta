@@ -2133,7 +2133,31 @@ func _run_card_art() -> void:
 	pray.queue_free()
 	MetaProgress.reset_progress()
 	_run_card_gloss()
+	await _run_pray_glow()
 	await _run_closeup()
+
+
+func _run_pray_glow() -> void:
+	for id in ["mspd", "bless", "blast", "drill"]:
+		var rarity: String = Cards.find(id).rarity
+		var zoom := CardCloseup.new().setup({"id": id, "rarity": rarity, "level": 1, "new": true})
+		add_child(zoom)
+		zoom._intro.pause()
+		zoom._intro.custom_step(CardCloseup.SLIDE_AT)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		zoom._intro.custom_step(CardCloseup.SLIDE_SECONDS / 2.0)
+		var halo := zoom._halo.material as ShaderMaterial
+		var shader := preload("res://scenes/main/pray_glow.gdshader")
+		_check(halo != null and halo.shader == shader, rarity + " uses the pixel glow shader")
+		if rarity in ["SR", "SSR"]:
+			var burst := zoom._burst
+			_check(is_instance_valid(burst) and burst.material is ShaderMaterial and burst.material.shader == shader, rarity + " uses the burst shader")
+			_check(is_instance_valid(burst) and burst.position.is_equal_approx(zoom._holder.position + zoom._holder.pivot_offset), rarity + " burst follows the sliding card")
+		else:
+			_check(zoom._burst == null and halo != null and halo.get_shader_parameter("rays") == Vector4.ZERO
+				and halo.get_shader_parameter("inner") == Vector4.ZERO, rarity + " has no rays")
+		zoom.free()
 
 
 ## SR・SSR の光沢: カードの形の中に光を走らせ、大写しと図鑑で使う（#224、0145）。
