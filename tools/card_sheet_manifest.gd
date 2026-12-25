@@ -6,6 +6,7 @@ extends RefCounted
 const SHEET := "res://docs/cards.png"
 const MANIFEST := "res://docs/cards_sheet.txt"
 const ICON := "res://images/cards/icon_%s.png"
+const ICON60 := "res://images/cards/icon60_%s.png"
 const FRAME := "res://images/cards/frame_%s.png"
 const CARD_VIEW := "res://scenes/main/card_view.gd"
 
@@ -30,7 +31,7 @@ static func text() -> String:
 	for rarity in Gacha.RARITY_ORDER:
 		lines.append("frame_%s\t%s" % [rarity, FileAccess.get_md5(FRAME % rarity)])
 	for card in ordered():
-		lines.append("%s\t%s\t%s\t%s" % [card.id, card.rarity, card.name, FileAccess.get_md5(ICON % card.id)])
+		lines.append("%s\t%s\t%s\t%s\t%s" % [card.id, card.rarity, card.name, FileAccess.get_md5(ICON % card.id), FileAccess.get_md5(ICON60 % card.id)])
 	return "\n".join(lines) + "\n"
 
 

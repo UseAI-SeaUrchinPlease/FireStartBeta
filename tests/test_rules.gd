@@ -505,6 +505,9 @@ func _run_card_table() -> void:
 			var parts := icon.get_basename().split("_")
 			_check(FileAccess.file_exists("res://art_src/cards/icons/" + icon) and parts[1] == card.rarity and parts[2] == card.id,
 				"%s's icon file matches its rarity and id" % card.id)
+		elif icon.ends_with(".gd"):
+			_check(icon == "make_icon_%s.gd" % card.id and FileAccess.file_exists("res://tools/icons/" + icon),
+				"%s has its own icon drawing script" % card.id)
 		else:
 			var drawn := Array(DirAccess.get_files_at("res://art_src/cards/icons")).any(func(file: String) -> bool: return file.ends_with("_%s.png" % card.id))
 			_check(icon.begins_with("未着") and not drawn, "%s borrows an icon only while its art has not come" % card.id)

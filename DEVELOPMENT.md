@@ -186,7 +186,7 @@
 
 - 基準解像度 640×360。上に焚き火と HUD、下に 32px のマスを縦6段（幅 640px で横20列が見える。ウィンドウが横に広いと増え、急スクロールと氷結とダイヤの雨は全部見えている列で、磁石は少しでも見えている列で数える。[0108](docs/decisions/0108-磁石とダイヤの雨は画面の幅から列を数える.md)）
 - 盤面のブロック・キャラは届いたドット絵（`images/`）。ブロックはマスいっぱい、キャラは 16×30。焚き火へ飛ぶ粒は、壊したブロックの絵の色の 3px の片 24 個（カード「火の粉」はオレンジの 9 片）で、炎より手前に描く（[0088](docs/decisions/0088-焚き火へ飛ぶ粒は3pxの片に砕いて弧で流れ込ませる.md)）。採掘中は白の薄い四角を重ねる。（[0046](docs/decisions/0046-盤面のブロックとキャラと飛ぶ粒を届いたドット絵にする.md)）
-- カードは届いた枠とアイコンの絵で、1ドット = 1px の 80×136。名前と Lv は下の暗い場所に書く。マウスのホバーで白い枠（[0061](docs/decisions/0061-カードは届いた枠とアイコンの絵で出しPRAYの結果は画面いっぱいの窓に出す.md)、0058）
+- カードは 80×136。枠の (8,18) にある 64×64 の窓にレア度の色の台（不透明度 30%、仮）を敷き、(9,19) にふち込み 62×62 の絵を置く。未発見なら台を省き（仮）、黒い影絵を出す。名前と Lv は y=98 から。長い名前は縮める（[0173](docs/decisions/0173-カードの窓を広げレア度の色の台に大きいアイコンを置く.md)）。マウスのホバーで白い枠（[0061](docs/decisions/0061-カードは届いた枠とアイコンの絵で出しPRAYの結果は画面いっぱいの窓に出す.md)、0058）
 - 鉱夫はつるはしを持ち、掘っている間は振り下ろす。振りは角度を補間せずコマで切り替える: 1回 0.32秒で、振りかぶって止める（−35°、0.12秒）→ 打ち下ろしの途中（30°、0.04秒）→ 当たった形で止める（95°、0.10秒）→ 戻りの途中（30°、0.06秒）（[0104](docs/decisions/0104-つるはしは振りかぶりと打ち下ろしをコマで切り替えて振る.md)）。つるはしは絵だけで当たり判定は変えない（[0069](docs/decisions/0069-鉱夫につるはしを持たせ掘っている間は振り下ろす.md)）。タイトルの鉱夫も持つ（[0089](docs/decisions/0089-タイトルの鉱夫は右へ歩きながら積んだブロックを掘って壊す.md)）
 - 上の領域（y 0〜168）には坑道の景色を3枚の層で流す。奥の岩壁（盤面の速さの 0.2倍）、天井と床の岩と吊るしたランタン（0.5倍）、手前の鍾乳石（0.8倍）。どの層も繰り返せる絵（`images/run_bg_*.png`、`tools/make_run_background.gd` で作る）で、`scroll_x` に合わせるので盤面が止まれば止まる。床の面は焚き火の土台の下端（y 132）にそろえ、焚き火の後ろの岩壁は暖色の段々の輪でほのかに照らす（流さない）。フェーズで景色を変えるかは未決（[0150](docs/decisions/0150-ラン画面の上に坑道の景色を3枚の層で流す.md)）
 - ランタンの本体の明るさと周りの灯りの濃さは元の 75%（鎖と鉄枠はそのまま）。盤面の後ろ（y 168〜360）には奥の岩壁と同じ色・網点・結晶の岩壁を上下を暗くせずに描き、上の3層より手前で焚き火の灯りを隠す。盤面と同じ速さ（1.0倍）で流れ、盤面と一緒に止まる。岩壁の明るさは 80%、空きマスの塗りの不透明度は 0.4。明るさと不透明度は仮（[0165](docs/decisions/0165-ランタンを暗くし盤面の後ろに岩壁を流す.md)）
@@ -232,7 +232,7 @@ res://
 │   ├── fonts/
 │   ├── bgm/       BGM の wav（届いた曲。QOA に圧縮して取り込み、ゲームオーバーの曲のほかは繰り返す）
 │   └── sounds/    効果音の wav（tools/make_sounds.gd で作る）
-├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd、ember.png（火種のブロックの仮の絵。石の絵を熾火の色に塗り替える。[0132](docs/decisions/0132-ランは火種のブロックを掘って焚き火に火をつけてから始める.md)）は tools/make_ember_block.gd、hard.png（硬いブロック。黒い岩の塊をひび割れで区切った 16×16 ドット。[0138](docs/decisions/0138-盤面に掘るのに10秒かかる硬いブロックを足す.md)）は tools/make_hard_block.gd で描く。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/（カードの枠とアイコン）は art_src/ の届いた絵から tools/make_card_art.gd で作る。cards/back.png（80×136、カードの裏。輪の中の炎）は tools/make_card_back.gd で描く（[0142](docs/decisions/0142-PRAYで引いたら裏向きのカードを震わせてからめくる.md)）。砕きの5枚は tools/make_crush_icons.gd で石砕きのハンマーの後ろに素材のブロックを、素材の明るさのまま置く（[0136](docs/decisions/0136-砕きの5枚はハンマーの後ろに素材のブロックを置いた絵にする.md)、[0143](docs/decisions/0143-砕きのアイコンのブロックは暗くせず素材の明るさのままにする.md)）。銅・金の目利きは tools/make_copper_icon.gd で石の目利きの絵をそれぞれ銅・金の色に塗り替える（0131、0146）
+├── images/        ドット絵の素材。届いたものは 1000×1000 の真ん中に描かれていて、範囲を切り出して使う。campfire.png（160×64）は tools/make_campfire.gd、logo.png（192×68）は tools/make_logo.gd、pickaxe.png（12×12）は tools/make_pickaxe.gd、meteor.png（12×12）は tools/make_meteor.gd、ember.png（火種のブロックの仮の絵。石の絵を熾火の色に塗り替える。[0132](docs/decisions/0132-ランは火種のブロックを掘って焚き火に火をつけてから始める.md)）は tools/make_ember_block.gd、hard.png（硬いブロック。黒い岩の塊をひび割れで区切った 16×16 ドット。[0138](docs/decisions/0138-盤面に掘るのに10秒かかる硬いブロックを足す.md)）は tools/make_hard_block.gd で描く。ash.png（30×30）は art_src/ の届いた絵から tools/make_ash_icon.gd で作る。cards/ の icon60_<id>.png は tools/make_card_icons60.gd で作る。枠と小さい表示用の原画（30×30）は art_src/ の届いた絵から tools/make_card_art.gd で作る。cards/back.png（80×136、カードの裏。輪の中の炎）は tools/make_card_back.gd で描く（[0142](docs/decisions/0142-PRAYで引いたら裏向きのカードを震わせてからめくる.md)）。砕きの5枚は tools/make_crush_icons.gd で石砕きのハンマーの後ろに素材のブロックを、素材の明るさのまま置く（[0136](docs/decisions/0136-砕きの5枚はハンマーの後ろに素材のブロックを置いた絵にする.md)、[0143](docs/decisions/0143-砕きのアイコンのブロックは暗くせず素材の明るさのままにする.md)）。銅・金の目利きは tools/make_copper_icon.gd で石の目利きの絵をそれぞれ銅・金の色に塗り替える（0131、0146）
 ├── art_src/       届いた元の絵（.gdignore で Godot に読ませない）
 ├── tests/
 ├── tools/         素材を作るスクリプト（Web の書き出しには入れない）。全カードの一覧の画像を書き出す make_card_sheet.tscn もここ
@@ -284,6 +284,7 @@ res://
 - 確率の判定（火の粉・連鎖）は `Mining.roll` を差し替えて確かめる。ガチャの前のカードの確かめはテストだけ（[0029](docs/decisions/0029-ガチャの前のカードの確かめはテストだけにする.md)）
 - 数値に頼るテストは、テストの中で固定値を差し込む
 - CI では回さない
+- カードの絵は tools/ の make_card_art.gd → make_crush_icons.gd・make_copper_icon.gd → make_card_icons60.gd の順に `godot --headless --path . --script res://tools/ファイル名` で作り、`godot --headless --path . --import` のあとに下の一覧を作る。新しい原画は [描き方](docs/icon-style.md) に従う（[0174](docs/decisions/0174-アイコンは30×30で描き同じ道具で60×60に仕上げる.md)）
 - 開発者向けの全カードの一覧の画像 `docs/cards.png`（図鑑と同じ SSR → N の段、1行に最大12枚、Lv1 のカードの絵の下に id）は、カードの絵を描くので headless では作れない。カードを足したときや、名前・レア度・アイコン・枠・`CardView` のコードを変えたときは `godot --path . res://tools/make_card_sheet.tscn` を窓を開いて走らせ、`docs/cards.png` と指紋の `docs/cards_sheet.txt` を一緒にコミットする。作り直し忘れは `tests/test_rules.gd` が指紋を比べて落とす（[0148](docs/decisions/0148-全カードの一覧の画像をdocs_cards.pngに置き作り直し忘れをテストで落とす.md)）
 
 ### ブランチと公開（[0004](docs/decisions/0004-公開リポジトリでdevを既定ブランチにする.md)、[0005](docs/decisions/0005-devとmainの両方をPagesに公開する.md)）
