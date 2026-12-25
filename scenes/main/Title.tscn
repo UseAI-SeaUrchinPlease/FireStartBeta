@@ -135,6 +135,20 @@ offset_bottom = 38.0
 grow_horizontal = 0
 text = "設定"
 
+[node name="HelpButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 28)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -164.0
+offset_top = 10.0
+offset_right = -84.0
+offset_bottom = 38.0
+grow_horizontal = 0
+text = "遊び方"
+
 [node name="VersionLabel" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
@@ -159,7 +173,7 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/normal = SubResource("StyleBoxFlat_howto")
 text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc で一時停止
-時間内に焚き火を目標温度まで上げよう。スクロールとブロックに挟まれたら終わり"
+掘った素材で焚き火の温度を上げ、時間内に目標温度へ。左端の外に出ると負け"
 horizontal_alignment = 1
 vertical_alignment = 1
 
