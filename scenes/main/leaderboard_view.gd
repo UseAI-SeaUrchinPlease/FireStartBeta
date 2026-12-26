@@ -1,6 +1,6 @@
 class_name LeaderboardView
 extends VBoxContainer
-## ゲームオーバーの画面に出すリーダーボード（#154）。上位 10 件の順位・名前・到達フェーズ・集めた温度・時間を表にする。
+## ゲームオーバーの画面に出すリーダーボード（#154）。上位 10 件の順位・名前・到達フェーズ・集めた温度・時間を表にする。タイムアタックは順位・名前・タイムを出す。
 ## 読めないときは表の代わりに「読み込めませんでした」と出し、ゲームは止めない。
 
 ## 読めて表にした。ゲームオーバーはこれで 10 位以内に入るかを見る。
@@ -15,11 +15,16 @@ const LOADING_TEXT := "読み込み中…"
 const FAILED_TEXT := "読み込めませんでした"
 const EMPTY_TEXT := "まだ記録がありません"
 const HEADERS: Array[String] = ["", "名前", "フェーズ", "温度", "時間"]
+const TIME_ATTACK_HEADERS: Array[String] = ["", "名前", "タイム"]
 ## 名前の列の幅。長い名前は切って「…」を付ける。
 const NAME_WIDTH := 96.0
 
 ## この番号の記録の行を目立たせる（登録した自分の記録）。0 なら目立たせない。
 var highlight_id := 0
+## id がないタイムアタックの行は、登録した名前とタイムで見分ける。
+var highlight_name := ""
+var highlight_time_ms := 0
+var mode := "endless"
 var rows: Array[Dictionary] = []
 var _http: HTTPRequest
 var _status := Label.new()
@@ -60,7 +65,7 @@ func fetch() -> void:
 	var where := Leaderboard.target(_page_host(), _page_path())
 	# Web 版のほかは Origin が付かず、手元のサーバーに弾かれるので、localhost として名乗る。
 	var headers := PackedStringArray() if OS.has_feature("web") else PackedStringArray(["Origin: http://localhost"])
-	if _http.request(Leaderboard.board_url(where), headers) != OK:
+	if _http.request(Leaderboard.board_url(where, mode), headers) != OK:
 		show_message(FAILED_TEXT)
 
 
@@ -85,7 +90,9 @@ func show_runs(new_rows: Array[Dictionary]) -> void:
 		show_message(EMPTY_TEXT)
 		loaded.emit(rows)
 		return
-	for header in HEADERS:
+	var headers := TIME_ATTACK_HEADERS if mode == "time_attack" else HEADERS
+	_table.columns = headers.size()
+	for header in headers:
 		var head := _cell(header, &"Note")
 		_table.add_child(head)
 	for row in rows:
@@ -96,11 +103,17 @@ func show_runs(new_rows: Array[Dictionary]) -> void:
 		name_cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_cell.clip_text = true
 		_table.add_child(name_cell)
-		_table.add_child(_cell(str(row.phase), &"SmallNumber"))
-		_table.add_child(_cell("%d℃" % row.temperature, &"SmallNumber"))
-		_table.add_child(_cell(Leaderboard.format_time(row.seconds), &"SmallNumber"))
-		if highlight_id != 0 and row.get("id", 0) == highlight_id:
-			for cell in _table.get_children().slice(-HEADERS.size()):
+		if mode == "time_attack":
+			_table.add_child(_cell(Rules.format_time_attack(row.time_ms), &"SmallNumber"))
+		else:
+			_table.add_child(_cell(str(row.phase), &"SmallNumber"))
+			_table.add_child(_cell("%d℃" % row.temperature, &"SmallNumber"))
+			_table.add_child(_cell(Leaderboard.format_time(row.seconds), &"SmallNumber"))
+		var mine: bool = highlight_id != 0 and row.get("id", 0) == highlight_id
+		if mode == "time_attack" and row.get("id", 0) == 0 and not highlight_name.is_empty():
+			mine = row.name == highlight_name and row.time_ms == highlight_time_ms
+		if mine:
+			for cell in _table.get_children().slice(-headers.size()):
 				(cell as Label).add_theme_color_override("font_color", MINE_COLOR)
 	_status.visible = false
 	_table.visible = true

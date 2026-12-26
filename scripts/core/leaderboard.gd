@@ -28,8 +28,11 @@ static func target(host: String, path: String) -> Dictionary:
 	return {"api": "http://localhost:%d" % LOCAL_PORT, "env": "local"}
 
 
-static func board_url(where: Dictionary) -> String:
-	return "%s/runs?season=%d&env=%s&limit=%d" % [where.api, SEASON, where.env, SIZE]
+static func board_url(where: Dictionary, mode: String = "endless") -> String:
+	var url := "%s/runs?season=%d&env=%s" % [where.api, SEASON, where.env]
+	if mode != "endless":
+		url += "&mode=" + mode
+	return url + "&limit=%d" % SIZE
 
 
 ## GET /runs の返事を、出せる行だけの配列にする。形が違えば null（読めなかったのと同じに扱う）。
@@ -46,7 +49,7 @@ static func parse_runs(text: String) -> Variant:
 				and r.get("temperature") is float and r.get("time_ms") is float):
 			return null
 		rows.append({"id": int(r.get("id", 0)), "rank": int(r.rank), "name": (r.name as String).left(NAME_MAX), "phase": int(r.phase),
-			"temperature": int(r.temperature), "seconds": int(r.time_ms) / 1000})
+			"temperature": int(r.temperature), "seconds": int(r.time_ms) / 1000, "time_ms": int(r.time_ms)})
 		if rows.size() == SIZE:
 			break
 	return rows
@@ -71,13 +74,30 @@ static func rank_of(rows: Array[Dictionary], phase: int, temperature: int) -> in
 	return above + 1 if above < SIZE else 0
 
 
+## タイムアタックは速い順。同タイムの行も上に数える。
+static func time_attack_rank_of(rows: Array[Dictionary], time_ms: int) -> int:
+	if time_ms <= 0:
+		return 0
+	var above := 0
+	for row in rows:
+		if row.time_ms <= time_ms:
+			above += 1
+	return above + 1 if above < SIZE else 0
+
+
 ## POST /runs に送る中身。cause はサーバーの決まり（英小文字）で送る。
-static func run_payload(env: String, name: String, phase: int, temperature: int, seconds: float, cause: String) -> Dictionary:
+static func run_payload(env: String, name: String, phase: int, temperature: int, seconds: float, cause: String, mode: String = "endless", seed: int = 0) -> Dictionary:
 	var version := str(ProjectSettings.get_setting("application/config/version", ""))
 	if not RegEx.create_from_string("^[0-9A-Za-z._-]{1,40}$").search(version):
 		version = "local"
-	return {"season": SEASON, "env": env, "name": name.strip_edges(), "phase": phase, "temperature": temperature,
-		"time_ms": floori(seconds * 1000.0), "cause": cause, "version": version}
+	var payload := {"season": SEASON, "env": env, "name": name.strip_edges(), "phase": phase, "temperature": temperature,
+		"time_ms": floori(seconds * 1000.0), "cause": cause, "version": version, "seed": seed}
+	if mode == "time_attack":
+		payload["mode"] = mode
+		payload["phase"] = Rules.TIME_ATTACK_GOAL
+		payload["time_ms"] = maxi(1, roundi(seconds * 1000.0))
+		payload["cause"] = "goal"
+	return payload
 
 
 ## 名前を入れる窓で、送る前に名前を確かめる。よければ空文字、だめなら理由。

@@ -138,7 +138,6 @@ func _on_band_toggled(shown: bool) -> void:
 func _show_record() -> void:
 	%BestLabel.text = "最高フェーズ %d" % MetaProgress.best_phase
 	%BestTimeLabel.text = "自己ベスト %s" % Rules.format_time_attack(MetaProgress.best_time_attack_ms)
-	%TimeAttackButton.text = "タイムアタック\nPHASE %d 到達" % Rules.TIME_ATTACK_GOAL
 
 
 func _on_play() -> void:

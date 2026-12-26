@@ -10,7 +10,7 @@ signal retry_pressed
 var tip := CardTip.new()
 ## ラン中の曲が消えてから曲を鳴らすまでの待ち（0114）。テストが見る。
 var music_timer := Timer.new()
-## 結果の表の右に、いつも並べるリーダーボード（#154）。テストが見る。
+## 結果の表の右に並べるリーダーボード（#154）。タイムアタックはゴール時だけ出す。テストが見る。
 var leaderboard := LeaderboardView.new()
 ## 10 位以内に入ったときに出す、名前を入れる窓（#154）。出していなければ null。テストが見る。
 var entry: LeaderboardEntry
@@ -23,6 +23,7 @@ const CAUSE_ID: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "cold",
 	Mining.Cause.CAUGHT: "caught",
 	Mining.Cause.GAVE_UP: "gave_up",
+	Mining.Cause.GOAL: "goal",
 }
 ## 数値設定を変えたラン・デッキを直したランは比べられないので登録しない（0059、0111）。
 const NOT_ELIGIBLE_TEXT := "数値設定を変えたランは登録できません"
@@ -54,7 +55,8 @@ func _ready() -> void:
 ## 結果の表: 到達フェーズ・デッキ（空き枠とホールドも）・獲得灰（始めの灰を含む）・集めた温度・時間（#153）。
 func show_result(result: Dictionary) -> void:
 	_result = result
-	leaderboard.visible = not result.get("time_attack", false)
+	leaderboard.mode = "time_attack" if result.get("time_attack", false) else "endless"
+	leaderboard.visible = leaderboard.mode == "endless" or result.cause == Mining.Cause.GOAL
 	if leaderboard.visible:
 		leaderboard.set_note("" if can_register() else NOT_ELIGIBLE_TEXT)
 		leaderboard.fetch()
@@ -112,7 +114,11 @@ func show_result(result: Dictionary) -> void:
 func can_register() -> bool:
 	# 初期値はゲームの起動時に控える（main.gd）。控えていない（画面だけを作るテスト）ときは変えていない扱い。
 	var tuned := not Tuning.defaults.is_empty() and not Tuning.changed_keys().is_empty()
-	return not _result.is_empty() and not _result.get("time_attack", false) and not _result.get("picked", false) and not tuned
+	if _result.is_empty() or _result.get("picked", false) or tuned:
+		return false
+	if _result.get("time_attack", false):
+		return _result.cause == Mining.Cause.GOAL and _result.time_attack_ranked and _result.time_attack_ms > 0
+	return true
 
 
 ## 読めたリーダーボードに、このランが 10 位以内に入るなら名前を入れる窓を出す。
@@ -121,13 +127,15 @@ func _on_leaderboard_loaded(rows: Array[Dictionary]) -> void:
 		return
 	var phase: int = _result.phase
 	var heat := floori(_result.total_heat)
-	var rank := Leaderboard.rank_of(rows, phase, heat)
+	var rank := Leaderboard.time_attack_rank_of(rows, _result.time_attack_ms) if leaderboard.mode == "time_attack" else Leaderboard.rank_of(rows, phase, heat)
 	if rank == 0:
 		return
 	_entry_offered = true
 	var where := Leaderboard.target(LeaderboardView._page_host(), LeaderboardView._page_path())
 	entry = LeaderboardEntry.new()
-	entry.setup(where, rank, Leaderboard.run_payload(where.env, "", phase, heat, _result.seconds, CAUSE_ID[_result.cause]))
+	var seconds: float = _result.time_attack_ms / 1000.0 if leaderboard.mode == "time_attack" else _result.seconds
+	entry.setup(where, rank, Leaderboard.run_payload(where.env, "", phase, heat, seconds, CAUSE_ID[_result.cause],
+		leaderboard.mode, _result.get("seed", 0)))
 	entry.registered.connect(_on_registered)
 	entry.tree_exited.connect(func() -> void: entry = null)
 	add_child(entry)
@@ -135,6 +143,9 @@ func _on_leaderboard_loaded(rows: Array[Dictionary]) -> void:
 
 func _on_registered(id: int, _rank: int) -> void:
 	leaderboard.highlight_id = id
+	if leaderboard.mode == "time_attack":
+		leaderboard.highlight_name = entry.last_payload.name
+		leaderboard.highlight_time_ms = entry.last_payload.time_ms
 	leaderboard.fetch()
 
 

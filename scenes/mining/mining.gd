@@ -1103,6 +1103,7 @@ func _end(cause: Cause) -> void:
 		"phase": phase,
 		"total_heat": total_heat,
 		"seconds": elapsed,
+		"seed": board_seed,
 		"deck": deck.duplicate(),
 		"cards": cards.duplicate(),
 		"held": held.duplicate(),

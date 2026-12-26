@@ -551,8 +551,9 @@ func _run_leaderboard() -> void:
 	_check(Leaderboard.target("", "") == {"api": "http://localhost:8787", "env": "local"}, "the editor reads the local server")
 	_check(Leaderboard.target("evil.example", "/") .env == "local", "other places never read the real board")
 	_check(Leaderboard.board_url(pages) == Leaderboard.PROD_API + "/runs?season=1&env=main&limit=10", "the board asks for the top ten")
+	_check(Leaderboard.board_url(pages, "time_attack") == Leaderboard.PROD_API + "/runs?season=1&env=main&mode=time_attack&limit=10", "タイムアタックの一覧はモードを指定する")
 	var rows: Variant = Leaderboard.parse_runs('{"season":1,"env":"main","runs":[{"rank":1,"id":5,"name":"たろう","phase":3,"temperature":120,"time_ms":75400,"cause":"cold","version":"abc","created_at":1}]}')
-	_check(rows is Array and rows.size() == 1 and rows[0] == {"id": 5, "rank": 1, "name": "たろう", "phase": 3, "temperature": 120, "seconds": 75},
+	_check(rows is Array and rows.size() == 1 and rows[0] == {"id": 5, "rank": 1, "name": "たろう", "phase": 3, "temperature": 120, "seconds": 75, "time_ms": 75400},
 		"a reply becomes rows of rank, name, phase, heat and whole seconds")
 	_check(Leaderboard.parse_runs("not json") == null and Leaderboard.parse_runs('{"error":"x"}') == null
 		and Leaderboard.parse_runs('{"runs":[{"rank":"1"}]}') == null, "a broken reply is the same as a failed load")
@@ -569,9 +570,20 @@ func _run_leaderboard() -> void:
 	_check(Leaderboard.rank_of(board, 11, 0) == 1 and Leaderboard.rank_of(board, 5, 101) == 6, "a run ranks below the better ones")
 	_check(Leaderboard.rank_of(board, 1, 100) == 0 and Leaderboard.rank_of(board, 1, 99) == 0, "a tie with the tenth or worse is out")
 	_check(Leaderboard.rank_of(board.slice(0, 9), 0, 0) == 10 and Leaderboard.rank_of([] as Array[Dictionary], 0, 0) == 1, "a short board has room")
-	var payload := Leaderboard.run_payload("main", "  たろう ", 3, 1234, 75.4567, "gave_up")
+	var times: Array[Dictionary] = []
+	for i in 10:
+		times.append({"time_ms": 1000 + i * 100})
+	_check(Leaderboard.time_attack_rank_of(times, 1899) == 10 and Leaderboard.time_attack_rank_of(times, 1900) == 0
+		and Leaderboard.time_attack_rank_of(times, 1901) == 0, "10位より速ければ入る。同タイムと遅いタイムは入らない")
+	_check(Leaderboard.time_attack_rank_of(times.slice(0, 9), 2000) == 10
+		and Leaderboard.time_attack_rank_of([], 2000) == 1, "空きがあれば入る")
+	var payload := Leaderboard.run_payload("main", "  たろう ", 3, 1234, 75.4567, "gave_up", "endless", 123)
 	_check(payload.name == "たろう" and payload.time_ms == 75456 and payload.season == 1 and payload.env == "main"
 		and payload.cause == "gave_up" and payload.temperature == 1234, "the payload has the trimmed name and whole milliseconds")
+	_check(payload.seed == 123 and not payload.has("mode"), "エンドレスにも盤面の seed を送る")
+	var attack := Leaderboard.run_payload("dev", "はな", Rules.TIME_ATTACK_GOAL, 1234, 12.345, "goal", "time_attack", 4294967295)
+	_check(attack.mode == "time_attack" and attack.seed == 4294967295 and attack.phase == Rules.TIME_ATTACK_GOAL
+		and attack.time_ms == 12345 and attack.cause == "goal", "タイムアタックの登録本文はゴールと正確なミリ秒、seed を送る")
 	_check(Leaderboard.name_problem("  ") != "" and Leaderboard.name_problem("あ".repeat(17)) != ""
 		and Leaderboard.name_problem(" " + "あ".repeat(16) + " ") == "", "a name is one to sixteen letters after trimming")
 	_check(Leaderboard.register_error_text(HTTPRequest.RESULT_SUCCESS, 409, '{"error":"not_personal_best"}').contains("同じ名前")

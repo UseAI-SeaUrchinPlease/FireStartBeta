@@ -373,10 +373,36 @@ func _run_time_attack() -> void:
 		"目標到達で終わり、タイムを保存する")
 	_check(MetaProgress.best_phase == 3 and MetaProgress.book == {"bless": 2}, "通常ランの記録は変わらない")
 	var result: GameOver = main._screen
+	var goal_run := result._result.duplicate()
 	_check(result.get_node("%CauseLabel").text == "自己ベスト更新！", "結果に自己ベスト更新を出す")
-	_check(not result.leaderboard.visible and not result.can_register(), "タイムアタックは通常のランキングから分ける")
-	result.leaderboard.show_runs([])
-	_check(result.entry == null, "ゴールしても通常のランキングには登録しない")
+	_check(result.leaderboard.visible and result.can_register() and result.leaderboard.mode == "time_attack", "ゴール時はタイムアタックのランキングを出す")
+	var times: Array[Dictionary] = []
+	for i in 10:
+		times.append({"rank": i + 1, "name": "ひの%d" % i, "time_ms": 10000 + i * 300})
+	result.leaderboard.show_runs(times)
+	var cells := result.leaderboard._table.get_children()
+	_check(cells.size() == 33 and (cells[5] as Label).text == "0:10.000", "順位・名前・ミリ秒までのタイムを出す")
+	_check(result.entry != null and result.entry._heading.text == "9 位に入りました！", "速ければ名前入力を出す")
+	_check(result.entry.payload.seed == first_seed and result.entry.payload.time_ms == 12345
+		and result.entry.payload.mode == "time_attack" and result.entry.payload.cause == "goal"
+		and result.entry.payload.phase == Rules.TIME_ATTACK_GOAL, "実際のランの seed と計測タイムで登録する")
+	await get_tree().process_frame
+	var column: Control = result.get_node("Center/Column")
+	_check(column.size.x <= 640.0 and column.size.y <= 360.0, "タイムアタックの結果とランキングが画面に収まる")
+	LeaderboardEntry.send_enabled = false
+	result.entry.name_edit.text = "ひの"
+	result.entry.submit()
+	_check(result.entry.last_payload.seed == first_seed and result.entry.last_payload.time_ms == 12345, "登録時にも seed とタイムを送る")
+	result.entry.on_completed(HTTPRequest.RESULT_SUCCESS, 201, PackedStringArray(), '{"rank":9}'.to_utf8_buffer())
+	await get_tree().process_frame
+	var registered := times.duplicate()
+	registered.insert(8, {"rank": 9, "name": "ひの", "time_ms": 12345})
+	registered.resize(10)
+	registered[9] = {"rank": 10, "name": "ひの8", "time_ms": 12400}
+	result.leaderboard.show_runs(registered)
+	var mine: Label = result.leaderboard._table.get_children()[3 * 9 + 1]
+	_check(result.entry == null and mine.get_theme_color("font_color").is_equal_approx(LeaderboardView.MINE_COLOR), "登録後は自分の行を橙にし、登録窓を閉じる")
+	LeaderboardEntry.send_enabled = true
 	result.get_node("%RetryButton").pressed.emit()
 	mining = main._screen
 	mining.set_process(false)
@@ -387,6 +413,9 @@ func _run_time_attack() -> void:
 	mining.elapsed = 1.0
 	mining._end(Mining.Cause.COLD)
 	_check(MetaProgress.best_time_attack_ms == 12345, "失敗は記録しない")
+	result = main._screen
+	result.leaderboard.show_runs([])
+	_check(not result.leaderboard.visible and result.entry == null and not result.can_register(), "失敗時はランキングも登録窓も出さない")
 	for milliseconds: int in [15000, 12000]:
 		result = main._screen
 		result.get_node("%RetryButton").pressed.emit()
@@ -414,6 +443,9 @@ func _run_time_attack() -> void:
 	mining.add_heat(Rules.target_heat(mining.phase))
 	_check(MetaProgress.best_time_attack_ms == 12000, "数値設定を開いたランは記録しない")
 	result = main._screen
+	result.leaderboard.show_runs([])
+	_check(result.leaderboard.visible and not result.can_register() and result.entry == null and result.leaderboard._note.visible,
+		"数値設定を開いたランはランキングを出すが登録しない")
 	result.get_node("%BackButton").pressed.emit()
 	title = main._screen
 	_check(title.get_node("%BestTimeLabel").text.ends_with("0:12.000"), "タイトルに自己ベストを出す")
@@ -424,6 +456,28 @@ func _run_time_attack() -> void:
 	await get_tree().process_frame
 	MetaProgress.reset_progress()
 	_check(MetaProgress.best_time_attack_ms == 0, "初期化で自己ベストを消す")
+
+	# リーダーボードを読めた場合の登録の分岐。
+	for case in ["空き", "同タイム", "遅い", "デッキ編集", "あきらめ"]:
+		result = GAME_OVER.instantiate()
+		add_child(result)
+		var run := goal_run.duplicate()
+		run.time_attack_ms = times[-1].time_ms
+		if case == "遅い":
+			run.time_attack_ms += 1
+		if case == "デッキ編集":
+			run.picked = true
+		if case == "あきらめ":
+			run.cause = Mining.Cause.GAVE_UP
+		result.show_result(run)
+		var board_rows: Array[Dictionary] = []
+		if case in ["同タイム", "遅い"]:
+			board_rows = times
+		result.leaderboard.show_runs(board_rows)
+		_check(result.leaderboard.visible == (case != "あきらめ"), "%s のランキング表示" % case)
+		_check((result.entry != null) == (case == "空き"), "%s の登録窓の表示" % case)
+		result.queue_free()
+	await get_tree().process_frame
 
 
 ## 数値設定で「次から効く」値は、今のランやフェーズを変えない。引けるカードがない PRAY は断る（#175）。
@@ -830,7 +884,7 @@ func _run_leaderboard() -> void:
 	var full: Array[Dictionary] = []
 	for i in 10:
 		full.append({"id": i + 1, "rank": i + 1, "name": "p%d" % i, "phase": 10, "temperature": 1000 - i * 10, "seconds": 60})
-	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
+	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "seed": 456, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
 	screen = GAME_OVER.instantiate()
 	add_child(screen)
 	screen.show_result(run)
@@ -843,7 +897,7 @@ func _run_leaderboard() -> void:
 	entry.name_edit.text = " ひの "
 	entry.submit()
 	_check(entry.last_payload.name == "ひの" and entry.last_payload.phase == 10 and entry.last_payload.temperature == 975
-		and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
+		and entry.last_payload.seed == 456 and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
 		and entry.submit_button.disabled, "the run is sent with the trimmed name and waits for the reply")
 	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_personal_best"}'.to_utf8_buffer())
 	_check(entry.status.text.contains("同じ名前") and not entry.submit_button.disabled and entry.submit_button.visible, "a better record under the same name asks for another name")
