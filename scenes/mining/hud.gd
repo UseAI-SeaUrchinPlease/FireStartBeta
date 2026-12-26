@@ -29,7 +29,8 @@ const BANNER_Y := 56.0
 const PHASE_IN := 0.25
 const PHASE_HOLD := 0.8
 const PHASE_OUT := 0.25
-const CARD_SECONDS := 1.6
+const CARD_EDGE_SECONDS := 0.4
+const CARD_MIDDLE_SECONDS := 1.6
 ## カードの発動が重なったときにずらす高さ（px）と段の数。2段とも流れていたら、いちばん前を行く文字の段に入る。
 const STACK_STEP := 28.0
 ## パーフェクト（0101）: 金の大きな文字の高さ（PHASE と同時に出ても重ならない 1段下）と色、画面を白く光らせる濃さと秒数。
@@ -415,7 +416,7 @@ func flash() -> void:
 
 ## 一番大きい文字を右の外から入れ、真ん中で止め、左の外へ流す（0075）。
 func _stop_in_middle(title: String, y: float) -> Control:
-	var banner := _make_banner(title, "", &"BigHeading")
+	var banner := _make_banner(title, &"BigHeading")
 	banner.z_index = 1
 	banner.position.y = y
 	var width := size.x
@@ -429,11 +430,11 @@ func _stop_in_middle(title: String, y: float) -> Control:
 
 
 ## カードの発動。前を消さず、空いている段に入れる（1つ目は元の高さ、2つ目は1段下、3つ目は元の高さ）。
-## 通る道を3つに分け、真ん中の 1/3 を半分の速さにする（端 0.4秒・真ん中 0.8秒・端 0.4秒）。
-func show_banner(title: String, subtitle := "") -> void:
+## 通る道を3つに分け、真ん中の 1/3 を端の 1/4 の速さにする（端 0.4秒・真ん中 1.6秒・端 0.4秒）。
+func show_banner(title: String) -> void:
 	# 解放済みの文字は Control の引数に渡せないので、型を付けずに受ける（#126）。
 	card_banners.assign(card_banners.filter(func(banner: Variant) -> bool: return is_instance_valid(banner) and not banner.is_queued_for_deletion()))
-	var banner := _make_banner(title, subtitle, &"Heading")
+	var banner := _make_banner(title, &"Heading")
 	var used := card_banners.map(func(other: Control) -> int: return other.get_meta("row"))
 	var row := range(STACK_ROWS).filter(func(free: int) -> bool: return free not in used)
 	# 空いた段がなければ、いちばん先に出た（もう抜けかけている）文字の段に入る。
@@ -443,29 +444,25 @@ func show_banner(title: String, subtitle := "") -> void:
 	var width := size.x
 	var length := width + banner.size.x
 	var tween := banner.create_tween()
-	tween.tween_property(banner, "position:x", width - length / 3.0, CARD_SECONDS / 4.0)
-	tween.tween_property(banner, "position:x", width - length * 2.0 / 3.0, CARD_SECONDS / 2.0)
-	tween.tween_property(banner, "position:x", -banner.size.x, CARD_SECONDS / 4.0)
+	tween.tween_property(banner, "position:x", width - length / 3.0, CARD_EDGE_SECONDS)
+	tween.tween_property(banner, "position:x", width - length * 2.0 / 3.0, CARD_MIDDLE_SECONDS)
+	tween.tween_property(banner, "position:x", -banner.size.x, CARD_EDGE_SECONDS)
 	tween.tween_callback(banner.queue_free)
 	banner.set_meta("tween", tween)
 
 
-## 大きな文字と下の小さい文字を1つにまとめ、右の外に置く（一緒に流す）。
-func _make_banner(title: String, subtitle: String, variation: StringName) -> Control:
+## 大きな文字を右の外に置く。
+func _make_banner(title: String, variation: StringName) -> Control:
 	var banner := VBoxContainer.new()
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.add_theme_constant_override("separation", 0)
-	for line: Array in [[title, variation, 6], [subtitle, &"", 4]]:
-		if line[0] == "":
-			continue
-		var label := Label.new()
-		label.text = line[0]
-		label.theme_type_variation = line[1]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_color_override("font_outline_color", Color.BLACK)
-		label.add_theme_constant_override("outline_size", line[2])
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		banner.add_child(label)
+	var label := Label.new()
+	label.text = title
+	label.theme_type_variation = variation
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 6)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(label)
 	add_child(banner)
 	banner.size = banner.get_combined_minimum_size()
 	banner.position.x = size.x

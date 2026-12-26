@@ -260,14 +260,14 @@ func _apply_cards(old: Dictionary) -> void:
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
 	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
 	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
-	# 流れる文字は2段。3枚目が出るまでに1段目を空けるため、表示時間の半分ずつずらす。
+	# 文字が出るカードの初回発動は 0.8秒ずつずらす（0160）。
 	var delay := FIRST_DELAY
 	if Cards.level(cards, "freeze") > Cards.level(old, "freeze"):
 		_freeze_wait = minf(minf(_freeze_wait, delay), Cards.freeze_interval(cards))
-		delay += Hud.CARD_SECONDS / 2.0
+		delay += 0.8
 	if Cards.level(cards, "meteor") > Cards.level(old, "meteor"):
 		_meteor_wait = minf(minf(_meteor_wait, delay), Cards.meteor_interval(cards))
-		delay += Hud.CARD_SECONDS / 2.0
+		delay += 0.8
 	if Cards.level(cards, "golden") > Cards.level(old, "golden"):
 		_golden_wait = minf(minf(_golden_wait, delay), Cards.golden_interval(cards))
 	if Cards.level(cards, "magnet") > Cards.level(old, "magnet"):
@@ -815,7 +815,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 			_freeze_wait = Cards.freeze_interval(cards)
 			_streak = 0.0
 			_freeze_left = Cards.freeze_seconds(cards)
-			_hud.show_banner("FREEZE", "スクロール停止")
+			_hud.show_banner(Cards.find("freeze").name)
 			_announce("freeze")
 			_effects.ring(Vector2(_view_width() / 2.0, BOARD_TOP + 96.0), 150.0, FREEZE_COLOR, 0.5)
 	_drill_left -= delta
@@ -826,7 +826,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 			# 試作は効いている間に待ちを数えないが、説明どおり「周期ごとに始まる」にする。
 			_golden_wait = Cards.golden_interval(cards)
 			_golden_left = Cards.golden_seconds(cards)
-			_hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
+			_hud.show_banner(Cards.find("golden").name)
 			_announce("golden")
 			Audio.play(&"power")
 	_board.golden = _golden_left > 0.0
@@ -847,7 +847,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 
 ## 画面内のランダムな地点（左3マスと右1マスを避ける）に隕石を落とし、3×3 を壊す。
 func _meteor_shower() -> void:
-	_hud.show_banner("METEOR SHOWER")
+	_hud.show_banner(Cards.find("meteor").name)
 	_announce("meteor")
 	for i in Cards.meteor_count(cards):
 		var target := Vector2(
@@ -946,7 +946,7 @@ func _revived() -> void:
 		_effects.ring(_player.position + _board.position, 80.0 + i * 60.0, REVIVE_COLOR, 0.5 + i * 0.15)
 	shake(10.0)
 	Audio.play(&"revive")
-	_hud.show_banner("不死鳥の炎", "復活！")
+	_hud.show_banner(Cards.find("phoenix").name)
 	_announce("phoenix")
 
 
@@ -1000,7 +1000,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 		if _drill_count >= Cards.drill_need(cards):
 			_drill_count = 0
 			_drill_left = Cards.drill_seconds(cards)
-			_hud.show_banner("DRILL RUSH!", "カーソルでなぞって掘りまくれ")
+			_hud.show_banner(Cards.find("drill").name)
 			_announce("drill")
 			Audio.play(&"power")
 

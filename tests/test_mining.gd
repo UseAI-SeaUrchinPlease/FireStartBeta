@@ -1164,6 +1164,12 @@ func _run_perfect() -> void:
 	mining.queue_free()
 
 
+func _check_card_banner(hud: Hud, id: String) -> void:
+	var banner := hud.card_banners[-1]
+	_check(banner.get_child_count() == 1 and (banner.get_child(0) as Label).text == Cards.find(id).name,
+		id + " shows only the card name")
+
+
 ## 大きな文字は右の外から左の外へ流れる（0075）。PHASE は真ん中で止まって手前に、カードの発動は止まらず重なると下へずれる。
 func _run_banners() -> void:
 	var mining := _start()
@@ -1179,30 +1185,35 @@ func _run_banners() -> void:
 	tween.custom_step(Hud.PHASE_HOLD / 2.0 + Hud.PHASE_OUT + 0.01)
 	_check(phase.is_queued_for_deletion(), "PHASE flows out to the left and goes away")
 
-	hud.show_banner("FREEZE", "スクロール停止")
-	hud.show_banner("METEOR SHOWER")
+	hud.show_banner(Cards.find("freeze").name)
+	hud.show_banner(Cards.find("meteor").name)
 	var first := hud.card_banners[0]
 	var second := hud.card_banners[1]
-	_check(first.get_child_count() == 2 and first.get_child(0).get_theme_font_size("font_size") == 24
+	_check(first.get_child_count() == 1 and first.get_child(0).get_theme_font_size("font_size") == 24
 		and second.position.y == first.position.y + Hud.STACK_STEP, "a card banner that comes while another flows sits a line lower")
 	hud.show_phase(3)
 	_check(hud.phase_banner.z_index > first.z_index, "PHASE flows in front of the card banners")
-	hud.show_banner("GOLDEN AGE", "全ブロックが10℃に！")
-	_check(hud.card_banners[2].position.y == first.position.y, "the third card banner goes back to the first height")
 	var card_tween: Tween = first.get_meta("tween")
-	var start := first.position.x
-	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
-	var fast := start - first.position.x
-	card_tween.custom_step(Hud.CARD_SECONDS / 4.0)
-	var slow := start - fast - first.position.x
-	_check(is_equal_approx(slow * 2.0, fast), "a card banner slows to half speed in the middle")
-	card_tween.custom_step(Hud.CARD_SECONDS / 2.0 + 0.01)
-	_check(first.is_queued_for_deletion(), "a card banner flows all the way out in the same time")
+	var third := (width + first.size.x) / 3.0
+	card_tween.custom_step(0.4)
+	_check(is_equal_approx(first.position.x, width - third), "the first third takes 0.4 seconds")
+	card_tween.custom_step(1.2)
+	_check(is_equal_approx(first.position.x, width - third * 1.75), "the middle runs at quarter speed")
+	(second.get_meta("tween") as Tween).custom_step(0.8)
+	hud.show_banner(Cards.find("golden").name)
+	var last := hud.card_banners[2]
+	_check(last.position.y == first.position.y, "the third card banner goes back to the first height")
+	card_tween.custom_step(0.4)
+	(last.get_meta("tween") as Tween).custom_step(0.4)
+	_check(is_equal_approx(first.position.x, width - third * 2.0), "the middle third takes 1.6 seconds")
+	_check(first.position.x + first.size.x < last.position.x, "staggered banners sharing a row stay apart")
+	card_tween.custom_step(0.41)
+	_check(first.is_queued_for_deletion(), "a card banner leaves after 2.4 seconds")
 	# 1つ目が抜けて元の高さが空いたら、2段目がまだ流れていても、新しい文字は空いた元の高さに入る。
 	# 抜けた文字がもう解放されていても、一覧から外れる（#126）。
 	first.free()
-	(hud.card_banners[2].get_meta("tween") as Tween).custom_step(Hud.CARD_SECONDS)
-	hud.show_banner("FREEZE", "スクロール停止")
+	(hud.card_banners[2].get_meta("tween") as Tween).custom_step(2.01)
+	hud.show_banner(Cards.find("freeze").name)
 	_check(hud.card_banners[-1].position.y == Hud.BANNER_Y and second.position.y == Hud.BANNER_Y + Hud.STACK_STEP,
 		"a new card banner takes a free height, not the one still in use")
 	_check(hud.card_banners.size() == 2 and hud.card_banners.all(func(banner: Variant) -> bool: return is_instance_valid(banner)),
@@ -1835,6 +1846,11 @@ func _run_timed_first() -> void:
 	_check(mining._freeze_left <= 0.0, "freeze waits for enough blocks")
 	mining._step_timers(0.01, 0.6)
 	_check(mining._freeze_left > 0.0, "freeze fires as soon as enough blocks appear")
+	_check_card_banner(mining._hud, "freeze")
+	mining._step_timers(0.3, 0.6)
+	_check_card_banner(mining._hud, "meteor")
+	mining._step_timers(0.8, 0.6)
+	_check_card_banner(mining._hud, "golden")
 	Rules.freeze_start_ratio = ratio
 	mining.queue_free()
 
@@ -1843,6 +1859,7 @@ func _run_timed_first() -> void:
 	mining._meteor_wait = 3.0
 	mining._revived()
 	_check(mining._meteor_wait == 3.0, "reviving keeps the meteor wait")
+	_check_card_banner(mining._hud, "phoenix")
 	mining.queue_free()
 
 	# Lv が上がって新しい間隔が 0.5秒より短ければ、その間隔で発動する。
@@ -4109,6 +4126,7 @@ func _run_ssr() -> void:
 			if not mining.is_drilling():
 				board.break_block(Vector2i(x, y))
 	_check(mining.is_drilling(), "drill rush starts after enough breaks")
+	_check_card_banner(mining._hud, "drill")
 	board.setup(2)
 	mining.step(0.01, Vector2.ZERO, Vector2i(6, 0))
 	mining.step(0.01, Vector2.ZERO, Vector2i(14, 0))
