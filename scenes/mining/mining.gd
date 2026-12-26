@@ -703,6 +703,7 @@ func add_heat(amount: float) -> void:
 		_effects.ring(_campfire.position, 120.0, CLEAR_COLOR, 0.6)
 		var over := heat - Rules.target_heat(phase)
 		phase += 1
+		_backdrop.set_phase(phase)
 		heat = over * Cards.erupt_rate(cards)
 		if Cards.erupt_rate(cards) > 0.0:
 			_erupt()
