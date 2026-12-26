@@ -1173,6 +1173,13 @@ func _run_how_to_play() -> void:
 	click.position = Vector2(300, 200)
 	click.pressed = true
 	_check(mining._intro_seconds == mining.elapsed and mining.elapsed > 0.0, "lesson time is kept apart from the run time")
+	for key in [KEY_SPACE, KEY_ENTER, KEY_ESCAPE, KEY_A]:
+		await _press_key(key)
+		_check(guide.stage == 2 and not get_tree().paused, "reading ignores key %s without pausing" % key)
+	click.button_index = MOUSE_BUTTON_RIGHT
+	guide._input(click)
+	_check(guide.stage == 2, "right click cannot advance the heat lesson")
+	click.button_index = MOUSE_BUTTON_LEFT
 	guide._input(click)
 	_check(guide.stage == 3, "click advances the heat lesson")
 	mining.ash = Gacha.cost(1)
@@ -1189,7 +1196,9 @@ func _run_how_to_play() -> void:
 	Input.parse_input_event(held_w)
 	await get_tree().process_frame
 	mining.set_process(false)
-	_check(guide.stage == 4 and mining._player.position == origin, "W advances without moving")
+	_check(guide.stage == 3 and mining._player.position == origin, "W cannot advance or move")
+	guide._input(click)
+	_check(guide.stage == 4, "click advances while W is held")
 	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	held_w.pressed = false
 	Input.parse_input_event(held_w)
@@ -1198,15 +1207,17 @@ func _run_how_to_play() -> void:
 	mining.ash = 0
 	await _press_key(KEY_SPACE)
 	_check(guide.stage == 4 and not mining.pray_window, "Space cannot draw during movement")
+	var target := cell
+	mining._board.place_ember(target)
+	mining._board.set_block(target, Rules.Block.STONE)
+	mining.step(0.0625, Vector2.ZERO, target)
+	_check(mining._board.progress_at(target) == 0, "cannot dig before moving")
 	mining.step(1.0 / mining._player.speed, Vector2.RIGHT, Mining.NO_CELL)
 	_check(mining._player.position != origin, "movement resumes after releasing W while unfocused")
 	_check(guide.stage == 4 and not guide._show_hint(), "one pixel hides the movement hint")
 	origin = mining._player.position
-	var target := cell
-	mining._board.place_ember(target)
-	mining._board.set_block(target, Rules.Block.STONE)
 	mining.step(0.0625, Vector2.RIGHT, target)
-	_check(mining._player.position != origin and mining._board.progress_at(target) > 0, "can move and dig between lessons")
+	_check(mining._player.position != origin and mining._board.progress_at(target) == 0, "can move but cannot dig during the two free seconds")
 	mining.step(1.875, Vector2.ZERO, Mining.NO_CELL)
 	_check(guide.stage == 4 and not guide._show_hint(), "no hint before two seconds")
 	var row_at := mining._board.cell_of(mining._player.position) + Vector2i(2, 0)
@@ -1226,7 +1237,9 @@ func _run_how_to_play() -> void:
 	mining.step(0.1, Vector2.RIGHT, first_cell)
 	_check(mining._player.position == origin and mining._board.progress_at(first_cell) == 0, "reading blocks movement and digging")
 	await _press_key(KEY_ESCAPE)
-	_check(guide.stage == 6 and not get_tree().paused and mining.ash == Gacha.cost(1), "Esc advances to PRAY without pausing and covers the cost")
+	_check(guide.stage == 5 and not get_tree().paused, "Esc cannot advance or pause")
+	guide._input(click)
+	_check(guide.stage == 6 and mining.ash == Gacha.cost(1), "click advances to PRAY and covers the cost")
 	for i in types.size():
 		_check(mining._board.block_at(first_cell + Vector2i(i, 0)) == types[i], "the row remains after reading")
 	origin = mining._player.position
@@ -1239,22 +1252,31 @@ func _run_how_to_play() -> void:
 	await _press_key(KEY_SPACE)
 	var window := mining.pray_window
 	_check(guide.stage == 7 and not guide._show_hint(), "wait for the result animation")
-	await _press_key(KEY_ENTER)
-	_check(window.closeup != null, "Enter skips to the new card")
+	for key in [KEY_ENTER, KEY_SPACE]:
+		await _press_key(key)
+		_check(window.is_presenting() and not window.closeup, "keys cannot skip the presentation")
+	guide._input(click)
+	_check(window.closeup != null, "click skips to the new card")
 	if window.closeup:
-		await _press_key(KEY_SPACE)
-		await _press_key(KEY_SPACE)
-		_check(window.closeup.state == CardCloseup.State.CLOSING, "Space closes the new card")
+		for key in [KEY_ENTER, KEY_SPACE]:
+			await _press_key(key)
+			_check(window.closeup.state == CardCloseup.State.INTRO, "keys cannot skip the close-up")
+		guide._input(click)
+		guide._input(click)
+		_check(window.closeup.state == CardCloseup.State.CLOSING, "click closes the new card")
 		window.closeup._finish()
 	window.skip_presentation()
 	window._again_wait = 0.0
 	await _press_key(KEY_SPACE)
-	_check(mining.ash == Gacha.cost(1), "Space cannot draw again during the result lesson")
+	_check(guide.stage == 7 and mining.ash == Gacha.cost(1), "Space cannot advance or draw again during the result lesson")
+	guide._input(click)
 	_check(guide.stage == 8 and mining.pray_window == window and Engine.time_scale == 1.0, "the final message keeps the result open at normal game speed")
 	await _press_key(KEY_ENTER)
+	_check(guide.stage == 8, "Enter cannot finish the tutorial")
+	guide._input(click)
 	for i in 6:
 		_check(mining._board.block_at(row_at + Vector2i(i, 0)) == row_before[i], "finishing puts the original blocks back")
-	_check(not mining.intro and mining.pray_window == window and not window._closing, "Enter finishes the tutorial without closing the result")
+	_check(not mining.intro and mining.pray_window == window and not window._closing, "click finishes the tutorial without closing the result")
 	var normal := mining._block_shards(Rules.Block.STONE, Vector2.ZERO)
 	_check(Engine.time_scale == 1.0 and normal._flight_seconds == Shards.FLY_SECONDS, "completion restores normal shard speed")
 	normal.free()

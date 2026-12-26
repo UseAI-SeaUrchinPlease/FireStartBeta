@@ -103,9 +103,6 @@ func _input(event: InputEvent) -> void:
 		for action in _held_moves.duplicate():
 			if event.is_action_released(action):
 				_held_moves.erase(action)
-	var window := _run.pray_window
-	if window and (window.closeup or window.is_presenting()) and event.is_action_pressed("ui_accept"):
-		return
 	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
 	# 移動と採掘は Mining.step が毎フレーム読む。下の UI には入力を渡さない。
 	get_viewport().set_input_as_handled()
@@ -116,11 +113,8 @@ func _input(event: InputEvent) -> void:
 			_run.pray()
 		elif click and _run._hud.pray_button.get_global_rect().has_point(event.position):
 			_run.pray(true)
-	elif stage in READ and _show_hint():
-		if event is InputEventKey and event.pressed and not event.echo:
-			advance()
-		elif event is InputEventMouseButton and event.pressed:
-			advance()
+	elif click and stage in READ and _show_hint():
+		advance()
 	elif click and stage in READ and _run.pray_window:
 		if _run.pray_window.closeup:
 			_run.pray_window.closeup.press()
@@ -184,7 +178,7 @@ func _draw() -> void:
 		pieces = _cut(pieces, hole.grow(2))
 	for piece in pieces:
 		draw_rect(piece, Color(0, 0, 0, 0.68))
-	_note.text = TEXT[stage] + ("\nクリックまたはキーで次へ" if stage in READ else "")
+	_note.text = TEXT[stage] + ("\nクリックで次へ" if stage in READ else "")
 	_note.reset_size()
 	var focus := holes[0]
 	if stage == 3:

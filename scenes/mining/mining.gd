@@ -619,7 +619,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 				direction.x = 0
 			if (&"move_up" in intro._held_moves and direction.y < 0) or (&"move_down" in intro._held_moves and direction.y > 0):
 				direction.y = 0
-		if intro.stage != 1 and intro._free_move_left <= 0.0:
+		if intro.stage != 1:
 			hovered = NO_CELL
 	if not _campfire.lit:
 		_step_ember(delta, direction, hovered)
