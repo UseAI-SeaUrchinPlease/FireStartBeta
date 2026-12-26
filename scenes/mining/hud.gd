@@ -225,6 +225,10 @@ func show_deck(deck: Array[String], levels: Dictionary, held := "") -> void:
 	_place_pray_button()
 
 
+func _show_card_progress(progress: Dictionary) -> void:
+	deck_view._progress = progress
+
+
 func _place_deck() -> void:
 	deck_view.position = Vector2(DECK_X, DECK_Y + _band_shift)
 

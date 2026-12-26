@@ -312,6 +312,7 @@ func _run() -> void:
 	_run_pray_fade()
 	await _run_run_pray()
 	_run_timed_first()
+	_run_card_progress()
 	await _run_pray_plus()
 	await _run_flight()
 	await _run_deck()
@@ -1784,6 +1785,45 @@ func _run_run_pray() -> void:
 	_check(mining.time_left == time_left + 3.0, "a new time card adds its seconds to this phase too")
 	_check(mining._meteor_wait == 0.5 and Cards.revives(mining.cards) == 2,
 		"a new timed card fires after half a second and a second phoenix adds one revive")
+	mining.queue_free()
+
+
+func _run_card_progress() -> void:
+	var mining := _start({"meteor": 1, "golden": 1, "freeze": 1, "magnet": 1, "mspd": 1})
+	var view := mining._hud.deck_view
+	var ratio := Rules.freeze_start_ratio
+	Rules.freeze_start_ratio = 2.0
+	mining._freeze_wait = 0.0
+	mining._meteor_wait = Cards.meteor_interval(mining.cards) * 0.5 + 0.1
+	mining._magnet_wait = Cards.magnet_interval(mining.cards) * 0.5 + 0.1
+	mining._golden_left = 1.0
+	mining._golden_wait = Cards.golden_interval(mining.cards)
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	Rules.freeze_start_ratio = ratio
+	_check(is_equal_approx(view._progress.get("meteor", -1.0), 0.5), "meteor is half bright halfway through its wait")
+	_check(is_equal_approx(view._progress.get("magnet", -1.0), 0.5), "magnet shows its wait")
+	_check(view._progress.get("freeze", -1.0) == 1.0, "pending freeze stays bright")
+	_check(mining._golden_left > 0.0 and view._progress.get("golden", -1.0) > 0.0, "golden age charges while active")
+	_check(not view._progress.has("mspd"), "dig speed stays bright")
+	mining._meteor_wait = 0.01
+	_check(is_equal_approx(view._progress.get("meteor", -1.0), 0.5), "without a step the paused HUD keeps its progress")
+	mining.step(0.02, Vector2.ZERO, Mining.NO_CELL)
+	_check(view._progress.get("meteor", -1.0) == 0.0, "meteor goes dark when it fires")
+	mining.queue_free()
+
+	mining = _start({"drill": 2})
+	view = mining._hud.deck_view
+	mining.held = {"meteor": 1}
+	mining._show_deck()
+	var need := Cards.drill_need(mining.cards)
+	mining._drill_count = need >> 1
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(view.held == "meteor" and not view._progress.has("meteor"), "held meteor stays bright")
+	_check(view._progress.get("drill", -1.0) == 0.5, "drill shows half the required blocks")
+	mining._drill_count = need - 1
+	mining._on_block_broken(Rules.Block.WOOD, Vector2.ZERO, Vector2i.ZERO, Board.By.DIG)
+	mining.step(0.01, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._drill_left > 0.0 and view._progress.get("drill", -1.0) == 0.0, "drill goes dark when it starts")
 	mining.queue_free()
 
 
