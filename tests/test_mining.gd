@@ -22,8 +22,8 @@ func _ready() -> void:
 	Rules.phase_seconds = 10.0
 	Rules.base_scroll_speed = 0.0
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2, Rules.Block.HARD: 0.2}
-	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
-	Rules.rush_rate = 1.0
+	# 掘りきったあとの移動は確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
+	Rules.refill_seconds = 0.0
 	# 氷結はいつでも止まり、割合では解けない（確かめるテストだけで値を入れる）。
 	Rules.freeze_start_ratio = 0.0
 	Rules.freeze_thaw_ratio = 0.0
@@ -3105,17 +3105,19 @@ func _run_tuning(title: Title) -> void:
 	file.store_string(JSON.stringify({
 		"phase_seconds": {"value": 99.0, "default": 12345.0},
 		"player_speed": {"value": -5.0, "default": Rules.player_speed},
-		"rush_rate": {"value": 3.0, "default": Rules.rush_rate},
+		"refill_seconds": {"value": 3.0, "default": Rules.refill_seconds},
+		"rush_rate": {"value": 3.0, "default": 6.0},
+		"rush_ramp_seconds": {"value": 0.5, "default": 0.3},
 		"music_pause_db": {"value": 5.0, "default": Rules.music_pause_db},
 		"unknown": {"value": 1.0, "default": 1.0},
 	}))
 	file.close()
 	Tuning.load_saved()
-	_check(Tuning.changed_keys() == ["rush_rate"], "stale, out of range and unknown saved values are dropped")
+	_check(Tuning.changed_keys() == ["refill_seconds"], "stale, out of range and unknown saved values are dropped")
 	Tuning.reset_all()
 
 	Tuning.set_value("freeze_thaw_ratio", Rules.freeze_start_ratio + 0.1)
-	_check(Tuning.check_note("freeze_start_ratio") != "" and Tuning.check_note("rush_rate") == "", "a broken rule shows a note")
+	_check(Tuning.check_note("freeze_start_ratio") != "" and Tuning.check_note("refill_seconds") == "", "a broken rule shows a note")
 	Tuning.reset_all()
 
 	# Shift＋ロゴで開き、初期化の回数は数えない。
@@ -3353,7 +3355,7 @@ func _run_cards() -> void:
 	await _run_corridor()
 	_run_slide()
 	_run_push()
-	_run_rush()
+	_run_refill()
 	_run_range_outline()
 	_run_freeze()
 	_run_warning()
@@ -3526,8 +3528,8 @@ func _run_push() -> void:
 	Rules.base_scroll_speed = 0.0
 
 
-## 画面に全部見えている列にブロックがなければ急スクロール（0051）。
-func _run_rush() -> void:
+## 画面に全部見えている列にブロックがなければ次の列を中央まで進める（0232）。
+func _run_refill() -> void:
 	var mining := _start()
 	_wall(mining, [5])
 	var board: Board = mining.get_node("%Board")
@@ -3538,28 +3540,28 @@ func _run_rush() -> void:
 	mining.queue_free()
 
 	Rules.base_scroll_speed = 24.0
-	Rules.rush_rate = 6.0
+	Rules.refill_seconds = 0.3
 	mining = _start()
-	# 全部見えている列は空。列 30 の壁が全部見えたら（左端が 31×32 − 画面の幅を過ぎたら）元に戻る。
+	_wall(mining, [5, 30])
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.scroll_x, 2.4) and mining._hud._streak_time < 0.0, "visible blocks prevent refill")
 	_wall(mining, [30])
-	var enters := 31 * Board.CELL - mining.get_viewport_rect().size.x
-	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush speeds up smoothly")
-	for i in 30:
+	mining._campfire.lit = false
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.scroll_x, 2.4) and mining._refill_left == 0.0, "no refill before ignition")
+	mining._campfire.lit = true
+	var target := 30 * Board.CELL - mining.get_viewport_rect().size.x / 2.0
+	for i in 9:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(is_equal_approx(mining._rush, 6.0), "an empty screen scrolls six times faster")
-	_check(mining.get_node("%Hud")._scroll_label.text == "×1.00", "the HUD rate leaves the rush out")
-	while mining.scroll_x < enters and _result.is_empty():
+	_check(is_equal_approx(mining.scroll_x, (target + 2.4) / 2.0) and mining._hud._streak_time >= 0.0, "refill moves halfway with streaks")
+	_check(mining.get_node("%Hud")._scroll_label.text == "×1.00", "the HUD rate leaves refill out")
+	for i in 9:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush slows down smoothly once blocks come in")
-	for i in 30:
-		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(is_equal_approx(mining._rush, 1.0) and _result.is_empty(), "the scroll is back to normal and the player was pushed along")
+	_check(is_equal_approx(mining.scroll_x, target) and mining._hud._streak_time < 0.0, "the next column reaches center in 0.3 seconds and streaks disappear")
+	_check(_result.is_empty(), "the player is pushed along during refill")
 	mining.queue_free()
 
-	# 氷結で止まっている間は急スクロールを上げず、明けてから上げる。
+	# 氷結が明けてから進める。
 	mining = _start({"freeze": 5})
 	_wall(mining, [])
 	# 氷結が明けるまでに制限時間（テストでは10秒）が尽きないようにする。
@@ -3568,22 +3570,33 @@ func _run_rush() -> void:
 	var frozen_at := mining.scroll_x
 	for i in 60:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "a stopped scroll does not rush")
+	_check(mining.scroll_x == frozen_at and mining._refill_left == 0.0, "a stopped scroll does not refill")
 	while mining.scroll_x == frozen_at and _result.is_empty():
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(mining._rush > 1.0 and mining._rush < 6.0, "the rush starts again after the stop")
+	_check(mining._refill_left > 0.0, "refill starts after the stop")
 	mining.queue_free()
 
 	# 不死鳥の復活のあとの停止の間も上げない。
 	mining = _start({"phoenix": 1})
-	_wall(mining, [])
+	_wall(mining, [30])
+	mining.step(0.05, Vector2.ZERO, Mining.NO_CELL)
 	mining._revive_caught()
+	_check(mining._hud._streak_time < 0.0, "revival clears streaks")
 	frozen_at = mining.scroll_x
 	for i in 60:
 		mining.step(1.0 / 60.0, Vector2.ZERO, Mining.NO_CELL)
-	_check(mining.scroll_x == frozen_at and is_equal_approx(mining._rush, 1.0), "the stop after a revive does not rush")
+	_check(mining.scroll_x == frozen_at and mining._refill_left == 0.0, "the stop after a revive does not refill")
 	mining.queue_free()
-	Rules.rush_rate = 1.0
+
+	# 時間切れからの復活でも、進めている途中ならやめる。
+	mining = _start({"phoenix": 1})
+	_wall(mining, [30])
+	mining.step(0.05, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining._refill_left > 0.0, "refill is running before a cold revival")
+	mining._revive_cold()
+	_check(mining._refill_left == 0.0 and mining._hud._streak_time < 0.0, "a cold revival stops the refill and its streaks")
+	mining.queue_free()
+	Rules.refill_seconds = 0.0
 	Rules.base_scroll_speed = 0.0
 
 

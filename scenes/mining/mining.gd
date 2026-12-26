@@ -131,8 +131,9 @@ var _freeze_wait := 0.0
 var _freeze_left := 0.0
 ## 不死鳥の復活のあとの停止。氷結と違い、画面のブロックの割合では解けない。
 var _hold_left := 0.0
-## 今の急スクロールの倍率（1 から Rules.rush_rate のあいだをなめらかに動く）。
-var _rush := 1.0
+## 掘りきったあとに一気に進める残りの秒数と、ふつうのスクロールに上乗せする速さ（0232）。
+var _refill_left := 0.0
+var _refill_speed := 0.0
 ## パーフェクト（0101）: このフェーズでもう出したか、前のフレームの画面のブロックの割合。
 var _perfect_done := false
 var _last_ratio := 0.0
@@ -568,6 +569,20 @@ func _on_pause_pressed() -> void:
 	_pause_menu.open()
 
 
+## 右端で一部だけ見えている列から探し、通常のスクロールで進む分を引く（0232）。
+func _start_refill(speed: float) -> void:
+	var width := _view_width()
+	var first := floori((scroll_x + width) / Board.CELL)
+	for x in range(first, first + 200):
+		for y in ColumnGenerator.ROWS:
+			if _board.block_at(Vector2i(x, y)) != Rules.Block.EMPTY:
+				var distance := x * Board.CELL - width / 2.0 - scroll_x
+				_refill_speed = distance / Rules.refill_seconds - speed
+				if _refill_speed > 0.0:
+					_refill_left = Rules.refill_seconds
+				return
+
+
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
@@ -586,10 +601,16 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		_perfect()
 	_last_ratio = ratio
 	_step_timers(delta, ratio)
-	# 止まっている間は急スクロールを上げず、明けてから上げる。
-	var rush_target := Rules.rush_rate if ratio == 0.0 and _scroll_speed() > 0.0 else 1.0
-	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
-	scroll_x += _scroll_speed() * _rush * delta
+	var speed := _scroll_speed()
+	if _refill_left == 0.0 and ratio == 0.0 and speed > 0.0 and Rules.refill_seconds > 0.0:
+		_start_refill(speed)
+	scroll_x += speed * delta
+	if _refill_left > 0.0:
+		scroll_x += _refill_speed * minf(delta, _refill_left)
+		_refill_left = maxf(0.0, _refill_left - delta)
+		if is_zero_approx(_refill_left):
+			_refill_left = 0.0
+		_hud.show_streaks(_refill_left > 0.0, elapsed)
 	_board.scroll_to(scroll_x, _view_width())
 	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
@@ -931,6 +952,9 @@ func _revive_cold() -> void:
 
 ## 不死鳥の残りの回数を1つ使う。0 になったらデッキから外して枠を空ける（0120）。
 func _revived() -> void:
+	# どちらの復活でも、掘りきったあとの一気に進めるのはやめる（0232）。
+	_refill_left = 0.0
+	_hud.show_streaks(false, elapsed)
 	var before := cards.duplicate()
 	var left := Cards.revives(cards) - 1
 	if left > 0:

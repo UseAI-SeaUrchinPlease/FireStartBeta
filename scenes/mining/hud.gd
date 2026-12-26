@@ -6,6 +6,10 @@ extends Control
 ## 右上の角に一時停止のボタン「II」（0085、0159）。デッキの枠の下に PRAY のボタン（#149）と、持っているランの灰、キーの札「Space」（0115）。左上にホールドの枠（#195）と、その右にデッキの枠（#150、0102。1段 DECK_COLUMNS 枠で折り返す）。
 ## 時間切れの警告（0053）: 温度と残り秒数の文字をカチカチのたびに赤くし、温度の表示全体を揺らす。段 2 で画面の縁も脈打つ。警告の間は残り秒数のゲージも赤い（0113）。
 
+## 掘りきったあとに一気に進めている間の流れる筋の時間（0232）。負なら出していない。
+var _streak_time := -1.0
+
+
 ## 警告の赤（キャラの挟まれと同じ）。
 const WARNING_COLOR := Color("ff4040")
 ## 残り秒数のゲージ（0113）: 中身の色は残り秒数の文字と同じ数値の色、警告の間は赤。下地の色。
@@ -532,3 +536,21 @@ func _show_warning(update_heat := true) -> void:
 	_gauge_fill.bg_color = WARNING_COLOR if _warning > 0 else _time_label.get_theme_color(&"font_color")
 	_edge.visible = _warning >= 2
 	_edge.strength = lerpf(EDGE_MIN, EDGE_MAX, _pulse)
+
+
+func show_streaks(active: bool, elapsed: float) -> void:
+	_streak_time = elapsed if active else -1.0
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _streak_time < 0.0:
+		return
+	var view_size := get_viewport_rect().size
+	for i in 12:
+		var length := 42.0 + (i % 4) * 18.0
+		var x := view_size.x - fmod(_streak_time * (760 + i * 31) + i * 173, view_size.x + length)
+		var y := 3.0 + (i % 6) * 4.0
+		if i >= 6:
+			y = view_size.y - y
+		draw_line(Vector2(x, y), Vector2(x + length, y), Color(1, 1, 1, 0.55))
