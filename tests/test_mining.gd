@@ -1661,7 +1661,7 @@ func _run_run_pray() -> void:
 	mining._golden_wait = Cards.golden_interval(given)
 	mining._magnet_wait = Cards.magnet_interval(given)
 	var hud: Hud = mining.get_node("%Hud")
-	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash on the PRAY button")
+	_check(mining.ash == Rules.run_start_ash and hud.pray_ash.value == Rules.run_start_ash, "a run starts with its own ash beside the PRAY button")
 	# Space でも引けることを、ボタンの中の1段目にキーの札で示す（0149）。
 	await get_tree().process_frame
 	_check(hud.pray_key is KeyChip and _keys(hud.pause_button).is_empty(), "Space has a chip and II has none")
@@ -1674,11 +1674,11 @@ func _run_run_pray() -> void:
 	for band in [false, true]:
 		hud.shift_for_band(band)
 		await get_tree().process_frame
-		for pair in [[hud.pray_button, hud.pray_ash], [hud.pray_plus_button, hud._plus_price]]:
+		for pair in [[hud.pray_ash, hud.pray_ash], [hud.pray_button, hud._pray_price], [hud.pray_plus_button, hud._plus_price]]:
 			var icon: TextureRect = pair[1].icon_rect
 			var bounced := icon.size * AshCount.BOUNCE
 			var grown := Rect2(icon.get_global_rect().get_center() - bounced / 2.0, bounced)
-			_check(pair[0].get_global_rect().encloses(grown), "the bouncing ash icon stays inside the PRAY button (band %s)" % band)
+			_check(pair[0].get_global_rect().encloses(grown), "the bouncing ash icon stays inside its frame (band %s)" % band)
 	hud.shift_for_band(false)
 	hud.pray_plus_button.visible = plus_shown
 	mining.step(4.0, Vector2.ZERO, Mining.NO_CELL)
@@ -3660,25 +3660,47 @@ func _run_pray_layout() -> void:
 	var deck := hud.deck_view
 	var button := hud.pray_button
 	var plus := hud.pray_plus_button
-	hud.pray_ash.show_value(9999)
-	plus.show()
-	await get_tree().process_frame
+	var balance := hud.pray_ash
+	var check_balance := func(last: Button, clear_board: bool) -> void:
+		var rect := balance.get_rect()
+		_check(balance.get_parent() == hud and rect.position.x == last.get_rect().end.x + 4
+			and rect.get_center().y == last.get_rect().get_center().y
+			and hud.get_viewport_rect().encloses(rect)
+			and (not clear_board or rect.end.y <= Mining.BOARD_TOP), "ash stays beside %s at %s" % [last.name, rect])
+	check_balance.call(button, true)
+	balance.show_value(9999)
+	hud.reveal_pray_plus()
+	_check(hud._ash_slide != null and hud._ash_slide.is_valid(), "revealing PRAY+ starts the ash slide")
+	if hud._ash_slide != null and hud._ash_slide.is_valid():
+		hud._ash_slide.custom_step(0.125)
+		_check(balance.position.x > button.get_rect().end.x + 4 and balance.position.x < plus.get_rect().end.x + 4, "ash slides during reveal")
+		hud._ash_slide.custom_step(0.125)
+	# PRAY+ は弾んでいる途中で get_rect() が scale を含むので、決まった位置（PRAY の右 104px、同じ幅）と比べる。
+	_check(balance.position.x == button.position.x + 104.0 + button.size.x + 4.0, "ash ends beside PRAY+ right after the 0.25 second slide")
+	await get_tree().create_timer(0.25).timeout
 	await get_tree().process_frame
 	_check(button.size == Vector2(100, 44) and plus.size == button.size and plus.position == button.position + Vector2(104, 0),
 		"PRAY and PRAY+ sit four pixels apart")
 	for b: Button in [button, plus]:
 		var column: VBoxContainer = b.get_child(0)
-		_check(column.get_combined_minimum_size().x <= b.size.x, "PRAY rows fit with four digits and the guarantee label (%s)" % column.get_combined_minimum_size())
+		var row := column.get_child(1)
+		var price: AshCount = row.get_child(0)
+		_check(row.get_child_count() == 1 and price.value == (Gacha.cost(1) if b == button else Rules.pray_plus_cost)
+			and b.get_rect().encloses(price.get_global_rect()), "only the price appears in the second row")
+		_check(column.get_combined_minimum_size().x <= b.size.x, "PRAY rows fit with the guarantee label (%s)" % column.get_combined_minimum_size())
 	var slots: Array[String] = [""]
 	hud.show_deck(slots, {})
+	check_balance.call(plus, slots.size() <= 10)
 	var origin := button.position
 	_check(origin.x == deck.position.x + deck.slot_rect(slots.size()).position.x and origin.y == 108.0,
 		"PRAY aligns with hold and leaves room for two rows")
 	slots.resize(10)
 	hud.show_deck(slots, {})
+	check_balance.call(plus, slots.size() <= 10)
 	_check(button.position == origin and button.position.y == deck.get_rect().end.y + 4.0,
 		"ten slots leave four pixels above PRAY without moving it")
 	hud.shift_for_band(true)
+	check_balance.call(plus, true)
 	_check(button.size.y == 40 and plus.size == button.size and plus.get_rect().end.y == 168, "both buttons shrink above the board")
 	_check(button.position.y == origin.y + 20.0 and button.get_rect().end.y <= Mining.BOARD_TOP,
 		"the tuning band shifts PRAY down above the board")
@@ -3690,15 +3712,34 @@ func _run_pray_layout() -> void:
 		_check(text_rect.end.y <= Mining.BOARD_TOP, "the resting heat display clears the board")
 		hud.float_ash(12)
 		var gain: AshCount = hud.get_child(-1)
-		_check(gain.get_rect().end.y == button.position.y - 4.0
+		_check(gain.get_rect().end.y == balance.position.y - 4.0
 			and gain.get_global_rect().get_center().x == hud.pray_ash.get_global_rect().get_center().x
 			and Rect2(Vector2.ZERO, hud.size).encloses(gain.get_rect())
 			and not gain.get_rect().intersects(text_rect),
-			"ash %s floats above the ash count in PRAY %s on screen %s clear of heat %s" % [gain.get_rect(), button.get_rect(), hud.size, text_rect])
+			"ash %s floats above the ash count beside PRAY %s on screen %s clear of heat %s" % [gain.get_rect(), button.get_rect(), hud.size, text_rect])
 	slots.resize(13)
 	hud.show_deck(slots, {})
+	check_balance.call(plus, slots.size() <= 10)
 	_check(button.position.y > origin.y and button.position.y == deck.get_rect().end.y + 4.0,
 		"PRAY moves below the third row for thirteen slots")
+	var cost := Rules.pray_cost
+	Rules.pray_cost += 1
+	hud.show_ash(Gacha.cost(1))
+	_check(hud._pray_price.value == cost + 1 and button.modulate.a == 1 and plus.modulate.a < 1 and balance.modulate.a == 1, "tuning refreshes the price and only PRAY+ dims")
+	Rules.pray_cost = cost
+	hud.show_ash(0)
+	_check(button.modulate.a < 1 and plus.modulate.a < 1 and balance.modulate.a == 1, "only unaffordable buttons dim")
+	for pressed in [button, plus]:
+		var other := button if pressed == plus else plus
+		var before: Vector2 = pressed.position
+		var still := other.position
+		var fixed := balance.position
+		hud.deny_pray(pressed == plus)
+		hud._deny_tween.custom_step(0.05)
+		_check(pressed.position != before and other.position == still and balance.position == fixed, "only the denied button shakes")
+		hud._deny_tween.custom_step(0.2)
+	plus.hide()
+	check_balance.call(button, false)
 	mining.queue_free()
 
 
