@@ -102,7 +102,7 @@ func _draw() -> void:
 		# 着弾予告: 3×3 マスを囲むかぎが、落ちるにつれて真ん中の1マスへ縮む（0106）。
 		_brackets(origin + bracket_center(meteor_data.target), roundf(lerpf(Board.CELL * 1.5, Board.CELL * 0.5, k)))
 		if meteor_data.t > 0.0:
-			var head := (target + METEOR_FROM * (1.0 - k)).round()
+			var head := meteor_head(target, k)
 			var trail := trail_dots(head)
 			for i in trail.size():
 				var color := TRAIL_COLORS[i]
@@ -148,6 +148,10 @@ static func perimeter(cells: Array[Vector2i]) -> Array[Rect2]:
 			if cells.has(cell + Vector2i(corner.x, 0)) and cells.has(cell + Vector2i(0, corner.y)) and not cells.has(cell + corner):
 				rects.append(Rect2(at + Vector2(0.0 if corner.x < 0 else side - width, 0.0 if corner.y < 0 else side - width), Vector2(width, width)))
 	return rects
+
+
+static func meteor_head(target: Vector2, k: float) -> Vector2:
+	return (target + METEOR_FROM * (1.0 - k * k)).round()
 
 
 ## 頭の後ろ（来た方向）に並ぶ尾の点の左上。3px の格子にそろえる。
