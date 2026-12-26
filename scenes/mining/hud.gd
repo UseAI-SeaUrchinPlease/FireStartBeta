@@ -142,14 +142,15 @@ signal pray_plus_pressed
 
 var pause_button := Button.new()
 var pray_button := Button.new()
-## PRAY のボタンの中の、持っているランの灰（0071）。
+## ボタンの右隣に置くランの灰（0226）。
 var pray_ash := AshCount.new()
 ## PRAY のボタンの中のキーの札「Space」（0115）。
 var pray_key := KeyChip.new("Space")
 var _deny_tween: Tween
 var pray_plus_button := Button.new()
 var _plus_price := AshCount.new()
-var _pray_price := Label.new()
+var _pray_price := AshCount.new()
+var _ash_slide: Tween
 var deck_view := DeckView.new()
 var _band_shift := 0.0
 
@@ -234,14 +235,16 @@ func _make_pray_button() -> void:
 	note.text = "SR以上確定"
 	note.theme_type_variation = &"Note"
 	note.add_theme_font_size_override("font_size", 10)
-	_pray_price.theme_type_variation = &"Number"
-	_pray_price.text = " / %d" % Gacha.cost(1)
-	_pray_price.add_theme_font_size_override("font_size", 14)
-	_fill_pray(pray_button, "PRAY", pray_key, pray_ash.setup(0, false, "", 14, PRAY_ASH_SIZE))
+	_fill_pray(pray_button, "PRAY", pray_key, _pray_price.setup(Gacha.cost(1), false, "", 14, PRAY_ASH_SIZE))
 	_fill_pray(pray_plus_button, "PRAY+", note, _plus_price.setup(Rules.pray_plus_cost, false, "", 14, PRAY_ASH_SIZE))
 	pray_button.pressed.connect(pray_pressed.emit)
 	pray_plus_button.pressed.connect(pray_plus_pressed.emit)
 	pray_plus_button.hide()
+	add_child(pray_ash.setup(0, true, "", 14, PRAY_ASH_SIZE))
+	pray_ash.custom_minimum_size.y = PRAY_ASH_SIZE * AshCount.BOUNCE.y
+	pray_ash.minimum_size_changed.connect(pray_ash.reset_size)
+	pray_ash.reset_size()
+	pray_plus_button.visibility_changed.connect(_sync_ash_position)
 	_place_pray_button()
 
 
@@ -268,14 +271,17 @@ func _fill_pray(button: Button, title: String, badge: Control, count: AshCount) 
 	top.add_child(label)
 	top.add_child(badge)
 	bottom.add_child(count)
-	if button == pray_button:
-		bottom.add_child(_pray_price)
-	for child in [label, badge, _pray_price]:
+	for child in [label, badge]:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func reveal_pray_plus() -> void:
+	var start := pray_ash.position.x
 	pray_plus_button.show()
+	var target := pray_ash.position.x
+	pray_ash.position.x = start
+	_ash_slide = create_tween()
+	_ash_slide.tween_property(pray_ash, "position:x", target, 0.25)
 	pray_plus_button.scale = Vector2.ONE * 0.3
 	var glow := Panel.new()
 	var frame := StyleBoxFlat.new()
@@ -351,6 +357,16 @@ func _place_pray_button() -> void:
 	pray_plus_button.position = pray_button.position + Vector2(104, 0)
 	pray_plus_button.size = pray_button.size
 	pray_plus_button.pivot_offset = pray_plus_button.size / 2.0
+	pray_ash.position.y = pray_button.get_rect().get_center().y - pray_ash.size.y / 2.0
+	if not _ash_slide or not _ash_slide.is_running():
+		_sync_ash_position()
+
+
+func _sync_ash_position() -> void:
+	if _ash_slide:
+		_ash_slide.kill()
+	var last := pray_plus_button if pray_plus_button.visible else pray_button
+	pray_ash.position.x = last.get_rect().end.x + PRAY_GAP
 
 
 ## 持っているランの灰を数えて出す。1回引けなければボタンを薄くする（押せはする。押すと揺れて断る）。
@@ -359,7 +375,7 @@ func show_ash(ash: int) -> void:
 	_plus_price.show_value(Rules.pray_plus_cost)
 	pray_plus_button.modulate.a = 1.0 if ash >= Rules.pray_plus_cost else PRAY_DIM
 	# 値段は数値設定で変わる。
-	_pray_price.text = " / %d" % Gacha.cost(1)
+	_pray_price.show_value(Gacha.cost(1))
 	pray_button.modulate.a = 1.0 if ash >= Gacha.cost(1) else PRAY_DIM
 
 
@@ -380,12 +396,13 @@ func deny_pray(plus := false) -> void:
 		_deny_tween.tween_property(button, "position:x", x + offset, 0.05)
 
 
-## フェーズクリアでもらった灰を、PRAY のボタンの灰の数の真上に「+[灰]N」と浮かべて消す（0071）。
+## フェーズクリアでもらった灰を、所持数の枠の真上に「+[灰]N」と浮かべて消す（0071）。
 func float_ash(gain: int) -> void:
 	var label := AshCount.new().setup(gain, false, "+")
 	add_child(label)
 	label.size = label.get_combined_minimum_size()
-	label.position = Vector2(pray_ash.get_global_rect().get_center().x - global_position.x - label.size.x / 2.0, pray_button.position.y - PRAY_GAP - label.size.y)
+	label.position = Vector2(pray_ash.get_rect().get_center().x - label.size.x / 2.0, pray_ash.position.y - PRAY_GAP - label.size.y)
+	label.position = label.position.clamp(Vector2.ZERO, size - label.size)
 	var tween := label.create_tween()
 	tween.tween_property(label, "position:y", label.position.y - GAIN_RISE, GAIN_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(label, "modulate:a", 0.0, GAIN_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
