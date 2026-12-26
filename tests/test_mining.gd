@@ -4073,6 +4073,28 @@ func _run_sr() -> void:
 
 
 func _run_ssr() -> void:
+	var target := Vector2(200, 100)
+	_check(Effects.meteor_head(target, 0.0) == target + Effects.METEOR_FROM
+		and Effects.meteor_head(target, 0.5) == (target + Effects.METEOR_FROM * 0.75).round()
+		and Effects.meteor_head(target, 1.0) == target, "a meteor accelerates toward its target")
+	_check(Mining.METEOR_SECONDS == 0.8, "a meteor falls for 0.8 seconds")
+	var shower := _start({"meteor": 5})
+	var field: Board = shower.get_node("%Board")
+	field.setup(1)
+	shower.rng.seed = 11
+	shower.step(6.0, Vector2.ZERO, Mining.NO_CELL)
+	var impact := field.cell_of(shower._effects._meteors[0].target)
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			field.set_block(impact + Vector2i(x, y), Rules.Block.STONE)
+	shower._effects._process(0.7)
+	_check(field.block_at(impact) == Rules.Block.STONE, "the warned block remains at 0.7 seconds")
+	shower._effects._process(0.15)
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			_check(field.block_at(impact + Vector2i(x, y)) == Rules.Block.EMPTY, "the meteor clears the 3x3 area by 0.85 seconds")
+	shower.queue_free()
+
 	var mining := _start({"meteor": 5})
 	var board: Board = mining.get_node("%Board")
 	board.setup(1)
