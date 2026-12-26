@@ -6,7 +6,7 @@
 - 数値は今の式（`Rules`・`Cards`）を正とする。数値の見直しは [#12](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/12)
 - 表とゲームがずれると、テスト（`tests/test_rules.gd` の `_run_card_table`）が落ちる。テストはこのファイルを読むので、列の並びと `|` の区切りを変えない
 - 全カードの絵を並べた一覧は [cards.png](cards.png)（開発者向け。[0148](decisions/0148-全カードの一覧の画像をdocs_cards.pngに置き作り直し忘れをテストで落とす.md)）。カードを足したときや、名前・レア度・アイコン・枠の絵を変えたときは、`godot --path . res://tools/make_card_sheet.tscn` を走らせて（headless では動かない）、`cards.png` と `cards_sheet.txt` を一緒にコミットする。作り直し忘れは `tests/test_rules.gd` の `_run_card_sheet` が落とす
-- アイコンは `art_src/cards/icons/` のファイル名。砕きの5枚は、石砕きのハンマーの後ろに素材のブロックを置いて作る（0136）。銅・金の目利きは石の目利きの絵をそれぞれ銅・金の色に塗り替えて使う（0131、0146）
+- アイコンは `art_src/cards/icons/` のファイル名。これから Claude が描く絵は、描く道具 `tools/icons/make_icon_<id>.gd` のファイル名を書く（描き方は [icon-style.md](icon-style.md)、0174）。砕きの5枚は、石砕きのハンマーの後ろに素材のブロックを置いて作る（0136）。銅・金の目利きは石の目利きの絵をそれぞれ銅・金の色に塗り替えて使う（0131、0146）
 - 説明文の `{id}` は、その id のカードのアイコンを文の中に出す（例: 貫通掘りの `{range}` は採掘範囲のアイコン。[0152](decisions/0152-連鎖と貫通掘りの説明文で広がり方と重なりを書く.md)）
 - 説明文の数は、テストでは数値設定を初期値にして比べる（氷結の 50% は `Rules.freeze_start_ratio`）
 - 不死鳥は Lv の代わりに残りの回数を持つ（[0120](decisions/0120-不死鳥はLvをなくし残りの回数を使い切ったらデッキから外す.md)）。説明（Lv1）は回数が 1 のときの文

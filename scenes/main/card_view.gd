@@ -7,10 +7,11 @@ extends Button
 const GLOSS_SECONDS := 0.4
 const SIZE := Vector2(80, 136)
 ## 枠の絵の窓の真ん中（1ドット = 1px）。
-const WINDOW_CENTER := Vector2(40, 26)
+const WINDOW_CENTER := Vector2(40, 50)
 const ICON_SIZE := Vector2(30, 30)
+const ICON60_SIZE := Vector2(62, 62)
 ## 名前と Lv を書く暗い場所。
-const TEXT_RECT := Rect2(4, 78, 72, 54)
+const TEXT_RECT := Rect2(4, 98, 72, 34)
 const HIDDEN_FRAME := Color(0.45, 0.45, 0.45)
 ## 12px で1行に入る字数。これより長い名前（ダイヤの輝き・ドリルラッシュ）は 10px にする。
 const NAME_FIT := 5
@@ -21,8 +22,24 @@ const ART_TEXT := Color.WHITE
 var name_label := Label.new()
 var level_label := Label.new()
 var icon_rect := TextureRect.new()
+var plate: Plate
 var _gloss: TextureRect
 var _shine: Tween
+
+
+class Plate extends Control:
+	var color: Color
+
+	func _draw() -> void:
+		# 四隅を落とし、上端の光だけを重ねる。
+		draw_rect(Rect2(11, 20, 58, 60), color)
+		draw_rect(Rect2(10, 21, 1, 58), color)
+		draw_rect(Rect2(69, 21, 1, 58), color)
+		draw_rect(Rect2(12, 20, 56, 1), Color(color.lightened(0.4), 0.51))
+
+
+static func icon60_for(id: String) -> Texture2D:
+	return load("res://images/cards/icon60_%s.png" % id)
 
 
 static func icon_for(id: String) -> Texture2D:
@@ -60,9 +77,13 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	if hidden:
 		frame.self_modulate = HIDDEN_FRAME
 	add_child(frame)
-	icon_rect.texture = icon_for(card.id)
-	icon_rect.size = ICON_SIZE
-	icon_rect.position = WINDOW_CENTER - ICON_SIZE / 2.0
+	if not hidden:
+		plate = Plate.new()
+		plate.color = Color(Pray.RARITY_COLORS[card.rarity], 0.3)
+		add_child(plate)
+	icon_rect.texture = icon60_for(card.id)
+	icon_rect.size = ICON60_SIZE
+	icon_rect.position = WINDOW_CENTER - ICON60_SIZE / 2.0
 	if hidden:
 		icon_rect.self_modulate = Color.BLACK
 	add_child(icon_rect)

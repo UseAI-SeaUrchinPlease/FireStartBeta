@@ -78,6 +78,8 @@ const PERFECT_SHAKE := 6.0
 const START_CELL := Vector2(2.5, 2.5)
 const EMBER_CELL := Vector2i(START_CELL) + Rules.EMBER_OFFSET
 
+## ランごとに盤面の seed を決める。テストは add_child の前に差し替えられる。
+var board_seed := randi()
 var time_attack := false
 ## 数値設定を変えた状態で始めたか、ラン中に数値設定を開いたら記録の対象外。
 var time_attack_ranked := true
@@ -158,8 +160,9 @@ var _pulls := 0
 var _got_rare := false
 ## 窓を閉じたら光らせる枠（窓を開いている間にカードが入った・Lv が上がった枠。0112）。
 var _glow_slots: Array[int] = []
-## 結果の窓で今の1枚で入ったカード（空き枠か捨てる枠に入った新しいカード）。これが関わる入れ替えは回数を使わない（0127）。なければ ""。
-var _fresh := ""
+## 窓を開いたときのホールドの id と残り回数。「もう一度」でも変えない（0175）。
+var _opening_hold := ""
+var _opening_swaps := 0
 ## 結果の窓を初めて開いたときのデッキのカード。窓を閉じたとき、これと比べて効果を当て直す（0127）。
 var _window_cards: Dictionary = {}
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
@@ -195,7 +198,7 @@ func _ready() -> void:
 	move_child(_backdrop, 0)
 	_board.position.y = BOARD_TOP
 	rng.randomize()
-	_board.setup(Rules.TIME_ATTACK_SEED if time_attack else randi())
+	_board.setup(board_seed)
 	_board.block_broken.connect(_on_block_broken)
 	_board.add_child(popups)
 	_player.position = START_CELL * Board.CELL
@@ -342,6 +345,8 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 	$Ui.add_child(pray_window)
 	pray_window.open()
 	_window_cards = cards.duplicate()
+	_opening_hold = _id_at(deck.size())
+	_opening_swaps = swaps_left
 	_draw_card()
 	get_tree().paused = true
 	Audio.play_run_pray_music()
@@ -392,11 +397,9 @@ func _draw_card(again := false) -> void:
 	seen[draw.id] = true
 	if not picked:
 		card_found.emit(draw.id, draw.level)
-	_fresh = ""
 	var from_level := int(held.get(draw.id, cards.get(draw.id, 0)))
 	var slot := deck.size() if held.has(draw.id) else deck.find(draw.id)
 	if slot < 0:
-		_fresh = draw.id
 		slot = deck.find("")
 		if slot >= 0:
 			deck[slot] = draw.id
@@ -421,7 +424,7 @@ func _show_deck() -> void:
 	_pause_menu.show_held(held)
 	if is_instance_valid(pray_window):
 		levels.merge(discard)
-		pray_window.show_deck(deck, levels, _id_at(deck.size()), _id_at(deck.size() + 1), _fresh, swaps_left)
+		pray_window.show_deck(deck, levels, _id_at(deck.size()), _id_at(deck.size() + 1), swaps_left, _opening_swaps)
 
 
 ## その枠のカードの id。ホールドの枠は deck.size()、捨てる枠は deck.size() + 1。空きは ""。
@@ -435,7 +438,8 @@ func _id_at(slot: int) -> String:
 func _on_pray_closed() -> void:
 	pray_window.queue_free()
 	pray_window = null
-	_fresh = ""
+	_opening_hold = ""
+	_opening_swaps = 0
 	# 捨てる枠に残ったカードを捨て、窓を開いたときのデッキと比べて効果を当て直す（0127）。
 	discard.clear()
 	_apply_cards(_window_cards)
@@ -460,7 +464,7 @@ func _grow_deck() -> void:
 
 
 ## 結果の窓で from の枠のカードを to の枠に落とした（0127）。カードの入った枠なら入れ替わり、空いた枠ならそこへ動く。
-## 回数を使うのは、ホールドのカードとデッキのカードが入れ替わるときだけ（今の1枚で新しく入ったカードが関わるときは使わない。Lv が上がっただけのカードは置き場が要らないので含まない）。
+## 窓を開いたときと違うカードがホールドに残るなら、引いたばかりでも1回使う（0175）。
 ## 使い切っていたら動かさず、窓の帯で知らせる。ランに効かせるのは窓を閉じたとき。
 func _move(from: int, to: int) -> void:
 	var a := _id_at(from)
@@ -468,8 +472,9 @@ func _move(from: int, to: int) -> void:
 	if from == to or a == "":
 		return
 	var hold := deck.size()
-	var counted := b != "" and a != _fresh and b != _fresh and ((from == hold and to < hold) or (to == hold and from < hold))
-	if counted and swaps_left <= 0:
+	var next_hold := a if to == hold else (b if from == hold else _id_at(hold))
+	var counted := next_hold != "" and next_hold != _opening_hold
+	if counted and _opening_swaps <= 0:
 		if is_instance_valid(pray_window):
 			pray_window.refuse_swap()
 		return
@@ -477,8 +482,7 @@ func _move(from: int, to: int) -> void:
 	var other := _take(to)
 	_put(to, card)
 	_put(from, other)
-	if counted:
-		swaps_left -= 1
+	swaps_left = _opening_swaps - int(counted)
 	_glow_slots.append_array([from, to])
 	_show_deck()
 

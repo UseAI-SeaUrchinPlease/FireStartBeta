@@ -30,6 +30,19 @@ func _ready() -> void:
 	# タイトルの曲（0079）。図鑑との行き来では途切れない。
 	Audio.play_title_music()
 	_show_record()
+	var column := VBoxContainer.new()
+	column.set_anchors_preset(Control.PRESET_FULL_RECT)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 0)
+	$HowTo.add_child(column)
+	for line in ["ブロックにマウスを重ねて掘る　[WASD]・[↑←↓→]で移動　[Esc]で一時停止",
+			"時間内に焚き火を目標温度まで上げよう。スクロールとブロックに挟まれたら終わり"]:
+		var row := KeyChip._row(line)
+		for child in row.get_children():
+			if child is Label:
+				child.theme_type_variation = &"Note"
+				child.add_theme_color_override("font_color", $HowTo.get_theme_color("font_color"))
+		column.add_child(row)
 	# 公開のワークフローが書き出す前に書き込む（0097）。手元で動かしたときは空なので何も出ない。
 	%VersionLabel.text = ProjectSettings.get_setting("application/config/version", "")
 	# VBoxContainer は並べ直すときに子の scale を戻すので、枠の Control の中でボタンを凹ませる。

@@ -1,73 +1,93 @@
-[gd_resource type="Theme" load_steps=6 format=3]
+[gd_resource type="Theme" load_steps=13 format=3]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_normal"]
+[ext_resource type="Texture2D" path="res://images/ui/normal.png" id="normal"]
+[ext_resource type="Texture2D" path="res://images/ui/hover.png" id="hover"]
+[ext_resource type="Texture2D" path="res://images/ui/pressed.png" id="pressed"]
+[ext_resource type="Texture2D" path="res://images/ui/disabled.png" id="disabled"]
+[ext_resource type="Texture2D" path="res://images/ui/dialog.png" id="dialog"]
+[ext_resource type="Texture2D" path="res://images/ui/key_chip.png" id="key_chip"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_normal"]
+texture = ExtResource("normal")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 7.0
 content_margin_left = 4.0
 content_margin_top = 4.0
 content_margin_right = 4.0
 content_margin_bottom = 4.0
-bg_color = Color(0.2, 0.2, 0.2, 0.8)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.72156864, 0.6901961, 0.7529412, 1)
+expand_margin_bottom = 3.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hover"]
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_hover"]
+texture = ExtResource("hover")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 7.0
 content_margin_left = 4.0
 content_margin_top = 4.0
 content_margin_right = 4.0
 content_margin_bottom = 4.0
-bg_color = Color(0.35, 0.35, 0.35, 0.8)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 1, 1, 1)
+expand_margin_bottom = 3.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pressed"]
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_pressed"]
+texture = ExtResource("pressed")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 7.0
+content_margin_left = 4.0
+content_margin_top = 6.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+expand_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_disabled"]
+texture = ExtResource("disabled")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 7.0
 content_margin_left = 4.0
 content_margin_top = 4.0
 content_margin_right = 4.0
 content_margin_bottom = 4.0
-bg_color = Color(0, 0, 0, 0.6)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 1, 1, 1)
+expand_margin_bottom = 3.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_disabled"]
-content_margin_left = 4.0
-content_margin_top = 4.0
-content_margin_right = 4.0
-content_margin_bottom = 4.0
-bg_color = Color(0.1, 0.1, 0.1, 0.3)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.41960785, 0.39215687, 0.4392157, 0.4)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_dialog"]
+texture = ExtResource("dialog")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 8.0
 content_margin_left = 16.0
 content_margin_top = 12.0
 content_margin_right = 16.0
 content_margin_bottom = 12.0
-bg_color = Color(0.105882, 0.0862745, 0.12549, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 0.541176, 0.239216, 1)
+expand_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_key_chip"]
+texture = ExtResource("key_chip")
+texture_margin_left = 2.0
+texture_margin_top = 2.0
+texture_margin_right = 2.0
+texture_margin_bottom = 3.0
+content_margin_left = 4.0
+content_margin_top = 0.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
 
 [resource]
+KeyChip/base_type = &"PanelContainer"
+KeyChip/styles/panel = SubResource("StyleBoxTexture_key_chip")
 Dialog/base_type = &"PanelContainer"
-Dialog/styles/panel = SubResource("StyleBoxFlat_dialog")
-Button/styles/disabled = SubResource("StyleBoxFlat_disabled")
-Button/styles/hover = SubResource("StyleBoxFlat_hover")
-Button/styles/hover_pressed = SubResource("StyleBoxFlat_pressed")
-Button/styles/normal = SubResource("StyleBoxFlat_normal")
-Button/styles/pressed = SubResource("StyleBoxFlat_pressed")
+Dialog/styles/panel = SubResource("StyleBoxTexture_dialog")
+Button/styles/disabled = SubResource("StyleBoxTexture_disabled")
+Button/styles/hover = SubResource("StyleBoxTexture_hover")
+Button/styles/hover_pressed = SubResource("StyleBoxTexture_pressed")
+Button/styles/normal = SubResource("StyleBoxTexture_normal")
+Button/styles/pressed = SubResource("StyleBoxTexture_pressed")
 default_font_size = 16
 BigHeading/base_type = &"Label"
 BigHeading/font_sizes/font_size = 32
@@ -89,3 +109,7 @@ NoteRich/colors/default_color = Color(1, 1, 1, 0.6)
 NoteRich/font_sizes/normal_font_size = 12
 Number/base_type = &"Label"
 Number/colors/font_color = Color(1, 0.8862745, 0.47843137, 1)
+Small/base_type = &"Label"
+Small/font_sizes/font_size = 12
+SmallNumber/base_type = &"Number"
+SmallNumber/font_sizes/font_size = 12

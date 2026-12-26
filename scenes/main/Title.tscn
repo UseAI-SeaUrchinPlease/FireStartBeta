@@ -175,14 +175,10 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -32.0
+offset_top = -38.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/normal = SubResource("StyleBoxFlat_howto")
-text = "ブロックにマウスを重ねて掘る　WASD・矢印で移動　Esc で一時停止
-時間内に焚き火を目標温度まで上げよう。スクロールとブロックに挟まれたら終わり"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="ResetDialog" type="Control" parent="."]
 unique_name_in_owner = true

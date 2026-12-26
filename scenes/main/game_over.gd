@@ -1,6 +1,6 @@
 class_name GameOver
 extends Control
-## ランの結果を出し、「もう一度」で新しいランを始め、「タイトルへ」でタイトルへ戻る（0110）。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。ヒントは出さない（#153）。
+## ランの結果と、その右にリーダーボードの上位 10 件を出し（#154）、「もう一度」で新しいランを始め、「タイトルへ」でタイトルへ戻る（0110）。見出しと原因は真ん中、結果は項目名を左・値を右に揃えた表（0067）。ヒントは出さない（#153）。
 
 signal back_pressed
 ## 「もう一度」を押した。main.gd がタイトルを通らずに新しいランを始める（0110）。
@@ -10,6 +10,22 @@ signal retry_pressed
 var tip := CardTip.new()
 ## ラン中の曲が消えてから曲を鳴らすまでの待ち（0114）。テストが見る。
 var music_timer := Timer.new()
+## 結果の表の右に、いつも並べるリーダーボード（#154）。テストが見る。
+var leaderboard := LeaderboardView.new()
+## 10 位以内に入ったときに出す、名前を入れる窓（#154）。出していなければ null。テストが見る。
+var entry: LeaderboardEntry
+## このランの結果。リーダーボードを読めたら、10 位以内に入るかを見る。
+var _result: Dictionary = {}
+## 名前を入れる窓は 1 回だけ出す（登録したあとの読み直しでは出さない）。
+var _entry_offered := false
+
+const CAUSE_ID: Dictionary[Mining.Cause, String] = {
+	Mining.Cause.COLD: "cold",
+	Mining.Cause.CAUGHT: "caught",
+	Mining.Cause.GAVE_UP: "gave_up",
+}
+## 数値設定を変えたラン・デッキを直したランは比べられないので登録しない（0059、0111）。
+const NOT_ELIGIBLE_TEXT := "数値設定を変えたランは登録できません"
 
 const CAUSE_TEXT: Dictionary[Mining.Cause, String] = {
 	Mining.Cause.COLD: "温度が目標に届かなかった",
@@ -28,12 +44,20 @@ func _ready() -> void:
 	music_timer.timeout.connect(Audio.play_game_over_music)
 	add_child(music_timer)
 	music_timer.start()
+	leaderboard.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	%Body.add_child(leaderboard)
+	leaderboard.loaded.connect(_on_leaderboard_loaded)
 	%RetryButton.pressed.connect(_on_retry)
 	%BackButton.pressed.connect(_on_back)
 
 
 ## 結果の表: 到達フェーズ・デッキ（空き枠とホールドも）・獲得灰（始めの灰を含む）・集めた温度・時間（#153）。
 func show_result(result: Dictionary) -> void:
+	_result = result
+	leaderboard.visible = not result.get("time_attack", false)
+	if leaderboard.visible:
+		leaderboard.set_note("" if can_register() else NOT_ELIGIBLE_TEXT)
+		leaderboard.fetch()
 	var seconds := floori(result.seconds)
 	%CauseLabel.text = CAUSE_TEXT[result.cause]
 	# デッキの左にホールドの枠を1つ出す（#195、0126）。
@@ -82,6 +106,36 @@ func show_result(result: Dictionary) -> void:
 		value.theme_type_variation = &"Number"
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		%Stats.add_child(value)
+
+
+## 赤い帯が出ているラン（数値設定を変えた・デッキを直した）は登録しない。
+func can_register() -> bool:
+	# 初期値はゲームの起動時に控える（main.gd）。控えていない（画面だけを作るテスト）ときは変えていない扱い。
+	var tuned := not Tuning.defaults.is_empty() and not Tuning.changed_keys().is_empty()
+	return not _result.is_empty() and not _result.get("time_attack", false) and not _result.get("picked", false) and not tuned
+
+
+## 読めたリーダーボードに、このランが 10 位以内に入るなら名前を入れる窓を出す。
+func _on_leaderboard_loaded(rows: Array[Dictionary]) -> void:
+	if _entry_offered or not can_register():
+		return
+	var phase: int = _result.phase
+	var heat := floori(_result.total_heat)
+	var rank := Leaderboard.rank_of(rows, phase, heat)
+	if rank == 0:
+		return
+	_entry_offered = true
+	var where := Leaderboard.target(LeaderboardView._page_host(), LeaderboardView._page_path())
+	entry = LeaderboardEntry.new()
+	entry.setup(where, rank, Leaderboard.run_payload(where.env, "", phase, heat, _result.seconds, CAUSE_ID[_result.cause]))
+	entry.registered.connect(_on_registered)
+	entry.tree_exited.connect(func() -> void: entry = null)
+	add_child(entry)
+
+
+func _on_registered(id: int, _rank: int) -> void:
+	leaderboard.highlight_id = id
+	leaderboard.fetch()
 
 
 func _on_retry() -> void:

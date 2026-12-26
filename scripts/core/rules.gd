@@ -14,9 +14,8 @@ const EMBER_OFFSET := Vector2i(3, 0)
 const EMBER_DIG_SECONDS := 2.0
 const EMBER_HEAT := 10.0
 
-## タイムアタックの到達目標と盤面の seed（#252）。
+## タイムアタックの到達目標（#252）。
 const TIME_ATTACK_GOAL := 10
-const TIME_ATTACK_SEED := 252
 
 static var phase_seconds := 30.0
 static var base_scroll_speed := 24.0
