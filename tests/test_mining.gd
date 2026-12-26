@@ -20,6 +20,8 @@ func _ready() -> void:
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
 	Rules.phase_seconds = 10.0
+	Rules.early_heat_relief = 0.0
+	Rules.early_scroll_relief = 0.0
 	Rules.base_scroll_speed = 0.0
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2, Rules.Block.HARD: 0.2}
 	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
@@ -42,6 +44,8 @@ func _ready() -> void:
 
 ## 既存のテストは温度 0 のまま着火後から始める。
 func _skip_ember(mining: Mining) -> void:
+	if mining.intro:
+		mining.intro.skip.pressed.emit()
 	mining._campfire.lit = true
 	mining._board.clear_block(Mining.EMBER_CELL)
 	mining._ember.hide()
@@ -133,7 +137,63 @@ func _run_breaks() -> void:
 	mining.queue_free()
 
 
+func _test_first_screen() -> void:
+	var a := Board.new()
+	var b := Board.new()
+	a.setup(1)
+	b.setup(7)
+	var differs := false
+	for x in 40:
+		for y in ColumnGenerator.ROWS:
+			var cell := Vector2i(x, y)
+			var same := a.block_at(cell) == b.block_at(cell)
+			if x < 20:
+				_check(same, "first screen matches at %s" % cell)
+			elif not same:
+				differs = true
+	_check(differs, "different run seeds change blocks after the first screen")
+	_check(a.is_solid(Mining.EMBER_CELL + Vector2i.RIGHT), "a block is available beside the ember")
+	a.free()
+	b.free()
+
+
+## 序盤は目標もスクロールも緩めるが、追いつかれれば負ける（#185）。
+func _run_early_relief() -> void:
+	Rules.early_heat_relief = 10.0
+	Rules.early_scroll_relief = 0.075
+	Rules.base_scroll_speed = 24.0
+	Rules.phase_seconds = 30.0
+	var mining := _start()
+	mining._board.setup(1)
+	mining._board.clear_block(Mining.EMBER_CELL)
+	mining.add_heat(Rules.EMBER_HEAT)
+	for i in 180:
+		mining.step(0.05, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty() and mining.phase == 1, "着火後9秒は道を掘る余裕がある")
+	for i in 60:
+		if mining._over:
+			break
+		mining.step(0.05, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "道を掘らずにいると序盤でも追いつかれる")
+	mining.queue_free()
+
+	mining = _start()
+	mining.add_heat(60.0)
+	_check(mining.phase == 2 and mining._campfire.target == 95.0, "フェーズ2の目標が表示に反映される")
+	mining.add_heat(95.0)
+	_check(mining.phase == 3 and mining._campfire.target == 132.0, "フェーズ3の目標が表示に反映される")
+	mining.add_heat(132.0)
+	_check(mining.phase == 4 and mining.time_left == 30.0, "序盤の3フェーズをクリアしても制限時間は30秒")
+	mining.queue_free()
+	Rules.early_heat_relief = 0.0
+	Rules.early_scroll_relief = 0.0
+	Rules.base_scroll_speed = 0.0
+	Rules.phase_seconds = 10.0
+
+
 func _run() -> void:
+	_run_early_relief()
+	_test_first_screen()
 	await _run_breaks()
 	await _run_ember()
 	_run_scroll_teleport()
@@ -836,6 +896,7 @@ func _run_game_over() -> void:
 	var over: GameOver = main._screen
 	over.get_node("%RetryButton").pressed.emit()
 	_check(main._screen is Mining and main._screen.phase == 1 and main._screen.cards.is_empty(), "retry starts a new run at once")
+	_check(main._screen.intro.stage == 1, "retry repeats the tutorial")
 	_check(not main._screen._campfire.lit and main._screen._ember.visible, "retry starts with a fresh ember")
 	main.queue_free()
 	MetaProgress.reset_progress()
@@ -1074,40 +1135,207 @@ func _run_fire_feel() -> void:
 	title.queue_free()
 
 
-## ルールの伝え方（0081）: 初めてのランの遊び方の1枚、負けた理由のヒント、ガチャを促す一文、PRAY の札。
+## ルールの伝え方（0081）: 毎回のランのチュートリアル（0230）、負けた理由のヒント、ガチャを促す一文、PRAY の札。
 func _run_how_to_play() -> void:
-	var mining: Mining = MINING.instantiate()
-	mining.show_intro = true
-	var closed := [false]
-	mining.intro_closed.connect(func() -> void: closed[0] = true)
-	add_child(mining)
-	var sheet := mining.intro
+	MetaProgress.reset_progress()
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	main._show_title()
+	var speed := Rules.base_scroll_speed
+	Rules.base_scroll_speed = 10.0
+	main._screen.get_node("%PlayButton").pressed.emit()
+	var mining: Mining = main._screen
+	mining.set_process(false)
+	var guide := mining.intro
+	_check(Engine.time_scale == 1.0, "tutorial keeps normal game speed")
+	_check(guide.stage == 1 and not mining._dark.visible, "first PLAY starts the tutorial directly")
+	_check(Tutorial.TEXT[1] == "カーソルを重ねてブロックを掘ろう" and guide._targets() == [Rect2(mining._ember.position, Vector2.ONE * Board.CELL)], "digging lesson highlights the ember")
+	_check(Tutorial.TEXT[2] == "掘った素材が焚き火に飛んで、温度が上がる", "heat follows the ember")
 	mining.step(2.0, Vector2.ZERO, Mining.EMBER_CELL)
-	_check(mining._board.progress_at(Mining.EMBER_CELL) == 0.0 and mining._ember.visible, "the sheet blocks ember digging")
-	_check(is_instance_valid(sheet) and sheet.visible and sheet.start_button.focus_mode == Control.FOCUS_NONE,
-		"the first run opens with the how-to-play sheet, its button not chosen by the keyboard")
-	_check(_keys(sheet) == ["WASD", "↑←↓→", "Space", "Esc"], "intro key chips")
-	_check(_read_labels(sheet).contains("PRAY（Space）で灰を払ってカードを引くと、そのランの間デッキで効く"), "the sheet tells how PRAY works")
+	var ember: Shards = mining.get_node("Ui/EmberShards").get_child(0)
+	_check(guide.stage == 2 and ember.z_index > guide.z_index, "breaking the ember shows the heat lesson and lights the shards")
+	ember.advance(Shards.FLY_SECONDS)
+	_check(guide.stage == 2 and not mining._campfire.lit, "ember is still flying after normal flight time")
+	ember.advance(Shards.FLY_SECONDS)
+	_check(guide.stage == 2, "ignition keeps the heat lesson")
 	var before := mining.time_left
-	mining._process(0.5)
-	_check(mining.time_left == before, "the run waits while the sheet is up")
-	mining.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	_check(not mining.get_node("%PauseMenu").visible and not get_tree().paused, "leaving the game does not stack the pause on the sheet")
-	var esc := InputEventAction.new()
-	esc.action = "ui_cancel"
-	esc.pressed = true
-	Input.parse_input_event(esc)
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.time_left == before and mining.scroll_x == 0, "tutorial freezes time and scroll")
+	var cell := Mining.EMBER_CELL + Vector2i.RIGHT
+	mining._board.set_block(cell, Rules.Block.STONE)
+	mining._board.break_block(cell)
+	var stone: Shards = mining._flying.get_child(0)
+	_check(stone._flight_seconds == 2.0 * Shards.FLY_SECONDS, "tutorial doubles material flight time")
+	_check(guide.stage == 2, "breaking a block does not advance the heat lesson")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(300, 200)
+	click.pressed = true
+	_check(mining._intro_seconds == mining.elapsed and mining.elapsed > 0.0, "lesson time is kept apart from the run time")
+	guide._input(click)
+	_check(guide.stage == 3, "click advances the heat lesson")
+	mining.ash = Gacha.cost(1)
+	var origin := mining._player.position
+	Input.action_press("move_right")
+	mining._process(0.05)
+	Input.action_release("move_right")
+	_check(mining._player.position == origin, "reading blocks movement")
+	mining.set_process(true)
+	var held_w := InputEventKey.new()
+	held_w.keycode = KEY_W
+	held_w.physical_keycode = KEY_W
+	held_w.pressed = true
+	Input.parse_input_event(held_w)
 	await get_tree().process_frame
+	mining.set_process(false)
+	_check(guide.stage == 4 and mining._player.position == origin, "W advances without moving")
+	mining.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	held_w.pressed = false
+	Input.parse_input_event(held_w)
 	await get_tree().process_frame
-	_check(not is_instance_valid(sheet) and closed[0] and not mining.get_node("%PauseMenu").visible, "Esc closes the sheet and starts the run")
-	_skip_ember(mining)
-	mining._process(0.5)
-	_check(mining.time_left < before, "the run moves once the sheet is closed")
-	mining.queue_free()
-	mining = _start()
-	_check(mining.intro == null, "a run that is not the first one has no sheet")
-	mining.queue_free()
+	mining._pause_menu.close()
+	mining.ash = 0
+	await _press_key(KEY_SPACE)
+	_check(guide.stage == 4 and not mining.pray_window, "Space cannot draw during movement")
+	mining.step(1.0 / mining._player.speed, Vector2.RIGHT, Mining.NO_CELL)
+	_check(mining._player.position != origin, "movement resumes after releasing W while unfocused")
+	_check(guide.stage == 4 and not guide._show_hint(), "one pixel hides the movement hint")
+	origin = mining._player.position
+	var target := cell
+	mining._board.place_ember(target)
+	mining._board.set_block(target, Rules.Block.STONE)
+	mining.step(0.0625, Vector2.RIGHT, target)
+	_check(mining._player.position != origin and mining._board.progress_at(target) > 0, "can move and dig between lessons")
+	mining.step(1.875, Vector2.ZERO, Mining.NO_CELL)
+	_check(guide.stage == 4 and not guide._show_hint(), "no hint before two seconds")
+	var row_at := mining._board.cell_of(mining._player.position) + Vector2i(2, 0)
+	var row_before := []
+	for i in 6:
+		row_before.append(mining._board.block_at(row_at + Vector2i(i, 0)))
+	mining.step(0.0625, Vector2.ZERO, Mining.NO_CELL)
+	_check(guide.stage == 5 and guide._show_hint(), "block types appear after two seconds")
+	_check(Tutorial.TEXT[5].split("\n")[1] == "黒い岩盤は硬く温度も上がりづらい", "explain bedrock drawbacks")
+	origin = mining._player.position
+	var first_cell := mining._board.cell_of(origin) + Vector2i(2, 0)
+	var types := [Rules.Block.WOOD, Rules.Block.STONE, Rules.Block.COPPER, Rules.Block.GOLD, Rules.Block.DIAMOND, Rules.Block.HARD]
+	var row := guide._cell_rect(first_cell).merge(guide._cell_rect(first_cell + Vector2i(5, 0)))
+	_check(guide._targets() == [row] and Rect2(Vector2.ZERO, guide.size).encloses(row), "one visible highlight covers all six blocks")
+	for i in types.size():
+		_check(mining._board.block_at(first_cell + Vector2i(i, 0)) == types[i], "block types appear in order")
+	mining.step(0.1, Vector2.RIGHT, first_cell)
+	_check(mining._player.position == origin and mining._board.progress_at(first_cell) == 0, "reading blocks movement and digging")
+	await _press_key(KEY_ESCAPE)
+	_check(guide.stage == 6 and not get_tree().paused and mining.ash == Gacha.cost(1), "Esc advances to PRAY without pausing and covers the cost")
+	for i in types.size():
+		_check(mining._board.block_at(first_cell + Vector2i(i, 0)) == types[i], "the row remains after reading")
+	origin = mining._player.position
+	Input.action_press("move_right")
+	mining._process(0.05)
+	Input.action_release("move_right")
+	_check(mining._player.position == origin, "movement is blocked during PRAY")
+	mining.ash = 2 * Gacha.cost(1)
+	mining.rng.seed = 1
+	await _press_key(KEY_SPACE)
+	var window := mining.pray_window
+	_check(guide.stage == 7 and not guide._show_hint(), "wait for the result animation")
+	await _press_key(KEY_ENTER)
+	_check(window.closeup != null, "Enter skips to the new card")
+	if window.closeup:
+		await _press_key(KEY_SPACE)
+		await _press_key(KEY_SPACE)
+		_check(window.closeup.state == CardCloseup.State.CLOSING, "Space closes the new card")
+		window.closeup._finish()
+	window.skip_presentation()
+	window._again_wait = 0.0
+	await _press_key(KEY_SPACE)
+	_check(mining.ash == Gacha.cost(1), "Space cannot draw again during the result lesson")
+	_check(guide.stage == 8 and mining.pray_window == window and Engine.time_scale == 1.0, "the final message keeps the result open at normal game speed")
+	await _press_key(KEY_ENTER)
+	for i in 6:
+		_check(mining._board.block_at(row_at + Vector2i(i, 0)) == row_before[i], "finishing puts the original blocks back")
+	_check(not mining.intro and mining.pray_window == window and not window._closing, "Enter finishes the tutorial without closing the result")
+	var normal := mining._block_shards(Rules.Block.STONE, Vector2.ZERO)
+	_check(Engine.time_scale == 1.0 and normal._flight_seconds == Shards.FLY_SECONDS, "completion restores normal shard speed")
+	normal.free()
+	await _press_key(KEY_ENTER)
+	if is_instance_valid(window) and window._closing:
+		window._closing.custom_step(1.0)
+	_check(not mining.pray_window, "result input returns after the final click")
+	_check(not mining.intro and MetaProgress.intro_seen, "finishing saves the tutorial")
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(mining.time_left < mining.time_full and mining.scroll_x > 0, "the run starts after all lessons")
+	main._start_run()
+	_check(main._screen.intro.stage == 1, "second run starts the tutorial")
+	mining = main._screen
+	mining.ash = Gacha.cost(1)
+	await _press_key(KEY_SPACE)
+	_check(mining.intro.stage == 1 and not mining.pray_window, "Space cannot draw during digging")
+	mining.intro.skip.pressed.emit()
+	_check(mining._dark.visible and mining._ember.visible and mining.get_node("Ui/Ember/Hint").visible, "skip restores the ember guide before ignition")
+	main._show_title()
+	await get_tree().process_frame
+	_check(Engine.time_scale == 1.0, "leaving the run restores normal speed")
+	main._start_run()
+	var reading: Mining = main._screen
+	reading._ignite()
+	reading.step(5.0, Vector2.ZERO, Mining.NO_CELL)
+	var ended := [{}]
+	reading.finished.connect(func(r: Dictionary) -> void: ended[0] = r)
+	reading._end(Mining.Cause.COLD)
+	_check(ended[0].seconds == 0.0, "reading time is not in the result")
+	Tuning.capture_defaults()
+	main._start_run(true)
+	var racing: Mining = main._screen
+	racing.set_process(false)
+	_check(racing.time_attack and racing.intro != null, "time attack shows the tutorial too")
+	racing._ignite()
+	racing.step(5.0, Vector2.ZERO, Mining.NO_CELL)
+	racing._refresh()
+	_check(racing.play_seconds() == 0.0 and racing._hud.get_node("%ElapsedLabel").text == "タイム 0:00.000", "time attack clock stays still during the tutorial")
+	racing.intro.skip.pressed.emit()
+	racing.step(1.5, Vector2.ZERO, Mining.NO_CELL)
+	var raced := [{}]
+	racing.finished.connect(func(r: Dictionary) -> void: raced[0] = r)
+	racing._end(Mining.Cause.COLD)
+	_check(raced[0].time_attack_ms == 1500 and raced[0].seconds == 1.5, "time attack counts only after the tutorial")
+	Tuning.defaults.clear()
+	_check(Engine.time_scale == 1.0, "game over restores normal speed")
+	main._show_title()
+	main._screen.get_node("%PlayButton").pressed.emit()
+	mining = main._screen
+	_check(mining.intro != null, "PLAY repeats the tutorial after completion")
+	MetaProgress.intro_seen = false
+	mining._ignite()
+	mining.set_process(false)
+	guide = mining.intro
+	Input.action_press("move_up")
+	guide.advance()
+	guide._input(click)
+	guide._input(click)
+	origin = mining._player.position
+	mining._process(0.05)
+	_check(guide.stage == 4 and mining._player.position == origin, "clicking through lessons ignores movement held since entry")
+	Input.action_release("move_up")
+	mining._process(0.05)
+	Input.action_press("move_up")
+	mining._process(0.05)
+	Input.action_release("move_up")
+	_check(mining._player.position != origin, "pressing again restores movement")
+	mining._player.position.x = guide.size.x - Board.CELL * 0.5
+	mining.step(2.0, Vector2.ZERO, Mining.NO_CELL)
+	row = guide._targets()[0]
+	_check(guide.stage == 5 and row.size.x == 6 * Board.CELL and row.position.y >= Mining.BOARD_TOP
+		and Rect2(Vector2.ZERO, guide.size).encloses(row) and row.end.x <= mining._player.global_position.x,
+		"all six blocks fit left of the player at the right edge")
+	mining.intro.skip.pressed.emit()
+	_check(Engine.time_scale == 1.0, "skip restores normal speed")
+	mining.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_check(MetaProgress.intro_seen and not mining.intro and mining.time_left < mining.time_full and mining.scroll_x > 0, "skip saves and starts the run")
+	main.queue_free()
+	await get_tree().process_frame
 
+	Rules.base_scroll_speed = speed
 	# 見たかはセーブに残り、データ初期化で消える。記録のない前のセーブは、遊んだ人なら見たことにする。
 	MetaProgress.reset_progress()
 	_check(not MetaProgress.intro_seen, "a new save has not seen the sheet")

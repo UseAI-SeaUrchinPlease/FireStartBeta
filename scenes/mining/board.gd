@@ -8,6 +8,8 @@ signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i, 
 enum By { DIG, CHAIN, BLAST, METEOR, MAGNET }
 
 const CELL := 32
+const FIRST_SCREEN_COLUMNS := 20
+const FIRST_SCREEN_SEED := 42
 const EMPTY_COLOR := Color(Color("1b1620"), 0.4)
 ## 空きマスに描くマスの区切りの線（0070）。ブロックは上に描くので、空きマスにだけ見える。
 const GRID_COLOR := Color(1, 1, 1, 0.06)
@@ -65,6 +67,7 @@ var golden := false:
 const GOLDEN_TINT := Color(1.0, 0.84, 0.29, 0.35)
 
 var _generator: ColumnGenerator
+var _opening: ColumnGenerator
 var _columns: Array[Array] = []
 var _progress: Dictionary[Vector2i, float] = {}
 ## 掘る途中のマスが最後に掘られてからの秒数。
@@ -77,6 +80,7 @@ var _view_width := 640.0
 
 func setup(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 	_generator = ColumnGenerator.new(seed_value, diamond_bonus, gold_chance)
+	_opening = ColumnGenerator.new(FIRST_SCREEN_SEED, diamond_bonus, gold_chance)
 	_columns.clear()
 	_progress.clear()
 	_idle.clear()
@@ -86,13 +90,19 @@ func setup(seed_value: int, diamond_bonus := 0.0, gold_chance := 0.0) -> void:
 ## カード（ダイヤの輝き・黄金の木）の率を変える。もう作った列は変えない。
 func set_card_rates(diamond_bonus: float, gold_chance: float) -> void:
 	_generator.set_rates(diamond_bonus, gold_chance)
+	_opening.set_rates(diamond_bonus, gold_chance)
 
 
 func block_at(cell: Vector2i) -> Rules.Block:
 	if cell.x < 0 or cell.y < 0 or cell.y >= ColumnGenerator.ROWS:
 		return Rules.Block.EMPTY
 	while _columns.size() <= cell.x:
-		_columns.append(_generator.column(_columns.size()))
+		var index := _columns.size()
+		# 列20以降の乱数の順を保つため、最初の画面でもランの列を作る。
+		var cells := _generator.column(index)
+		if index < FIRST_SCREEN_COLUMNS:
+			cells = _opening.column(index)
+		_columns.append(cells)
 	return _columns[cell.x][cell.y]
 
 

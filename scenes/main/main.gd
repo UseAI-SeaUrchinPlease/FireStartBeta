@@ -40,7 +40,7 @@ func _start_run(time_attack := false) -> void:
 	mining.seen = MetaProgress.book.duplicate()
 	if not time_attack:
 		mining.card_found.connect(MetaProgress.discover)
-	mining.show_intro = not MetaProgress.intro_seen
+	mining.show_intro = true
 	mining.intro_closed.connect(_on_intro_closed)
 	mining.finished.connect(_on_run_finished)
 	_swap(mining)

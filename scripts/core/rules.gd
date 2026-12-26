@@ -17,8 +17,11 @@ const EMBER_HEAT := 10.0
 ## タイムアタックの到達目標（#252）。
 const TIME_ATTACK_GOAL := 10
 
-static var phase_seconds := 30.0
+static var phase_seconds := 45.0
 static var base_scroll_speed := 24.0
+## 序盤の緩和（#185）。フェーズ5で元の式に戻る。
+static var early_heat_relief := 10.0
+static var early_scroll_relief := 0.075
 static var player_speed := 100.0
 ## ランの灰（#149）: 始めの量、フェーズクリアでもらう量の式の係数、PRAY 1回の値段。
 static var run_start_ash := 10
@@ -87,7 +90,7 @@ static func deck_slots_at(phase: int, first: int) -> int:
 
 static func target_heat(phase: int) -> float:
 	var n := phase - 1
-	return 100.0 + 25.0 * n + n * (n - 1)
+	return 100.0 + 25.0 * n + n * (n - 1) - early_heat_relief * maxi(5 - phase, 0)
 
 
 ## 石の分から出る金の率（0140）。黄金の木の効果は別に判定する。
@@ -106,7 +109,7 @@ static func warning_tick_interval(time_left: float) -> float:
 
 
 static func scroll_speed(phase: int) -> float:
-	return base_scroll_speed * (1.0 + 0.12 * (phase - 1))
+	return base_scroll_speed * (1.0 + 0.12 * (phase - 1) - early_scroll_relief * maxi(5 - phase, 0))
 
 
 ## フェーズクリアでもらうランの灰（#149、試作の式）。seconds_left はクリアしたときの残り秒数、phase はクリアしたフェーズ。
