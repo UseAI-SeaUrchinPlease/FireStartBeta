@@ -55,7 +55,9 @@ const HOVER_GAP := 0.05
 
 ## 音量（0〜100 の %）。変えるのは set_volume で。
 var volumes: Dictionary[String, int] = DEFAULT_VOLUMES.duplicate()
-## 音量の保存先。テストは別のパスにして load_settings で読み直す。
+## マウスの手助けの ON / OFF（0233）。音量と同じ設定のファイルに残す。
+var mouse_assist: bool = true
+## 設定の保存先。テストは別のパスにして load_settings で読み直す。
 var settings_path := SETTINGS_PATH
 ## 今聞こえるようにしている曲（なければ空）。
 var music: StringName = &""
@@ -276,7 +278,10 @@ func save_settings() -> void:
 	if file == null:
 		push_warning("音量を保存できませんでした: %s" % settings_path)
 		return
-	file.store_string(JSON.stringify(volumes))
+	var settings := {}
+	settings.merge(volumes)
+	settings["mouse_assist"] = mouse_assist
+	file.store_string(JSON.stringify(settings))
 
 
 ## 保存した音量を読んで掛ける。ないとき・壊れているときは初期値。知らない名前は捨て、範囲の外は 0〜100 に丸める。
@@ -284,6 +289,8 @@ func load_settings() -> void:
 	var saved: Variant = null
 	if FileAccess.file_exists(settings_path):
 		saved = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
+	var assist: Variant = saved.get("mouse_assist") if saved is Dictionary else null
+	mouse_assist = assist if assist is bool else true
 	for key in VOLUME_BUSES:
 		var value: Variant = saved.get(key) if saved is Dictionary else null
 		set_volume(key, roundi(value) if value is float else DEFAULT_VOLUMES[key])
