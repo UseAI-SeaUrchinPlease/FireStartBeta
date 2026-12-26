@@ -12,7 +12,7 @@ signal intro_closed
 ## PRAY でカードを引いた。level は引いて届いた Lv（入れなかったカードは 1）。main.gd が図鑑に残す（#153）。
 signal card_found(id: String, level: int)
 
-enum Cause { COLD, CAUGHT, GAVE_UP }
+enum Cause { COLD, CAUGHT, GAVE_UP, GOAL }
 
 const PRAY := preload("res://scenes/main/Pray.tscn")
 
@@ -78,6 +78,11 @@ const PERFECT_SHAKE := 6.0
 const START_CELL := Vector2(2.5, 2.5)
 const EMBER_CELL := Vector2i(START_CELL) + Rules.EMBER_OFFSET
 
+## ランごとに盤面の seed を決める。テストは add_child の前に差し替えられる。
+var board_seed := randi()
+var time_attack := false
+## 数値設定を変えた状態で始めたか、ラン中に数値設定を開いたら記録の対象外。
+var time_attack_ranked := true
 var phase := 1
 var heat := 0.0
 var total_heat := 0.0
@@ -195,7 +200,7 @@ func _ready() -> void:
 	move_child(_backdrop, 0)
 	_board.position.y = BOARD_TOP
 	rng.randomize()
-	_board.setup(randi())
+	_board.setup(board_seed)
 	_board.block_broken.connect(_on_block_broken)
 	_board.add_child(popups)
 	_player.position = START_CELL * Board.CELL
@@ -225,7 +230,7 @@ func _ready() -> void:
 	add_child(_band)
 	add_child(tuning)
 	# ラン中はデッキの欄も出す（0111）。
-	_pause_menu.tuning_requested.connect(func() -> void: tuning.open(deck, cards))
+	_pause_menu.tuning_requested.connect(_open_tuning)
 	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
@@ -540,6 +545,12 @@ func _set_slot(slot: int, id: String, level: int) -> void:
 	_show_deck()
 
 
+func _open_tuning() -> void:
+	if time_attack:
+		time_attack_ranked = false
+	tuning.open(deck, cards)
+
+
 ## 数値設定で直した値のうち、ランの始めに一度だけ読むものを入れ直す。
 func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
@@ -586,8 +597,15 @@ func _on_pause_pressed() -> void:
 	_pause_menu.open()
 
 
+## 着火してから、チュートリアルを除いて進んだ秒数。結果の「時間」とタイムアタックのタイムに使う。
+func play_seconds() -> float:
+	return elapsed - _intro_seconds
+
+
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
+	if _over:
+		return
 	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
 	_campfire.position.x = _view_width() / 2.0
 	if intro:
@@ -745,6 +763,10 @@ func add_heat(amount: float) -> void:
 		_effects.ring(_campfire.position, 120.0, CLEAR_COLOR, 0.6)
 		var over := heat - Rules.target_heat(phase)
 		phase += 1
+		if time_attack and phase >= Rules.TIME_ATTACK_GOAL:
+			Audio.play(&"phase_clear")
+			_end(Cause.GOAL)
+			return
 		heat = over * Cards.erupt_rate(cards)
 		if Cards.erupt_rate(cards) > 0.0:
 			_erupt()
@@ -1137,12 +1159,16 @@ func _end(cause: Cause) -> void:
 		"cause": cause,
 		"phase": phase,
 		"total_heat": total_heat,
-		"seconds": elapsed - _intro_seconds,
+		"seconds": play_seconds(),
+		"seed": board_seed,
 		"deck": deck.duplicate(),
 		"cards": cards.duplicate(),
 		"held": held.duplicate(),
 		"ash_earned": ash_earned,
 		"picked": picked,
+		"time_attack": time_attack,
+		"time_attack_ranked": time_attack_ranked,
+		"time_attack_ms": roundi(play_seconds() * 1000.0),
 	})
 
 
@@ -1173,6 +1199,8 @@ func _refresh() -> void:
 	_campfire.momentum = momentum()
 	_check_blaze(_campfire.momentum)
 	_hud.show_state(heat, _campfire.target, time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed if Rules.base_scroll_speed > 0.0 else 0.0, warning_level(), _campfire.tier)
+	if time_attack:
+		_hud.show_time_attack(phase, play_seconds())
 	_campfire.pop_ratio = _hud._heat_fx.ratio
 
 

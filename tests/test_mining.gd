@@ -330,7 +330,7 @@ func _run() -> void:
 	old.store_string(JSON.stringify({"ash": 80, "best_phase": 7, "cards": {"mspd": 3}, "intro_seen": true}))
 	old.close()
 	MetaProgress.load_from_disk()
-	_check(MetaProgress.best_phase == 7 and MetaProgress.book.is_empty() and MetaProgress.intro_seen,
+	_check(MetaProgress.best_phase == 7 and MetaProgress.book.is_empty() and MetaProgress.intro_seen and MetaProgress.best_time_attack_ms == 0,
 		"an old save drops its cards and ash and keeps the best phase")
 	MetaProgress.save_to_disk()
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
@@ -385,9 +385,159 @@ func _run() -> void:
 	await _run_volume()
 	_run_tuning_next()
 	_run_tuning_deck()
+	await _run_time_attack()
 	_run_wide_screen()
 
 	await _run_cards()
+
+
+## タイトルからゴール、リトライ、失敗、セーブの読み直しまでを確かめる（#252）。
+func _run_time_attack() -> void:
+	MetaProgress.reset_progress()
+	MetaProgress.intro_seen = true
+	MetaProgress.best_phase = 3
+	MetaProgress.book = {"bless": 2}
+	var main := Node.new()
+	add_child(main)
+	main.set_script(load("res://scenes/main/main.gd"))
+	Tuning.capture_defaults()
+	main._show_title()
+	var title: Title = main._screen
+	title.get_node("%TimeAttackButton").pressed.emit()
+	var mining: Mining = main._screen
+	mining.set_process(false)
+	_check(mining.time_attack and mining.elapsed == 0.0 and not mining.card_found.is_connected(MetaProgress.discover),
+		"タイムアタックは図鑑を記録せず、着火前は時計が止まる")
+	# 始めの数列だけでは seed が違っても同じ並びになることがある。
+	mining._board.block_at(Vector2i(29, 0))
+	var columns := mining._board._columns.duplicate(true)
+	var first_seed := mining.board_seed
+	var same: Mining = MINING.instantiate()
+	same.time_attack = true
+	same.board_seed = first_seed
+	add_child(same)
+	same.set_process(false)
+	same._board.block_at(Vector2i(29, 0))
+	_check(same._board._columns == columns, "seed を差し替えると同じ盤面を再現できる")
+	same.queue_free()
+	_skip_ember(mining)
+	mining.step(0.5, Vector2.ZERO, Mining.NO_CELL)
+	_check(is_equal_approx(mining.elapsed, 0.5), "着火後に時計が進む")
+	mining.phase = Rules.TIME_ATTACK_GOAL - 2
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(not mining._over and mining.phase == Rules.TIME_ATTACK_GOAL - 1 and mining.ash > Rules.run_start_ash,
+		"ゴール手前までは通常のフェーズクリアと灰の獲得")
+	mining.elapsed = 12.345
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(main._screen is GameOver and mining._over and MetaProgress.best_time_attack_ms == 12345,
+		"目標到達で終わり、タイムを保存する")
+	_check(MetaProgress.best_phase == 3 and MetaProgress.book == {"bless": 2}, "通常ランの記録は変わらない")
+	var result: GameOver = main._screen
+	var goal_run := result._result.duplicate()
+	_check(result.get_node("%CauseLabel").text == "自己ベスト更新！", "結果に自己ベスト更新を出す")
+	_check(result.leaderboard.visible and result.can_register() and result.leaderboard.mode == "time_attack", "ゴール時はタイムアタックのランキングを出す")
+	var times: Array[Dictionary] = []
+	for i in 10:
+		times.append({"rank": i + 1, "name": "ひの%d" % i, "time_ms": 10000 + i * 300})
+	result.leaderboard.show_runs(times)
+	var cells := result.leaderboard._table.get_children()
+	_check(cells.size() == 33 and (cells[5] as Label).text == "0:10.000", "順位・名前・ミリ秒までのタイムを出す")
+	_check(result.entry != null and result.entry._heading.text == "9 位に入りました！", "速ければ名前入力を出す")
+	_check(result.entry.payload.seed == first_seed and result.entry.payload.time_ms == 12345
+		and result.entry.payload.mode == "time_attack" and result.entry.payload.cause == "goal"
+		and result.entry.payload.phase == Rules.TIME_ATTACK_GOAL, "実際のランの seed と計測タイムで登録する")
+	await get_tree().process_frame
+	var column: Control = result.get_node("Center/Column")
+	_check(column.size.x <= 640.0 and column.size.y <= 360.0, "タイムアタックの結果とランキングが画面に収まる")
+	LeaderboardEntry.send_enabled = false
+	result.entry.name_edit.text = "ひの"
+	result.entry.submit()
+	_check(result.entry.last_payload.seed == first_seed and result.entry.last_payload.time_ms == 12345, "登録時にも seed とタイムを送る")
+	result.entry.on_completed(HTTPRequest.RESULT_SUCCESS, 201, PackedStringArray(), '{"rank":9}'.to_utf8_buffer())
+	await get_tree().process_frame
+	var registered := times.duplicate()
+	registered.insert(8, {"rank": 9, "name": "ひの", "time_ms": 12345})
+	registered.resize(10)
+	registered[9] = {"rank": 10, "name": "ひの8", "time_ms": 12400}
+	result.leaderboard.show_runs(registered)
+	var mine: Label = result.leaderboard._table.get_children()[3 * 9 + 1]
+	_check(result.entry == null and mine.get_theme_color("font_color").is_equal_approx(LeaderboardView.MINE_COLOR), "登録後は自分の行を橙にし、登録窓を閉じる")
+	LeaderboardEntry.send_enabled = true
+	result.get_node("%RetryButton").pressed.emit()
+	mining = main._screen
+	mining.set_process(false)
+	mining._board.block_at(Vector2i(29, 0))
+	_check(mining.time_attack and mining.board_seed != first_seed and mining._board._columns != columns and mining.elapsed == 0.0,
+		"リトライは新しい盤面で同じモードを始める")
+	_skip_ember(mining)
+	mining.elapsed = 1.0
+	mining._end(Mining.Cause.COLD)
+	_check(MetaProgress.best_time_attack_ms == 12345, "失敗は記録しない")
+	result = main._screen
+	result.leaderboard.show_runs([])
+	_check(not result.leaderboard.visible and result.entry == null and not result.can_register(), "失敗時はランキングも登録窓も出さない")
+	for milliseconds: int in [15000, 12000]:
+		result = main._screen
+		result.get_node("%RetryButton").pressed.emit()
+		mining = main._screen
+		mining.set_process(false)
+		_skip_ember(mining)
+		mining.phase = Rules.TIME_ATTACK_GOAL - 1
+		mining.elapsed = milliseconds / 1000.0
+		mining.add_heat(Rules.target_heat(mining.phase))
+		_check(MetaProgress.best_time_attack_ms == mini(12345, milliseconds), "盤面が変わっても最速の記録を残す")
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MetaProgress.save_path))
+	_check(saved.keys().size() == 4 and saved.best_time_attack_ms == 12000, "seed はセーブに残さない")
+	MetaProgress.reset_progress()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.best_time_attack_ms == 12000, "自己ベストを読み直せる")
+	result = main._screen
+	result.get_node("%RetryButton").pressed.emit()
+	mining = main._screen
+	mining.set_process(false)
+	_skip_ember(mining)
+	mining._open_tuning()
+	mining.tuning.close()
+	mining.phase = Rules.TIME_ATTACK_GOAL - 1
+	mining.elapsed = 2.0
+	mining.add_heat(Rules.target_heat(mining.phase))
+	_check(MetaProgress.best_time_attack_ms == 12000, "数値設定を開いたランは記録しない")
+	result = main._screen
+	result.leaderboard.show_runs([])
+	_check(result.leaderboard.visible and not result.can_register() and result.entry == null and result.leaderboard._note.visible,
+		"数値設定を開いたランはランキングを出すが登録しない")
+	result.get_node("%BackButton").pressed.emit()
+	title = main._screen
+	_check(title.get_node("%BestTimeLabel").text.ends_with("0:12.000"), "タイトルに自己ベストを出す")
+	title.get_node("%PlayButton").pressed.emit()
+	mining = main._screen
+	_check(not mining.time_attack, "PLAY はエンドレスを始める")
+	main.queue_free()
+	await get_tree().process_frame
+	MetaProgress.reset_progress()
+	_check(MetaProgress.best_time_attack_ms == 0, "初期化で自己ベストを消す")
+
+	# リーダーボードを読めた場合の登録の分岐。
+	for case in ["空き", "同タイム", "遅い", "デッキ編集", "あきらめ"]:
+		result = GAME_OVER.instantiate()
+		add_child(result)
+		var run := goal_run.duplicate()
+		run.time_attack_ms = times[-1].time_ms
+		if case == "遅い":
+			run.time_attack_ms += 1
+		if case == "デッキ編集":
+			run.picked = true
+		if case == "あきらめ":
+			run.cause = Mining.Cause.GAVE_UP
+		result.show_result(run)
+		var board_rows: Array[Dictionary] = []
+		if case in ["同タイム", "遅い"]:
+			board_rows = times
+		result.leaderboard.show_runs(board_rows)
+		_check(result.leaderboard.visible == (case != "あきらめ"), "%s のランキング表示" % case)
+		_check((result.entry != null) == (case == "空き"), "%s の登録窓の表示" % case)
+		result.queue_free()
+	await get_tree().process_frame
 
 
 ## 数値設定で「次から効く」値は、今のランやフェーズを変えない。引けるカードがない PRAY は断る（#175）。
@@ -795,7 +945,7 @@ func _run_leaderboard() -> void:
 	var full: Array[Dictionary] = []
 	for i in 10:
 		full.append({"id": i + 1, "rank": i + 1, "name": "p%d" % i, "phase": 10, "temperature": 1000 - i * 10, "seconds": 60})
-	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
+	var run := {"cause": Mining.Cause.GAVE_UP, "phase": 10, "total_heat": 975.9, "seconds": 61.5, "seed": 456, "deck": [] as Array[String], "cards": {}, "ash_earned": 10, "picked": false}
 	screen = GAME_OVER.instantiate()
 	add_child(screen)
 	screen.show_result(run)
@@ -808,7 +958,7 @@ func _run_leaderboard() -> void:
 	entry.name_edit.text = " ひの "
 	entry.submit()
 	_check(entry.last_payload.name == "ひの" and entry.last_payload.phase == 10 and entry.last_payload.temperature == 975
-		and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
+		and entry.last_payload.seed == 456 and entry.last_payload.time_ms == 61500 and entry.last_payload.cause == "gave_up" and entry.last_payload.env == "local"
 		and entry.submit_button.disabled, "the run is sent with the trimmed name and waits for the reply")
 	entry.on_completed(HTTPRequest.RESULT_SUCCESS, 409, PackedStringArray(), '{"error":"not_personal_best"}'.to_utf8_buffer())
 	_check(entry.status.text.contains("同じ名前") and not entry.submit_button.disabled and entry.submit_button.visible, "a better record under the same name asks for another name")
@@ -1134,6 +1284,22 @@ func _run_how_to_play() -> void:
 	reading.finished.connect(func(r: Dictionary) -> void: ended[0] = r)
 	reading._end(Mining.Cause.COLD)
 	_check(ended[0].seconds == 0.0, "reading time is not in the result")
+	Tuning.capture_defaults()
+	main._start_run(true)
+	var racing: Mining = main._screen
+	racing.set_process(false)
+	_check(racing.time_attack and racing.intro != null, "time attack shows the tutorial too")
+	racing._ignite()
+	racing.step(5.0, Vector2.ZERO, Mining.NO_CELL)
+	racing._refresh()
+	_check(racing.play_seconds() == 0.0 and racing._hud.get_node("%ElapsedLabel").text == "タイム 0:00.000", "time attack clock stays still during the tutorial")
+	racing.intro.skip.pressed.emit()
+	racing.step(1.5, Vector2.ZERO, Mining.NO_CELL)
+	var raced := [{}]
+	racing.finished.connect(func(r: Dictionary) -> void: raced[0] = r)
+	racing._end(Mining.Cause.COLD)
+	_check(raced[0].time_attack_ms == 1500 and raced[0].seconds == 1.5, "time attack counts only after the tutorial")
+	Tuning.defaults.clear()
 	_check(Engine.time_scale == 1.0, "game over restores normal speed")
 	main._show_title()
 	main._screen.get_node("%PlayButton").pressed.emit()
@@ -1537,11 +1703,14 @@ func _run_flight() -> void:
 		pray.show_run_results({"draws": draws}, 5, 0, 0, 2)
 		pray.show_deck(["mspd", "move"], {"mspd": 3, "move": 1}, "", "", 1, 1)
 	var charge := Audio._streams[&"pray_charge"]
-	Audio._streams[&"pray_charge"] = Audio._streams[&"feed"]
+	# 実時間で音が先に終わらないよう、溜めの終了を Tween の進みだけで確かめる。
+	var sound := charge.duplicate() as AudioStreamWAV
+	sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	sound.loop_end = roundi(sound.get_length() * sound.mix_rate)
+	Audio._streams[&"pray_charge"] = sound
 	start.call()
-	_check(pray._charge_player.playing and pray._charge_player.stream == Audio._streams[&"feed"]
+	_check(pray._charge_player.playing and pray._charge_player.stream == sound
 		and pray._charge_player.pitch_scale == 1.0 and pray._charge_player.bus == &"SE", "the back plays pray_charge on SE")
-	Audio._streams[&"pray_charge"] = charge
 	var face: CardView = pray.get_node("%Results").find_children("*", "CardView", true, false)[0]
 	pray._wait_tween.custom_step(0.39)
 	_check(not face.visible and absf(pray._back.position.x) > 0 and pray._back.scale == Vector2.ONE, "only the shaking back shows before 0.4s")
@@ -1796,6 +1965,7 @@ func _run_flight() -> void:
 		_check(screen.encloses(bottom.get_global_rect()) and bottom.size.y == 52 and band.get_line_count() <= 2
 			and band.get_visible_line_count() == band.get_line_count(), "ash, hint and buttons fit below the zones")
 	pray.close_results()
+	Audio._streams[&"pray_charge"] = charge
 	pray.queue_free()
 
 
@@ -3250,6 +3420,7 @@ func _last_player() -> AudioStreamPlayer:
 
 func _run_title_reset() -> void:
 	MetaProgress.best_phase = 9
+	MetaProgress.best_time_attack_ms = 1000
 	MetaProgress.book = {"bless": 3}
 	var title: Title = TITLE.instantiate()
 	add_child(title)
@@ -3268,9 +3439,9 @@ func _run_title_reset() -> void:
 	for i in Title.RESET_PRESSES:
 		title.press_name(5000 + i * 100)
 	title._on_confirm_reset()
-	_check(MetaProgress.book.is_empty() and MetaProgress.best_phase == 0 and not MetaProgress.intro_seen,
+	_check(MetaProgress.book.is_empty() and MetaProgress.best_phase == 0 and MetaProgress.best_time_attack_ms == 0 and not MetaProgress.intro_seen,
 		"confirming resets to a new save")
-	_check(title.get_node("%ResetBody").text.begins_with("図鑑の記録、最高フェーズ、遊び方を見たか"), "the dialog says what the reset clears")
+	_check(title.get_node("%ResetBody").text.begins_with("図鑑の記録、最高フェーズ、遊び方を見たか") and "自己ベスト" in title.get_node("%ResetBody").text, "the dialog says what the reset clears")
 	MetaProgress.best_phase = 1
 	MetaProgress.load_from_disk()
 	_check(MetaProgress.best_phase == 0, "the reset is saved")

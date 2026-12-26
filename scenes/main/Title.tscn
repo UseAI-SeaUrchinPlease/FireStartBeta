@@ -75,6 +75,14 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "最高フェーズ 0"
 
+[node name="BestTimeLabel" type="Label" parent="Top/Record"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Number"
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+text = "自己ベスト 未記録"
+
 [node name="WarningLabel" type="Label" parent="Top"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 16)
@@ -98,6 +106,20 @@ offset_right = 160.0
 offset_bottom = -106.0
 grow_vertical = 0
 text = "PLAY"
+
+[node name="TimeAttackButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 32)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -100.0
+offset_right = 160.0
+offset_bottom = -68.0
+grow_vertical = 0
+text = "タイムアタック"
 
 [node name="Right" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -207,7 +229,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Note"
-text = "図鑑の記録、最高フェーズ、遊び方を見たかをすべて消して、初期状態に戻します。
+text = "図鑑の記録、最高フェーズ、遊び方を見たか、自己ベストを消します。
 この操作は元に戻せません。"
 horizontal_alignment = 1
 

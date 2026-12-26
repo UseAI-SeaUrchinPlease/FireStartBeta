@@ -3,6 +3,7 @@ extends Node
 
 var save_path := "user://beta_meta.json"
 var best_phase: int = 0
+var best_time_attack_ms: int = 0
 ## 図鑑の記録 {id: ランで届いた最高 Lv}。見つけたカードだけが入る。
 var book: Dictionary = {}
 ## チュートリアルを終えたか飛ばしたことがあるか（0081、0230）。データ初期化で消える。
@@ -20,6 +21,15 @@ func record_run(phase: int) -> void:
 	save_to_disk()
 
 
+## ゴールしたタイムのうち、いちばん短い記録を残す。更新したかを返す。
+func record_time_attack(milliseconds: int) -> bool:
+	if milliseconds <= 0 or (best_time_attack_ms > 0 and milliseconds >= best_time_attack_ms):
+		return false
+	best_time_attack_ms = milliseconds
+	save_to_disk()
+	return true
+
+
 ## ランで引いたカードを図鑑に残す。届いた Lv が前より高ければ上げる。その場で保存する（ランの途中でやめても残る）。
 func discover(id: String, level: int) -> void:
 	if level <= Cards.level(book, id):
@@ -30,6 +40,7 @@ func discover(id: String, level: int) -> void:
 
 func reset_progress() -> void:
 	best_phase = 0
+	best_time_attack_ms = 0
 	book = {}
 	intro_seen = false
 
@@ -59,6 +70,7 @@ func load_from_disk() -> void:
 			_save_blocked = true
 		return
 	best_phase = int(data.get("best_phase", 0))
+	best_time_attack_ms = maxi(0, int(data.get("best_time_attack_ms", 0)))
 	book = Cards.sanitize(data.get("book"))
 	# 記録がない前のセーブは、もう遊んだ人（最高フェーズ 1 以上）なら見たことにする。
 	intro_seen = bool(data.get("intro_seen", best_phase >= 1))
@@ -78,6 +90,7 @@ func save_to_disk() -> void:
 		return
 	file.store_string(JSON.stringify({
 		"best_phase": best_phase,
+		"best_time_attack_ms": best_time_attack_ms,
 		"book": book,
 		"intro_seen": intro_seen,
 	}))

@@ -14,6 +14,9 @@ const EMBER_OFFSET := Vector2i(3, 0)
 const EMBER_DIG_SECONDS := 2.0
 const EMBER_HEAT := 10.0
 
+## タイムアタックの到達目標（#252）。
+const TIME_ATTACK_GOAL := 10
+
 static var phase_seconds := 45.0
 static var base_scroll_speed := 24.0
 ## 序盤の緩和（#185）。フェーズ5で元の式に戻る。
@@ -112,3 +115,10 @@ static func scroll_speed(phase: int) -> float:
 ## フェーズクリアでもらうランの灰（#149、試作の式）。seconds_left はクリアしたときの残り秒数、phase はクリアしたフェーズ。
 static func clear_ash(seconds_left: float, phase: int, multiplier := 1.0) -> int:
 	return maxi(1, roundi((clear_ash_base + clear_ash_per_second * seconds_left + clear_ash_per_phase * phase) * multiplier))
+
+
+## タイムアタックの記録はミリ秒で持つ。0 は未記録。
+static func format_time_attack(milliseconds: int) -> String:
+	if milliseconds <= 0:
+		return "未記録"
+	return "%d:%02d.%03d" % [milliseconds / 60000, milliseconds / 1000 % 60, milliseconds % 1000]
