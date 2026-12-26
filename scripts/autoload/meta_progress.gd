@@ -5,7 +5,7 @@ var save_path := "user://beta_meta.json"
 var best_phase: int = 0
 ## 図鑑の記録 {id: ランで届いた最高 Lv}。見つけたカードだけが入る。
 var book: Dictionary = {}
-## 初めてのランの「遊び方」を見たか（0081）。データ初期化で消える。
+## チュートリアルを終えたか飛ばしたことがあるか（0081、0230）。データ初期化で消える。
 var intro_seen := false
 ## 壊れたセーブを別名に移せなかった（#173）。この起動の間は保存しない。
 var _save_blocked := false

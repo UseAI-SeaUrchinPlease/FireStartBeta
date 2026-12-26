@@ -27,6 +27,7 @@ static var _grids: Dictionary[Rules.Block, Image] = {}
 
 ## 片が流れ込む先。
 var target := Vector2.ZERO
+var _flight_seconds := FLY_SECONDS
 ## 経った秒数。負なら出発を待つ（Mining の粒ごとの遅れ）。
 var elapsed := 0.0
 ## 片 {from, color, wait, lift}。from は片の左上。
@@ -87,7 +88,7 @@ func _process(delta: float) -> void:
 func advance(delta: float) -> void:
 	var before := elapsed
 	elapsed += delta
-	if before < FLY_SECONDS and elapsed >= FLY_SECONDS:
+	if before < _flight_seconds and elapsed >= _flight_seconds:
 		landed.emit()
 	if done():
 		queue_free()
@@ -95,14 +96,14 @@ func advance(delta: float) -> void:
 
 
 func done() -> bool:
-	return elapsed >= _dots.back().wait + FLY_SECONDS
+	return elapsed >= _dots.back().wait + _flight_seconds
 
 
 ## まだ着いていない片の位置（3px の格子にそろえた左上）。
 func positions() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for dot in _dots:
-		var u: float = (elapsed - dot.wait) / FLY_SECONDS
+		var u: float = (elapsed - dot.wait) / _flight_seconds
 		if u >= 1.0:
 			continue
 		u = clampf(u, 0.0, 1.0)
@@ -122,7 +123,7 @@ func _draw() -> void:
 	var at := positions()
 	var i := 0
 	for dot in _dots:
-		var u := (elapsed - float(dot.wait)) / FLY_SECONDS
+		var u := (elapsed - float(dot.wait)) / _flight_seconds
 		if u < 1.0:
 			var color: Color = dot.color
 			color.a *= alpha_at(u)
