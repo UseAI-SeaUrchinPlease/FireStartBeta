@@ -977,8 +977,10 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	_combo += 1
 	_combo_left = COMBO_SECONDS
 	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
+	# 壊した時点の目標で計算し、祝福で増えた片には付けない（0231）。
+	var green_heat := Rules.target_heat(phase) * Rules.green_heat_ratio if green else 0.0
 	for i in Cards.pieces(cards):
-		_fly(Shards.of_block(block, from), amount, i * PIECE_DELAY, FEED_PITCH[block])
+		_fly(Shards.of_block(block, from), amount, i * PIECE_DELAY, FEED_PITCH[block], green_heat if i == 0 else 0.0)
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(Shards.of_square(Cards.SPARK_COLOR, from, SPARK_SIDE), Cards.SPARK_HEAT, SPARK_DELAY)
 		_announce("spark")
@@ -1050,11 +1052,13 @@ func _chain_from(block: Rules.Block, cell: Vector2i) -> void:
 
 
 ## 粒を焚き火へ流し込む。最初の片が着いたときに温度が上がる（0014・0088）。
-func _fly(piece: Shards, amount: float, delay: float, pitch := 1.0) -> void:
+func _fly(piece: Shards, amount: float, delay: float, pitch := 1.0, green_heat := 0.0) -> void:
 	piece.target = _campfire.position
 	piece.elapsed = -delay
 	piece.landed.connect(func() -> void:
 		add_heat(amount)
+		if green_heat > 0.0:
+			add_heat(green_heat)
 		_on_fed(amount, pitch))
 	_flying.add_child(piece)
 

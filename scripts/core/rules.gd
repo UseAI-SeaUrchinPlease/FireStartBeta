@@ -47,6 +47,8 @@ static var warning_tick_fast := 0.25
 static var restore_delay := 0.5
 ## 珍しい緑のブロックの率（0207）。生成された空き以外のマスに掛ける。
 static var green_block_chance := 0.01
+## 緑のブロックを壊したときに足す目標温度の割合（0231）。
+static var green_heat_ratio := 0.5
 ## 1フレームで進めるゲームの時間の上限（秒、0057）。重くて長いフレームはこの秒数として進める。
 static var max_frame_seconds := 0.1
 ## BGM（0060）: 曲ごとの大きさをこの LUFS にそろえる。入れ替えと止める秒数、虹が消えてから dopa を続ける秒数、一時停止で絞る量（dB）。
