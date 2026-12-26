@@ -108,9 +108,9 @@ var ash_earned := 0
 var pray_window: Pray
 ## 窓を閉じてから次を引けるまでの残り秒数（ゲームの時間）。
 var _pray_lock := 0.0
-## 初めてのランなら、始めに「遊び方」の1枚を出す（0081）。main.gd が決めて渡す。出している間はランを止める。
+## PLAY と「もう一度」のどちらでも案内を出す（0230）。
 var show_intro := false
-var intro: IntroSheet
+var intro: Tutorial
 ## 確率の判定。テストは常に当たり・常に外れに差し替える。
 var roll: Callable = func(chance: float) -> bool: return randf() < chance
 ## 位置や個数のばらつき（ダイヤの雨など）。テストは seed を決める。
@@ -238,9 +238,22 @@ func _ready() -> void:
 	rain_diamonds()
 	_refresh()
 	if show_intro:
-		intro = IntroSheet.new()
-		intro.closed.connect(intro_closed.emit)
+		_dark.hide()
+		$Ui/Ember/Hint.hide()
+		intro = Tutorial.new(self)
 		$Ui.add_child(intro)
+		intro.finished.connect(_finish_tutorial)
+
+
+func _finish_tutorial() -> void:
+	intro.hide()
+	intro.queue_free()
+	intro = null
+	if not _campfire.lit:
+		_dark.show()
+		$Ui/Ember/Hint.show()
+		_ember.queue_redraw()
+	intro_closed.emit()
 
 
 ## カードが変わったら、毎フレームは読まない効果を当て直す。old は変わる前のカード。
@@ -308,7 +321,7 @@ func _show_ash() -> void:
 
 
 func _pray_blocked() -> bool:
-	return _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0
+	return _over or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0
 
 
 func _update_pray_hint() -> void:
@@ -317,7 +330,7 @@ func _update_pray_hint() -> void:
 
 
 func _open_pray(by_button: bool, plus: bool) -> void:
-	if _pray_blocked():
+	if _pray_blocked() or (intro and (intro.stage != 6 or plus)):
 		return
 	if not _campfire.lit or _cannot_pray(plus):
 		_hud.deny_pray(plus)
@@ -338,6 +351,9 @@ func _open_pray(by_button: bool, plus: bool) -> void:
 	pray_window.again_pressed.connect(_pray_again)
 	pray_window.moved.connect(_move)
 	$Ui.add_child(pray_window)
+	if intro:
+		$Ui.move_child(intro, -1)
+		intro.advance()
 	pray_window.open()
 	_window_cards = cards.duplicate()
 	_opening_hold = _id_at(deck.size())
@@ -532,9 +548,6 @@ func apply_tuning() -> void:
 
 
 func _process(delta: float) -> void:
-	if is_instance_valid(intro):
-		_hud.set_pray_hint(false)
-		return
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
 	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
 	_update_pray_hint()
@@ -542,11 +555,13 @@ func _process(delta: float) -> void:
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
+	if intro and what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		intro._held_moves.clear()
 	if what == NOTIFICATION_PAUSED and is_node_ready():
 		_hud.set_pray_hint(false)
-	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
+	# PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
-			and not is_instance_valid(intro) and not is_instance_valid(pray_window):
+			and not is_instance_valid(pray_window):
 		_pause_menu.open()
 
 
@@ -572,12 +587,25 @@ func _on_pause_pressed() -> void:
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
 	_campfire.position.x = _view_width() / 2.0
+	if intro:
+		if intro.stage != 4:
+			direction = Vector2.ZERO
+		elif not intro._held_moves.is_empty():
+			for action in intro._held_moves.duplicate():
+				if not Input.is_action_pressed(action):
+					intro._held_moves.erase(action)
+			if (&"move_left" in intro._held_moves and direction.x < 0) or (&"move_right" in intro._held_moves and direction.x > 0):
+				direction.x = 0
+			if (&"move_up" in intro._held_moves and direction.y < 0) or (&"move_down" in intro._held_moves and direction.y > 0):
+				direction.y = 0
+		if intro.stage != 1 and intro._free_move_left <= 0.0:
+			hovered = NO_CELL
 	if not _campfire.lit:
-		if not is_instance_valid(intro):
-			_step_ember(delta, direction, hovered)
+		_step_ember(delta, direction, hovered)
 		return
 	elapsed += delta
-	time_left -= delta
+	if not intro:
+		time_left -= delta
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
 	var ratio := _board.visible_block_ratio()
@@ -593,6 +621,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_board.scroll_to(scroll_x, _view_width())
 	_effects.origin = _board.position
 	_backdrop.scroll_to(scroll_x, _view_width())
+	var before := _player.position
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	popups.position = (_player.position + Vector2(0, -Player.SIZE.y / 2.0 - SkillPopups.SIZE / 2.0 - 6.0)).round()
 	popups.step(delta)
@@ -614,6 +643,13 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_last_hovered = hovered
 	# 掘ったあとに戻すので、このフレームに掘ったマスは戻らない（0082、#175）。
 	_board.restore(delta)
+	if intro and intro.stage == 4:
+		if intro._free_move_left > 0.0:
+			intro._free_move_left -= delta
+			if intro._free_move_left <= 0.0:
+				intro.advance()
+		elif before != _player.position:
+			intro._free_move_left = 2.0
 	_player.swing(dug, delta)
 	if dug:
 		_streak += delta
@@ -663,7 +699,8 @@ func _draw_ember() -> void:
 	if _last_hovered == EMBER_CELL:
 		for edge in Effects.perimeter([Vector2i.ZERO]):
 			_ember.draw_rect(edge, Effects.RANGE_COLOR)
-	_ember.draw_colored_polygon(PackedVector2Array([Vector2(10, -9), Vector2(22, -9), Vector2(16, -2)]), Color.WHITE)
+	if not intro:
+		_ember.draw_colored_polygon(PackedVector2Array([Vector2(10, -9), Vector2(22, -9), Vector2(16, -2)]), Color.WHITE)
 
 
 func _ignite() -> void:
@@ -952,9 +989,16 @@ func _revived() -> void:
 
 func _hovered_cell() -> Vector2i:
 	var mouse := get_viewport().get_mouse_position()
-	if mouse.y < BOARD_TOP:
+	if mouse.y < BOARD_TOP or (intro and intro.skip.get_global_rect().has_point(mouse)):
 		return NO_CELL
 	return _board.cell_of(_board.to_local(mouse))
+
+
+func _block_shards(block: Rules.Block, from: Vector2) -> Shards:
+	var piece := Shards.of_block(block, from)
+	if intro and not _over:
+		piece._flight_seconds *= 2.0
+	return piece
 
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
@@ -962,9 +1006,12 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	Audio.play(Audio.BREAK_SOUNDS[block])
 	if block == Rules.Block.EMBER:
 		_ember.hide()
-		var piece := Shards.of_block(block, from)
+		var piece := _block_shards(block, from)
 		piece.target = _campfire.position
 		piece.landed.connect(_ignite, CONNECT_ONE_SHOT)
+		if intro:
+			piece.z_index = intro.z_index + 1
+			intro.advance()
 		$Ui/EmberShards.add_child(piece)
 		return
 	var amount := _block_heat(block)
@@ -978,7 +1025,7 @@ func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Boa
 	_combo_left = COMBO_SECONDS
 	amount = roundf(amount * Cards.combo_rate(cards, _combo) * 10.0) / 10.0
 	for i in Cards.pieces(cards):
-		_fly(Shards.of_block(block, from), amount, i * PIECE_DELAY, FEED_PITCH[block])
+		_fly(_block_shards(block, from), amount, i * PIECE_DELAY, FEED_PITCH[block])
 	if _rolls(Cards.spark_chance(cards)):
 		_fly(Shards.of_square(Cards.SPARK_COLOR, from, SPARK_SIDE), Cards.SPARK_HEAT, SPARK_DELAY)
 		_announce("spark")
@@ -1129,7 +1176,7 @@ func _phase_seconds() -> float:
 
 
 func _scroll_speed() -> float:
-	if not _campfire.lit or _freeze_left > 0.0 or _hold_left > 0.0:
+	if intro or not _campfire.lit or _freeze_left > 0.0 or _hold_left > 0.0:
 		return 0.0
 	return Rules.scroll_speed(phase) * Cards.scroll_rate(cards)
 

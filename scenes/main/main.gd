@@ -35,7 +35,7 @@ func _start_run() -> void:
 	# ランはデッキが空で始まる（#150）。図鑑の記録は「見つけたカード」として渡し、NEW の判定だけに使う。
 	mining.seen = MetaProgress.book.duplicate()
 	mining.card_found.connect(MetaProgress.discover)
-	mining.show_intro = not MetaProgress.intro_seen
+	mining.show_intro = true
 	mining.intro_closed.connect(_on_intro_closed)
 	mining.finished.connect(_on_run_finished)
 	_swap(mining)
