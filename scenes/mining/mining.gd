@@ -966,7 +966,7 @@ func _hovered_cell(mouse: Vector2) -> Vector2i:
 		if left + Board.CELL <= scroll_x or left >= scroll_x + _view_width():
 			# 画面外から狙い直すとき、ドリルで間のマスを一気に壊さない。
 			_last_hovered = NO_CELL
-		elif not moved:
+		elif Audio.mouse_assist and not moved:
 			return _last_hovered
 	return _board.cell_of(_board.to_local(mouse))
 

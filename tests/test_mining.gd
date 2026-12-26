@@ -490,6 +490,49 @@ func _run_text_tiers() -> void:
 	mining.queue_free()
 
 
+func _run_mouse_assist() -> void:
+	var mining := _start()
+	var menu := mining._pause_menu
+	menu.open()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var assist: CheckBox = menu.get_node("%Menu/Buttons").get_child(3)
+	_check(menu._window.size == Vector2(480, 300), "mouse assist fits the pause window")
+	_check(assist.button_pressed and Audio.mouse_assist, "mouse assist starts on")
+	assist.button_pressed = false
+	_check(not Audio.mouse_assist, "the pause checkbox disables mouse assist")
+	menu.close()
+	mining.queue_free()
+	Audio.mouse_assist = true
+	Audio.load_settings()
+	_check(not Audio.mouse_assist and Audio.volumes == {"master": 50, "bgm": 100, "se": 100},
+		"toggling saves mouse assist and keeps all volumes")
+	Audio.set_volume("se", 75)
+	Audio.save_settings()
+	Audio.mouse_assist = true
+	Audio.load_settings()
+	_check(not Audio.mouse_assist and Audio.volumes.se == 75, "volume changes keep mouse assist off")
+	mining = _start()
+	_wall(mining, [])
+	menu = mining._pause_menu
+	assist = menu.get_node("%Menu/Buttons").get_child(3)
+	_check(not assist.button_pressed, "a new pause menu reflects saved mouse assist")
+	var board := mining._board
+	var mouse := board.to_global(Vector2(12.5, 0.5) * Board.CELL)
+	for enabled in [false, true]:
+		menu.open()
+		assist.button_pressed = enabled
+		menu.close()
+		var at := mining._hovered_cell(mouse)
+		mining.step(0.01, Vector2.ZERO, at)
+		mining.scroll_x += Board.CELL
+		board.scroll_to(mining.scroll_x, mining._view_width())
+		var under := board.cell_of(board.to_local(mouse))
+		_check(under != at and mining._hovered_cell(mouse) == (at if enabled else under),
+			"only enabled mouse assist follows the block after resuming")
+	mining.queue_free()
+
+
 ## 音量（0073）。全体・BGM・効果音をバスの音量で掛け、user:// に残す。設定は「戻る」・Esc で閉じる（0078）。
 func _run_volume() -> void:
 	Audio.settings_path = TEST_SETTINGS_PATH
@@ -516,17 +559,28 @@ func _run_volume() -> void:
 		Audio.set_volume(key, Audio.DEFAULT_VOLUMES[key])
 	Audio.load_settings()
 	_check(Audio.volumes == {"master": 50, "bgm": 100, "se": 100}, "saved volumes come back")
+	await _run_mouse_assist()
 	MetaProgress.reset_progress()
 	_check(Audio.volumes["master"] == 50, "starting over keeps the volumes")
 	var file := FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
+	Audio.mouse_assist = false
 	file.store_string('{"bgm": 250, "se": "loud", "speed": 3}')
 	file.close()
 	Audio.load_settings()
+	_check(Audio.mouse_assist, "old settings enable mouse assist")
 	_check(Audio.volumes == {"master": 100, "bgm": 100, "se": 50}, "odd values fall back or are clamped")
+	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
+	file.store_string('{"mouse_assist": 0}')
+	file.close()
+	Audio.mouse_assist = false
+	Audio.load_settings()
+	_check(Audio.mouse_assist, "non-boolean mouse assist defaults to on")
+	Audio.mouse_assist = false
 	file = FileAccess.open(TEST_SETTINGS_PATH, FileAccess.WRITE)
 	file.store_string("{broken")
 	file.close()
 	Audio.load_settings()
+	_check(Audio.mouse_assist, "broken settings enable mouse assist")
 	_check(Audio.volumes == Audio.DEFAULT_VOLUMES, "a broken file gives the defaults")
 
 	# 一時停止の「設定」は中身を切り替え、Esc で一時停止に戻る。P は効かない（0078）。

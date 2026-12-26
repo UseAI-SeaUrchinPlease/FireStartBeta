@@ -26,6 +26,22 @@ func _ready() -> void:
 	%ResumeButton.pressed.connect(close)
 	%SettingsButton.pressed.connect(_open_settings)
 	%GiveUpButton.pressed.connect(_on_give_up)
+	var buttons := %Menu.get_node("Buttons")
+	var assist := CheckBox.new()
+	assist.text = "マウスの手助け"
+	assist.add_theme_font_size_override("font_size", 12)
+	assist.focus_mode = Control.FOCUS_NONE
+	assist.button_pressed = Audio.mouse_assist
+	assist.toggled.connect(func(enabled: bool) -> void:
+		Audio.mouse_assist = enabled
+		Audio.save_settings()
+	)
+	buttons.add_child(assist)
+	var hint := Label.new()
+	hint.text = "止めている間は狙ったブロックを追う"
+	hint.add_theme_font_size_override("font_size", 10)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	buttons.add_child(hint)
 	_window.add_child(settings)
 	settings.closed.connect(_close_settings)
 	var heading: Label = %Menu.get_node("Cards/Title")
