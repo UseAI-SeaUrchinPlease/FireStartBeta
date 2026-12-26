@@ -146,11 +146,33 @@ func _run_green_block() -> void:
 	_check(mining._effects.breaks.size() == 1 and mining._effects.breaks[0].green
 		and mining._effects.breaks[0].block == block, "緑の破壊演出に元の素材が渡る")
 	_check(_last_player().stream == Audio._streams[&"new_card"], "緑のブロックを壊すと発見の音が鳴る")
+	_check(mining.heat == 0.0, "着くまでは温度が入らない")
 	var piece: Shards = mining._flying.get_child(0)
 	piece.advance(Shards.FLY_SECONDS + Shards.LAST_SECONDS)
-	_check(mining.heat == Rules.heat[block] and mining.ash == ash, "緑の印は温度と灰に影響しない")
+	_check(mining.heat == Rules.heat[block] + Rules.target_heat(1) * 0.5 and mining.ash == ash,
+		"緑の印は素材の温度に目標の半分を足し、灰は変えない")
 	mining.queue_free()
+
+	mining = _start({"bless": 1, "combo": 5})
+	board = mining._board
+	board.setup(1)
+	mining.add_heat(Rules.target_heat(1))
+	board.break_block(_block_cell(board, 5), Board.By.BLAST)
+	mining.add_heat(Rules.target_heat(2))
+	mining._flying.get_child(0).advance(Shards.FLY_SECONDS)
+	_check(is_equal_approx(mining.heat, 1.3 + 62.5), "爆裂で壊した時点の目標の半分にコンボ炎は掛からない")
+	mining._flying.get_child(1).advance(Shards.FLY_SECONDS + Mining.PIECE_DELAY)
+	_check(is_equal_approx(mining.heat, 2.6 + 62.5), "祝福で増えた片は素材の温度だけを足す")
+	mining.queue_free()
+
 	Rules.green_block_chance = 0.0
+	mining = _start()
+	board = mining._board
+	board.setup(1)
+	board.break_block(_block_cell(board, 5), Board.By.BLAST)
+	mining._flying.get_child(0).advance(Shards.FLY_SECONDS)
+	_check(mining.heat == 1.0, "緑でない木は素材の温度だけを足す")
+	mining.queue_free()
 
 
 func _run() -> void:
