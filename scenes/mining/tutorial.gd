@@ -4,6 +4,7 @@ extends Control
 
 signal finished
 
+const TIME_ATTACK_GOAL_TEXT := "目標温度までメーターを満たすと次のフェーズへ"
 const TEXT := [
 	"",
 	"カーソルを重ねてブロックを掘ろう",
@@ -143,11 +144,14 @@ func _cell_rect(cell: Vector2i) -> Rect2:
 func _targets() -> Array[Rect2]:
 	var hud := _run._hud
 	var window := _run.pray_window
-	var timer := hud._time_label.get_global_rect().merge(hud._time_gauge.get_global_rect())
 	match stage:
 		1: return [Rect2(_run._ember.position, Vector2.ONE * Board.CELL)]
 		2: return [Rect2(size.x / 2 - 80, 0, 160, 128).merge(hud._heat_label.get_global_rect())]
-		3: return [hud._heat_label.get_global_rect().merge(hud._goal_label.get_global_rect()), hud._heat_fx.bar_rect, timer]
+		3:
+			var targets: Array[Rect2] = [hud._heat_label.get_global_rect().merge(hud._goal_label.get_global_rect()), hud._heat_fx.bar_rect]
+			if not _run.time_attack:
+				targets.append(hud._time_label.get_global_rect().merge(hud._time_gauge.get_global_rect()))
+			return targets
 		4: return [Rect2(_run._player.global_position - Player.SIZE / 2, Player.SIZE).grow(6)]
 		5: return [_cell_rect(_row_start).merge(_cell_rect(_row_start + Vector2i(BLOCKS.size() - 1, 0)))]
 		6: return [hud.pray_button.get_global_rect().merge(hud.pray_ash.get_global_rect())]
@@ -170,6 +174,11 @@ func _cut(pieces: Array[Rect2], hole: Rect2) -> Array[Rect2]:
 	return result
 
 
+func _note_text() -> String:
+	var message: String = TIME_ATTACK_GOAL_TEXT if stage == 3 and _run.time_attack else TEXT[stage]
+	return message + ("\nクリックまたはキーで次へ" if stage in READ else "")
+
+
 func _draw() -> void:
 	if not _show_hint():
 		return
@@ -184,7 +193,7 @@ func _draw() -> void:
 		pieces = _cut(pieces, hole.grow(2))
 	for piece in pieces:
 		draw_rect(piece, Color(0, 0, 0, 0.68))
-	_note.text = TEXT[stage] + ("\nクリックまたはキーで次へ" if stage in READ else "")
+	_note.text = _note_text()
 	_note.reset_size()
 	var focus := holes[0]
 	if stage == 3:
