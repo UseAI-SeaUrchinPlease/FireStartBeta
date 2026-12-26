@@ -183,6 +183,10 @@ func _init() -> void:
 	for lv in range(1, Cards.MAX_LEVEL + 1):
 		_check(is_equal_approx(Cards.streak_cap({"streak": lv}), float(lv)), "streak caps at +100% per level")
 		_check(Cards.describe("streak", lv) == "掘り続けるほど採掘速度UP（20秒で最大+%d%%）" % (100 * lv), "streak shows its cap")
+		_check(Cards.describe("freeze", lv) == "ピンチのときにスクロールを停止する", "freeze description at Lv%d" % lv)
+		_check(Cards.describe("magnet", lv) == "近くのブロックが自動的に焚き火に送られる", "magnet description at Lv%d" % lv)
+		_check(Cards.describe("golden", lv) == "ときどき、全ブロックの破壊時温度が10℃以上になる", "golden description at Lv%d" % lv)
+		_check(Cards.describe("meteor", lv) == "ときどき隕石が降り、広範囲のブロックを破壊する", "meteor description at Lv%d" % lv)
 	_check(Cards.describe("goldb", 1) == "金の温度 10℃", "gold eye shows total heat")
 	_check(is_equal_approx(Cards.combo_rate({"combo": 5}, 2), 1.5) and Cards.combo_rate({"combo": 5}, 100) == 3.0, "combo heat stops at x3")
 	_check(Cards.freeze_interval({}) == 0.0 and Cards.freeze_interval({"freeze": 5}) == 6.0, "freeze comes every 11 - level seconds")
