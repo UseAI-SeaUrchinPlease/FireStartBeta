@@ -37,8 +37,9 @@ func _init() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_status)
 	_table.columns = HEADERS.size()
-	_table.add_theme_constant_override("h_separation", 10)
-	_table.add_theme_constant_override("v_separation", 0)
+	# 10 件と下の文が出ても 640×360 に収まるように、行の高さ（18px）を 3px ずつ重ねて詰める（0234）。
+	_table.add_theme_constant_override("h_separation", 8)
+	_table.add_theme_constant_override("v_separation", -3)
 	add_child(_table)
 	_note.theme_type_variation = &"Note"
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -87,6 +88,8 @@ func show_runs(new_rows: Array[Dictionary]) -> void:
 		return
 	for header in HEADERS:
 		var head := _cell(header, &"Note")
+		if header == "名前":
+			head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_table.add_child(head)
 	for row in rows:
 		_table.add_child(_cell(str(row.rank), &"SmallNumber"))

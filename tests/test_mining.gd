@@ -757,6 +757,19 @@ func _run_leaderboard() -> void:
 	# 画面（640×360）からはみ出さない。
 	var column: Control = screen.get_node("Center/Column")
 	_check(column.size.x <= 640.0 and column.size.y <= 360.0, "the game over with the leaderboard fits the screen")
+	# いちばん混む形（10 件＋登録できない文、デッキ 5 枠とホールド、大きい数）でも、上下左右に 8px 以上の余白が残る（#361）。
+	var crowded := rows.duplicate(true)
+	for row in crowded:
+		row.temperature = 12345
+		row.seconds = 754
+	screen.show_result({"cause": Mining.Cause.CAUGHT, "phase": 20, "total_heat": 12345.0, "seconds": 754.0,
+		"deck": ["", "", "", "", ""] as Array[String], "cards": {}, "ash_earned": 345, "picked": true})
+	board.show_runs(crowded)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# 画面の真ん中に置くので、大きさが 624×344 以下なら余白が残る。
+	_check(board._note.visible and column.size.x <= 624.0 and column.size.y <= 344.0, "a full leaderboard with the note keeps 8px margins: %s" % column.size)
+	_check((board._table.get_child(1) as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "the name header lines up with the names")
 	board._on_completed(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
 	_check(status.visible and status.text == LeaderboardView.FAILED_TEXT and not board._table.visible, "a failed load says so instead of the table")
 	board._on_completed(HTTPRequest.RESULT_SUCCESS, 403, PackedStringArray(), "forbidden origin".to_utf8_buffer())
