@@ -358,18 +358,17 @@ static func describe(id: String, lv: int) -> String:
 		"rain":
 			return "フェーズ開始時にダイヤが%d個出現" % rain_count(only)
 		"freeze":
-			return "%d秒ごと、画面のブロックが%d%%以上ならスクロールが%.1f秒停止" % [
-				roundi(freeze_interval(only)), roundi(Rules.freeze_start_ratio * 100.0), freeze_seconds(only)]
+			return "ピンチのときにスクロールを停止する"
 		"meteor":
-			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
+			return "ときどき隕石が降り、広範囲のブロックを破壊する"
 		"drill":
 			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る" % [drill_need(only), roundi(drill_seconds(only))]
 		"erupt":
 			return "フェーズクリア時、余った温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
 		"golden":
-			return "%d秒ごとに%d秒間、全ブロックの温度が10℃" % [roundi(golden_interval(only)), roundi(golden_seconds(only))]
+			return "ときどき、全ブロックの破壊時温度が10℃以上になる"
 		"magnet":
-			return "%.2f秒ごとに近くのブロックが勝手に焚き火へ" % magnet_interval(only)
+			return "近くのブロックが自動的に焚き火に送られる"
 		"phoenix":
 			return "ゲームオーバーから%d回復活" % revives(only)
 	return ""

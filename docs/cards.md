@@ -13,11 +13,11 @@
 
 | 番号 | id | レア度 | 名前 | アイコン | 説明（Lv1） |
 |---|---|---|---|---|---|
-| 1 | meteor | SSR | 流星群 | 01_SSR_meteor.png | 14秒ごとに隕石4個。着弾地点が一斉に焚き火へ |
+| 1 | meteor | SSR | 流星群 | 01_SSR_meteor.png | ときどき隕石が降り、広範囲のブロックを破壊する |
 | 2 | drill | SSR | ドリルラッシュ | 02_SSR_drill.png | 19マス掘るごとに6秒間、カーソルが通った所を即時に掘る |
 | 3 | erupt | SSR | 大噴火 | 03_SSR_erupt.png | フェーズクリア時、余った温度の50%を次へ持ち越し＋大噴火 |
-| 4 | golden | SSR | 黄金時代 | 04_SSR_golden.png | 29秒ごとに9秒間、全ブロックの温度が10℃ |
-| 5 | magnet | SSR | 磁石 | 05_SSR_magnet.png | 1.15秒ごとに近くのブロックが勝手に焚き火へ |
+| 4 | golden | SSR | 黄金時代 | 04_SSR_golden.png | ときどき、全ブロックの破壊時温度が10℃以上になる |
+| 5 | magnet | SSR | 磁石 | 05_SSR_magnet.png | 近くのブロックが自動的に焚き火に送られる |
 | 6 | phoenix | SSR | 不死鳥 | 06_SSR_phoenix.png | ゲームオーバーから1回復活 |
 | 7 | blast | SR | 爆裂採掘 | 07_SR_blast.png | 5%で周囲3×3を一斉に破壊 |
 | 8 | range | SR | 採掘範囲 | 08_SR_range.png | 一度に掘る範囲 3マス |
@@ -26,7 +26,7 @@
 | 11 | combo | SR | コンボ炎 | 11_SR_combo.png | コンボ1つにつき温度 +5%（最大×3） |
 | 12 | sand | SR | 時の砂 | 12_SR_sand.png | 残り10秒以下のとき、掘るたび制限時間 +0.1秒（1フェーズ3秒まで） |
 | 13 | rain | SR | ダイヤの雨 | 13_SR_rain.png | フェーズ開始時にダイヤが3個出現 |
-| 14 | freeze | SR | 氷結 | 14_SR_freeze.png | 10秒ごと、画面のブロックが50%以上ならスクロールが2.0秒停止 |
+| 14 | freeze | SR | 氷結 | 14_SR_freeze.png | ピンチのときにスクロールを停止する |
 | 15 | bless | R | 祝福 | 15_R_bless.png | ブロックを壊した時、温度が2倍上がる |
 | 16 | spark | R | 火の粉 | 16_R_spark.png | 掘るたび10%で焚き火に+3℃ |
 | 17 | streak | R | 連続採掘 | 17_R_streak.png | 掘り続けるほど採掘速度UP（20秒で最大+100%） |
