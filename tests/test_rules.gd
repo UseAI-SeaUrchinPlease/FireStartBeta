@@ -156,7 +156,14 @@ func _init() -> void:
 	_check(pierced.size() == 3 and pierced.has(Vector2i(2, 0)), "piercing adds cells to the right")
 	_check(Cards.range_shape({"range": 1, "pierce": 1}).size() == 5, "piercing adds two cells to vertical range")
 	_check(Cards.range_shape({"range": 2, "pierce": 1}).size() == 6, "piercing does not repeat range cells")
+	_check(Cards.drill_need({}) == 0, "ドリルラッシュがないときは発動しない")
+	var drill_needs: Array[int] = [36, 32, 28, 24, 20]
+	var drill_times: Array[float] = [1.5, 2.0, 2.5, 3.0, 3.5]
 	for lv in range(1, Cards.MAX_LEVEL + 1):
+		_check(Cards.drill_need({"drill": lv}) == drill_needs[lv - 1], "ドリルラッシュ Lv%d の発動に必要な破壊数" % lv)
+		_check(Cards.drill_seconds({"drill": lv}) == drill_times[lv - 1], "ドリルラッシュ Lv%d の持続時間" % lv)
+		_check(Cards.describe("drill", lv).begins_with("%dマス掘るごとに%s秒間" % [
+			drill_needs[lv - 1], str(drill_times[lv - 1]).trim_suffix(".0")]), "ドリルラッシュ Lv%d の説明文の数値" % lv)
 		_check(Cards.drill_shape({"drill": lv}) == [Vector2i.ZERO], "drill Lv%d alone digs one cell" % lv)
 		_check(Cards.drill_shape({"drill": lv, "pierce": 1}) == [Vector2i.ZERO], "piercing does not widen the drill")
 		_check(Cards.drill_shape({"drill": 1, "range": lv}) == Cards.range_shape({"range": lv}), "drill follows range Lv%d" % lv)

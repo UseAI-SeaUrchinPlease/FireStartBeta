@@ -243,11 +243,11 @@ static func meteor_count(cards: Dictionary) -> int:
 ## ドリルラッシュに要る壊した数。0 ならカードがない。
 static func drill_need(cards: Dictionary) -> int:
 	var lv := level(cards, "drill")
-	return maxi(8, 22 - 3 * lv) if lv > 0 else 0
+	return maxi(20, 40 - 4 * lv) if lv > 0 else 0
 
 
 static func drill_seconds(cards: Dictionary) -> float:
-	return 5.0 + level(cards, "drill")
+	return 1.0 + 0.5 * level(cards, "drill")
 
 
 ## 大噴火で次のフェーズへ持ち越す割合。
@@ -363,7 +363,8 @@ static func describe(id: String, lv: int) -> String:
 		"meteor":
 			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
 		"drill":
-			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る" % [drill_need(only), roundi(drill_seconds(only))]
+			return "%dマス掘るごとに%s秒間、カーソルが通った所を即時に掘る" % [
+				drill_need(only), str(drill_seconds(only)).trim_suffix(".0")]
 		"erupt":
 			return "フェーズクリア時、余った温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
 		"golden":
