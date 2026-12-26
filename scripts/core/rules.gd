@@ -14,7 +14,7 @@ const EMBER_OFFSET := Vector2i(3, 0)
 const EMBER_DIG_SECONDS := 2.0
 const EMBER_HEAT := 10.0
 
-static var phase_seconds := 30.0
+static var phase_seconds := 45.0
 static var base_scroll_speed := 24.0
 ## 序盤の緩和（#185）。フェーズ5で元の式に戻る。
 static var early_heat_relief := 10.0
