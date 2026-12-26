@@ -33,7 +33,6 @@ const ALL: Array[Dictionary] = [
 	{"id": "copperb", "name": "銅の目利き", "rarity": "N"},
 	{"id": "time", "name": "延長", "rarity": "N"},
 	{"id": "wind", "name": "追い風", "rarity": "N"},
-	{"id": "ash", "name": "灰拾い", "rarity": "N"},
 	{"id": "crush", "name": "石砕き", "rarity": "N"},
 	{"id": "crushw", "name": "木砕き", "rarity": "N"},
 	{"id": "crushc", "name": "銅砕き", "rarity": "N"},
@@ -97,7 +96,7 @@ static func art_level_text(id: String, lv: int) -> String:
 	return "MAX" if lv >= MAX_LEVEL else "Lv.%d" % lv
 
 
-## N の11枚（連鎖のほかの N）の式に入れる Lv（0119）。持っていれば Lv+1（Lv1 で前の Lv2 の値）、なければ 0。
+## N の10枚（連鎖のほかの N）の式に入れる Lv（0119）。持っていれば Lv+1（Lv1 で前の Lv2 の値）、なければ 0。
 ## R の金の目利きも同じ式を使う（0146）。
 static func n_level(cards: Dictionary, id: String) -> int:
 	var lv := level(cards, id)
@@ -157,7 +156,7 @@ static func scroll_rate(cards: Dictionary) -> float:
 
 
 static func ash_multiplier(cards: Dictionary) -> float:
-	return 1.0 + 0.1 * n_level(cards, "ash") + 0.25 * level(cards, "ashr")
+	return 1.0 + 0.25 * level(cards, "ashr")
 
 
 ## その素材の採掘時間に掛ける倍率（砕きのカード）。N の砕き（木・石・銅）だけ n_level を使う（0119）。
@@ -328,8 +327,6 @@ static func describe(id: String, lv: int) -> String:
 			return "制限時間 +%d秒" % roundi(extra_seconds(only))
 		"wind":
 			return "スクロール速度 -%d%%" % roundi(100.0 * (1.0 - scroll_rate(only)))
-		"ash":
-			return "獲得する灰 +%d%%" % (10 * n_level(only, id))
 		"bless":
 			return "ブロックを壊した時、温度が%d倍上がる" % pieces(only)
 		"spark":

@@ -275,6 +275,12 @@ func _run() -> void:
 	MetaProgress.save_to_disk()
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_SAVE_PATH))
 	_check(not saved.has("ash") and not saved.has("cards"), "the next save no longer holds cards or ash")
+	# 消したカード（灰拾い）の図鑑の記録だけを捨て、ほかは残す（0222）。
+	old = FileAccess.open(TEST_SAVE_PATH, FileAccess.WRITE)
+	old.store_string(JSON.stringify({"best_phase": 7, "book": {"ash": 4, "bless": 3}, "intro_seen": true}))
+	old.close()
+	MetaProgress.load_from_disk()
+	_check(MetaProgress.book == {"bless": 3} and MetaProgress.best_phase == 7, "a removed card leaves the book and the rest stays")
 	# 一時ファイルに書いてから入れ替え、壊れたセーブは別名に移して初期値で始める（#173）。
 	var tmp_path := TEST_SAVE_PATH.get_basename() + ".tmp.json"
 	var broken_path := TEST_SAVE_PATH.get_basename() + ".broken.json"
@@ -1693,8 +1699,8 @@ func _run_run_pray() -> void:
 	# 大写しを出さないよう、どのカードも見つけたことにしておく。
 	for card in Cards.ALL:
 		mining.seen[card.id] = true
-	# 延長を引くと、閉じたときに秒数が足されて下の「the run moves on」が落ちる。延長を引かない種にする（#265）。
-	mining.rng.seed = 1
+	# 延長を引くと、閉じたときに秒数が足されて下の「the run moves on」が落ちる。カードの数が変わっても延長にならないよう、引くカードを決める（#265、0222）。
+	_seed_for(mining, "mspd")
 	await _press_key(KEY_SPACE)
 	_check(is_instance_valid(mining.pray_window) and get_tree().paused, "Space pulls a card and stops the game")
 	var levels := func(cards: Dictionary) -> int: return cards.values().reduce(func(sum: int, level: int) -> int: return sum + level, 0)

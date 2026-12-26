@@ -99,13 +99,13 @@ func _init() -> void:
 	var vertical := Cards.range_shape({"range": 1})
 	_check(vertical.has(Vector2i.UP) and vertical.has(Vector2i.ZERO) and vertical.has(Vector2i.DOWN), "range Lv1 is vertical")
 	_check(inside, "the range stays inside 5x5")
-	_check(Cards.ALL.size() == 35, "the 35 cards are all defined")
+	_check(Cards.ALL.size() == 34, "the 34 cards are all defined")
 	var described := true
 	for card in Cards.ALL:
 		for lv in range(1, Cards.MAX_LEVEL + 1):
 			described = described and Cards.describe(card.id, lv) != ""
 	_check(described, "every card describes every level")
-	# N の11枚は Lv1 で前の Lv2 の値、Lv5 で前の Lv6 の値。持っていなければ効かない（0119）。
+	# N の10枚は Lv1 で前の Lv2 の値、Lv5 で前の Lv6 の値。持っていなければ効かない（0119）。
 	_check(is_equal_approx(Cards.dig_speed({"mspd": 1}), 1.4) and is_equal_approx(Cards.dig_speed({"mspd": 5}), 2.2) and Cards.dig_speed({}) == 1.0,
 		"dig speed Lv1 is the old Lv2 and Lv5 the old Lv6")
 	_check(is_equal_approx(Cards.dig_time_rate({"crush": 5}, Rules.Block.STONE), 0.28), "stone crusher Lv5 cuts 72%")
@@ -122,13 +122,16 @@ func _init() -> void:
 		"harder materials have rarer crushers")
 	_check(Cards.find("range").rarity == "SR" and Cards.find("pierce").rarity == "R" and Cards.find("chain").rarity == "N",
 		"range is SR, pierce is R and chain is N")
-	_check(Gacha._cards_of("N").size() == 12 and Gacha._cards_of("R").size() == 8 and Gacha._cards_of("SR").size() == 9,
-		"the rarity swap keeps 12 N, 8 R and 9 SR cards")
+	_check(Gacha._cards_of("N").size() == 11 and Gacha._cards_of("R").size() == 8 and Gacha._cards_of("SR").size() == 9,
+		"there are 11 N, 8 R and 9 SR cards")
 	_check(is_equal_approx(Cards.scroll_rate({"wind": 5}), 0.82), "tailwind Lv5 slows the scroll by 18%")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.WOOD) == 3.0, "wood eye adds to wood")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.STONE) == 4.0, "stone eye adds to stone")
 	_check(Cards.heat_bonus({"wood": 2, "stoneb": 3}, Rules.Block.DIAMOND) == 0.0, "diamonds get no eye bonus")
-	_check(is_equal_approx(Cards.ash_multiplier({"ash": 1, "ashr": 1}), 1.45), "both ash cards add up, and only the N one got stronger")
+	# 灰拾い（ash）は消した（0222）。灰を増やすのは灰の恵みだけ。
+	_check(Cards.find("ash").is_empty() and Cards.ash_multiplier({"ash": 5}) == 1.0, "the removed ash card is gone and does nothing")
+	_check(is_equal_approx(Cards.ash_multiplier({"ashr": 1}), 1.25) and is_equal_approx(Cards.ash_multiplier({"ashr": 5}), 2.25),
+		"ash blessing adds 25% per level")
 	_check(Cards.abilities({}).is_empty(), "no cards, no abilities")
 	var held := Cards.abilities({"bless": 2, "mspd": 1, "drill": 1})
 	_check(held.map(func(ability: Dictionary) -> String: return ability.id) == ["drill", "bless", "mspd"]
