@@ -20,6 +20,8 @@ func _ready() -> void:
 	Rules.pray_open_seconds = 0.0
 	Rules.pray_close_seconds = 0.0
 	Rules.phase_seconds = 10.0
+	Rules.early_heat_relief = 0.0
+	Rules.early_scroll_relief = 0.0
 	Rules.base_scroll_speed = 0.0
 	Rules.dig_seconds = {Rules.Block.WOOD: 0.2, Rules.Block.STONE: 0.2, Rules.Block.COPPER: 0.2, Rules.Block.GOLD: 0.2, Rules.Block.DIAMOND: 0.2, Rules.Block.HARD: 0.2}
 	# 急スクロールは確かめるテストだけで入れる（空の盤面を使うテストが変わらないように）。
@@ -155,7 +157,42 @@ func _test_first_screen() -> void:
 	b.free()
 
 
+## 序盤は目標もスクロールも緩めるが、追いつかれれば負ける（#185）。
+func _run_early_relief() -> void:
+	Rules.early_heat_relief = 10.0
+	Rules.early_scroll_relief = 0.075
+	Rules.base_scroll_speed = 24.0
+	Rules.phase_seconds = 30.0
+	var mining := _start()
+	mining._board.setup(1)
+	mining._board.clear_block(Mining.EMBER_CELL)
+	mining.add_heat(Rules.EMBER_HEAT)
+	for i in 180:
+		mining.step(0.05, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.is_empty() and mining.phase == 1, "着火後9秒は道を掘る余裕がある")
+	for i in 60:
+		if mining._over:
+			break
+		mining.step(0.05, Vector2.ZERO, Mining.NO_CELL)
+	_check(_result.get("cause") == Mining.Cause.CAUGHT, "道を掘らずにいると序盤でも追いつかれる")
+	mining.queue_free()
+
+	mining = _start()
+	mining.add_heat(60.0)
+	_check(mining.phase == 2 and mining._campfire.target == 95.0, "フェーズ2の目標が表示に反映される")
+	mining.add_heat(95.0)
+	_check(mining.phase == 3 and mining._campfire.target == 132.0, "フェーズ3の目標が表示に反映される")
+	mining.add_heat(132.0)
+	_check(mining.phase == 4 and mining.time_left == 30.0, "序盤の3フェーズをクリアしても制限時間は30秒")
+	mining.queue_free()
+	Rules.early_heat_relief = 0.0
+	Rules.early_scroll_relief = 0.0
+	Rules.base_scroll_speed = 0.0
+	Rules.phase_seconds = 10.0
+
+
 func _run() -> void:
+	_run_early_relief()
 	_test_first_screen()
 	await _run_breaks()
 	await _run_ember()
