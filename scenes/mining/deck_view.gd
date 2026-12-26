@@ -28,6 +28,12 @@ var deck: Array[String] = []
 ## 1段に並べる枠の数。0 なら折り返さず1段に並べる（ゲームオーバーの画面）。
 var columns := 0
 var levels: Dictionary = {}
+## 次の発動までの溜まり具合。ラン中の HUD だけが渡す（0227）。
+var _progress: Dictionary = {}:
+	set(value):
+		if _progress != value:
+			_progress = value
+			queue_redraw()
 var _glow: Array[float] = []
 var bouncing := -1
 var bounce_scale := 1.0
@@ -165,7 +171,15 @@ func _draw() -> void:
 			draw_rect(rect, FILL_COLOR)
 			var icon: Texture2D = _icons[id]
 			var tint := Color(1, 1, 1, 0.35) if i == lifted else Color.WHITE
-			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0, tint)
+			var at := rect.position + (rect.size - icon.get_size()) / 2.0
+			var p: float = _progress.get(id, 1.0) if i < deck.size() else 1.0
+			if p >= 1.0:
+				draw_texture(icon, at, tint)
+			else:
+				draw_texture(icon, at, tint * Color(0.4, 0.4, 0.4))
+				if p > 0.0:
+					var bright := icon.get_size() * Vector2(p, 1.0)
+					draw_texture_rect_region(icon, Rect2(at, bright), Rect2(Vector2.ZERO, bright), tint)
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。
 			_draw_under(font, rect, Cards.level_text(id, levels.get(id, 1)), tint)

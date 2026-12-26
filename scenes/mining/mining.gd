@@ -637,6 +637,27 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		# 炎が虹の間は BGM を盛り上がる曲にする（0060）。
 		Audio.set_rainbow(momentum() >= Campfire.RAINBOW_MOMENTUM, delta)
 		_refresh()
+		_hud._show_card_progress(_card_progress())
+
+
+func _card_progress() -> Dictionary:
+	var progress := {}
+	var meteor := Cards.meteor_interval(cards)
+	if meteor > 0.0:
+		progress["meteor"] = clampf(1.0 - _meteor_wait / meteor, 0.0, 1.0)
+	var golden := Cards.golden_interval(cards)
+	if golden > 0.0:
+		progress["golden"] = clampf(1.0 - _golden_wait / golden, 0.0, 1.0)
+	var magnet := Cards.magnet_interval(cards)
+	if magnet > 0.0:
+		progress["magnet"] = clampf(1.0 - _magnet_wait / magnet, 0.0, 1.0)
+	var freeze := Cards.freeze_interval(cards)
+	if freeze > 0.0:
+		progress["freeze"] = clampf(1.0 - _freeze_wait / freeze, 0.0, 1.0)
+	var need := Cards.drill_need(cards)
+	if need > 0:
+		progress["drill"] = clampf(float(_drill_count) / need, 0.0, 1.0)
+	return progress
 
 
 ## 着火前は移動と火種1マスの採掘だけを進める。飛んでいる間もゲームの時間は止める。
