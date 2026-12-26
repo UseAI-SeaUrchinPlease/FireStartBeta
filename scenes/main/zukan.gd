@@ -58,6 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _tile(card: Dictionary, lv: int) -> CardView:
 	var tile := CardView.new().setup(card, lv)
+	tile.mouse_entered.connect(tile.shine)
 	tile.pressed.connect(_open_detail.bind(card, lv))
 	if lv > 0:
 		tile.mouse_entered.connect(func() -> void: tip.show_card(card.id, lv, tile.get_global_rect()))
@@ -67,7 +68,7 @@ func _tile(card: Dictionary, lv: int) -> CardView:
 
 func _open_detail(card: Dictionary, lv: int) -> void:
 	tip.hide()
-	%DetailLabel.text = "\n".join(Cards.book_lines(card, lv))
+	%DetailLabel.text = Cards.rich_text("\n".join(Cards.book_lines(card, lv)), CardTip.ICON_SIZE)
 	%Detail.show()
 	_detail_open = true
 

@@ -9,6 +9,8 @@ const SOURCE := "res://art_src/cards/"
 const OUT := "res://images/cards/"
 const FRAME_DOT := 8
 const ICON_DOT := 16
+## ハンマーだけの絵では使わないアイコン。make_crush_icons.gd がブロックと重ねて書き出す（0136）。
+const SKIP := "29_N_crush.png"
 
 
 func _init() -> void:
@@ -16,7 +18,7 @@ func _init() -> void:
 	for rarity in ["N", "R", "SR", "SSR"]:
 		ok = _shrink("frames/frame_%s.png" % rarity, "frame_%s.png" % rarity, FRAME_DOT) and ok
 	for file in DirAccess.get_files_at(SOURCE + "icons"):
-		if file.get_extension() == "png":
+		if file.get_extension() == "png" and file != SKIP:
 			ok = _shrink("icons/" + file, "icon_%s.png" % file.get_basename().get_slice("_", 2), ICON_DOT) and ok
 	quit(0 if ok else 1)
 
@@ -37,5 +39,32 @@ func _shrink(from: String, to: String, dot: int) -> bool:
 				wrong += 1
 	var share := float(wrong) / (image.get_width() * image.get_height())
 	print("%s -> %s %s  ずれ %.2f%%" % [from, to, size, share * 100.0])
+	if dot == FRAME_DOT:
+		_expand_window(small)
 	small.save_png(ProjectSettings.globalize_path(OUT + to))
 	return share < 0.01
+
+
+## 元の枠から配色・網の帯・レア度の札を引き継ぐ（0173）。
+func _expand_window(frame: Image) -> void:
+	var img: Image = frame.duplicate()
+	var fill := img.get_pixel(5, 6)
+	var r := Rect2i()
+	for y in range(3, 20):
+		for x in range(3, 30):
+			if img.get_pixel(x, y).is_equal_approx(fill):
+				r = Rect2i(x, y, 1, 1) if r.size == Vector2i.ZERO else r.expand(Vector2i(x, y)).expand(Vector2i(x + 1, y + 1))
+	frame.fill_rect(Rect2i(3, 3, 74, 98), img.get_pixel(4, 30))
+	frame.blit_rect(img, Rect2i(3, 58, 74, 20), Vector2i(3, 84))
+	var inner := img.get_pixel(40, 30)
+	var hi := img.get_pixel(14, 20)
+	var lo := img.get_pixel(65, 20)
+	frame.fill_rect(Rect2i(8, 18, 64, 64), inner)
+	for y in 64:
+		for x in range(y % 4, 64, 4):
+			frame.set_pixel(8 + x, 18 + y, inner.lightened(0.03))
+	frame.fill_rect(Rect2i(8, 18, 64, 1), hi)
+	frame.fill_rect(Rect2i(8, 18, 1, 64), hi)
+	frame.fill_rect(Rect2i(8, 81, 64, 1), lo)
+	frame.fill_rect(Rect2i(71, 18, 1, 64), lo)
+	frame.blit_rect(img, r, r.position)

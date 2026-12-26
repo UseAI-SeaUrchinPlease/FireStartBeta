@@ -17,11 +17,11 @@ static func cost(count: int) -> int:
 ## excluded の id は抽選から抜く（デッキで上限のカード。#151）。
 ## 上限のカードは上限のまま（ラン中は excluded で抜くので出ない）。
 ## 戻り値: {"cards": 引いたあとの {id: レベル}, "draws": [{id, rarity, level, new}], "got_rare": 次に渡す got_rare}
-static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator, pulled := 0, got_rare := false, excluded: Array[String] = []) -> Dictionary:
+static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator, pulled := 0, got_rare := false, excluded: Array[String] = [], min_rarity := "N") -> Dictionary:
 	var result := cards.duplicate()
 	var draws: Array[Dictionary] = []
 	for i in count:
-		var rarity := _roll_rarity(rng, excluded)
+		var rarity := _roll_rarity(rng, excluded, min_rarity)
 		if (pulled + i + 1) % GUARANTEE_EVERY == 0:
 			if not got_rare and rarity == "N":
 				rarity = _lowest_rare(excluded)
@@ -39,16 +39,28 @@ static func pull(cards: Dictionary, count: int, rng: RandomNumberGenerator, pull
 	return {"cards": result, "draws": draws, "got_rare": got_rare}
 
 
-## カードが1枚もないレア度は抜いて、残りの重みで引く。
-static func _roll_rarity(rng: RandomNumberGenerator, excluded: Array[String] = []) -> String:
-	var total := 0
+static func can_pull(excluded: Array[String], min_rarity: String) -> bool:
+	return not _available(excluded, min_rarity).is_empty()
+
+
+static func _available(excluded: Array[String], min_rarity: String) -> Array[String]:
+	var available: Array[String] = []
 	for rarity in RARITY_ORDER:
 		if not _cards_of(rarity, excluded).is_empty():
-			total += WEIGHTS[rarity]
+			available.append(rarity)
+		if rarity == min_rarity:
+			break
+	return available
+
+
+## カードが1枚もないレア度は抜いて、残りの重みで引く。
+static func _roll_rarity(rng: RandomNumberGenerator, excluded: Array[String], min_rarity: String) -> String:
+	var available := _available(excluded, min_rarity)
+	var total := 0
+	for rarity in available:
+		total += WEIGHTS[rarity]
 	var x := rng.randi_range(0, total - 1)
-	for rarity in RARITY_ORDER:
-		if _cards_of(rarity, excluded).is_empty():
-			continue
+	for rarity in available:
 		x -= WEIGHTS[rarity]
 		if x < 0:
 			return rarity

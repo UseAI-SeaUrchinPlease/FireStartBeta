@@ -19,6 +19,7 @@ const PRAY := preload("res://scenes/main/Pray.tscn")
 ## 素材が焚き火に着く音の高さ（0076）。高い素材ほど高い。
 const FEED_PITCH: Dictionary[Rules.Block, float] = {
 	Rules.Block.WOOD: 0.8, Rules.Block.STONE: 0.9, Rules.Block.COPPER: 1.0, Rules.Block.GOLD: 1.15, Rules.Block.DIAMOND: 1.3,
+	Rules.Block.HARD: 1.3,
 }
 ## 着く音を続けて鳴らさない間（秒）。
 const FEED_SOUND_GAP := 0.05
@@ -48,13 +49,14 @@ const BLAST_COLOR := Color("ffb347")
 const FREEZE_COLOR := Color("9fe8ff")
 const RAIN_COLOR := Color("6ff3ff")
 const SHAKE_DECAY := 30.0
+const FIRST_DELAY := 0.5
 const METEOR_SECONDS := 0.5
 const METEOR_STAGGER := 0.12
 const ERUPT_COLOR := Color("ff7a1a")
 const REVIVE_COLOR := Color("ffb347")
 ## 黄金時代のあいだ、どの素材もこの温度より低くならない。
 const GOLDEN_HEAT := 10.0
-## 錬金術でダイヤが上がる先の温度。
+## 錬金術でダイヤとの差を求める基準の温度。
 const ALCHEMY_TOP_HEAT := 15.0
 ## 不死鳥で温度不足から戻ったときの残り時間（試作）。
 const REVIVE_SECONDS := 15.0
@@ -74,6 +76,7 @@ const PERFECT_RING_SECONDS := 0.7
 const PERFECT_SHAKE := 6.0
 ## 左の空き列の行の真ん中（マス単位）。通り道の補助が効くように行の境目にしない。
 const START_CELL := Vector2(2.5, 2.5)
+const EMBER_CELL := Vector2i(START_CELL) + Rules.EMBER_OFFSET
 
 var phase := 1
 var heat := 0.0
@@ -98,6 +101,7 @@ var discard: Dictionary = {}
 var seen: Dictionary = {}
 ## ランの灰（#149）。始めは Rules.run_start_ash、フェーズクリアでもらい、PRAY で払う。
 var ash := 0
+var _pray_plus_shown := false
 ## そのランで手に入れた灰の合計（始めの灰を含む）。ゲームオーバーの「獲得灰」（#153）。
 var ash_earned := 0
 ## ラン中の PRAY の結果の窓。開いている間はゲームを止める。
@@ -114,7 +118,7 @@ var rng := RandomNumberGenerator.new()
 
 var _over := false
 var _dig_shape: Array[Vector2i] = []
-## ドリルラッシュが通り道の1点ごとに壊す形（0056）。
+## ドリルラッシュが通り道の1点ごとに壊す形。採掘範囲カードがなければ1マス（0163）。
 var _drill_shape: Array[Vector2i] = []
 var _streak := 0.0
 var _idle := 0.0
@@ -143,13 +147,17 @@ var _magnet_wait := 0.0
 var _drill_count := 0
 var _drill_left := 0.0
 var _last_hovered := NO_CELL
+var _ember_time := 0.0
+@onready var _ember: Node2D = $Ui/Ember
+@onready var _dark: ColorRect = $Ui/Dark
 ## ランで引いた枚数と、今の10枚のうちに R 以上が出たか（R 以上の保証をランの中で数える）。
 var _pulls := 0
 var _got_rare := false
 ## 窓を閉じたら光らせる枠（窓を開いている間にカードが入った・Lv が上がった枠。0112）。
 var _glow_slots: Array[int] = []
-## 結果の窓で今の1枚で入ったカード（空き枠か捨てる枠に入った新しいカード）。これが関わる入れ替えは回数を使わない（0127）。なければ ""。
-var _fresh := ""
+## 窓を開いたときのホールドの id と残り回数。「もう一度」でも変えない（0175）。
+var _opening_hold := ""
+var _opening_swaps := 0
 ## 結果の窓を初めて開いたときのデッキのカード。窓を閉じたとき、これと比べて効果を当て直す（0127）。
 var _window_cards: Dictionary = {}
 ## 時間切れの警告のカチカチ。次に鳴らすまでの秒数と、鳴らした回数（テストで数える）。
@@ -166,6 +174,8 @@ var picked := false
 var _band := TuningBand.new()
 
 @onready var _board: Board = %Board
+## 上の領域と盤面の後ろの坑道の景色（#128、#264）。盤面より奥に描く。
+var _backdrop := Backdrop.new()
 @onready var _player: Player = %Player
 @onready var _campfire: Campfire = %Campfire
 @onready var _flying: Node2D = %Flying
@@ -179,6 +189,8 @@ var popups := SkillPopups.new()
 func _ready() -> void:
 	Audio.start_run_music()
 	Shards.prepare()
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
 	_board.position.y = BOARD_TOP
 	rng.randomize()
 	_board.setup(randi())
@@ -200,11 +212,13 @@ func _ready() -> void:
 	_show_deck()
 	ash = Rules.run_start_ash
 	ash_earned = ash
-	_hud.show_ash(ash)
+	_show_ash()
+	_hud.pray_button.modulate.a = 1.0
 	_pause_menu.gave_up.connect(_end.bind(Cause.GAVE_UP))
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.pray_pressed.connect(pray.bind(true))
-	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上を下げる。
+	_hud.pray_plus_pressed.connect(pray_plus)
+	# 数値設定（0059）: 一時停止から開き、閉じたら移動速度とカードの一覧を今の数値に合わせる。赤い帯は HUD の右上・デッキ・PRAY のボタンを下げる。
 	_band.toggled.connect(_hud.shift_for_band)
 	add_child(_band)
 	add_child(tuning)
@@ -213,6 +227,14 @@ func _ready() -> void:
 	tuning.deck_changed.connect(_set_slot)
 	tuning.closed.connect(apply_tuning)
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
+	_backdrop.scroll_to(scroll_x, _view_width())
+	_campfire.lit = false
+	for x in range(int(START_CELL.x) + 1, EMBER_CELL.x):
+		_board.clear_block(Vector2i(x, EMBER_CELL.y))
+	_board.place_ember(EMBER_CELL)
+	_ember.position = _board.position + Vector2(EMBER_CELL) * Board.CELL
+	_ember.draw.connect(_draw_ember)
 	rain_diamonds()
 	_refresh()
 	if show_intro:
@@ -221,8 +243,8 @@ func _ready() -> void:
 		$Ui.add_child(intro)
 
 
-## カードが変わったら（ランの始めと PRAY の結果の窓を閉じたとき）、毎フレームは読まない効果を当て直す。old は変わる前のカード。
-## 延長は今のフェーズの残りにも足す。時間で発動するカードは、入ったときから待ちを丸ごと待って初めて発動する。
+## カードが変わったら、毎フレームは読まない効果を当て直す。old は変わる前のカード。
+## 延長は今のフェーズの残りにも足す。時間で発動するカードは、新しく入ったときと Lv が上がったときに最初の待ちを短くする。
 ## 盤面の素材の率はこれから作る列から効く。
 func _apply_cards(old: Dictionary) -> void:
 	_board.set_card_rates(Cards.diamond_bonus(cards), Cards.gold_chance(cards))
@@ -238,6 +260,18 @@ func _apply_cards(old: Dictionary) -> void:
 	_meteor_wait = _new_wait(_meteor_wait, Cards.meteor_interval(old), Cards.meteor_interval(cards))
 	_golden_wait = _new_wait(_golden_wait, Cards.golden_interval(old), Cards.golden_interval(cards))
 	_magnet_wait = _new_wait(_magnet_wait, Cards.magnet_interval(old), Cards.magnet_interval(cards))
+	# 流れる文字は2段。3枚目が出るまでに1段目を空けるため、表示時間の半分ずつずらす。
+	var delay := FIRST_DELAY
+	if Cards.level(cards, "freeze") > Cards.level(old, "freeze"):
+		_freeze_wait = minf(minf(_freeze_wait, delay), Cards.freeze_interval(cards))
+		delay += Hud.CARD_SECONDS / 2.0
+	if Cards.level(cards, "meteor") > Cards.level(old, "meteor"):
+		_meteor_wait = minf(minf(_meteor_wait, delay), Cards.meteor_interval(cards))
+		delay += Hud.CARD_SECONDS / 2.0
+	if Cards.level(cards, "golden") > Cards.level(old, "golden"):
+		_golden_wait = minf(minf(_golden_wait, delay), Cards.golden_interval(cards))
+	if Cards.level(cards, "magnet") > Cards.level(old, "magnet"):
+		_magnet_wait = minf(minf(_magnet_wait, FIRST_DELAY), Cards.magnet_interval(cards))
 	# 入れ替えで外れたら、発動中の効果もその場で消す（#172）。もう落ちている隕石はそのまま落とす。
 	if Cards.level(cards, "golden") == 0:
 		_golden_left = 0.0
@@ -248,7 +282,7 @@ func _apply_cards(old: Dictionary) -> void:
 		_drill_count = 0
 
 
-## 時間で発動するカードの待ち。入ったら間隔を丸ごと待ち、外れたら 0、入ったままなら今の待ちを続ける。
+## 最初の待ちを短くする前の値。入ったら間隔を返し、外れたら 0、入ったままなら今の待ちを続ける。
 func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 	if interval <= 0.0:
 		return 0.0
@@ -259,24 +293,55 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 ## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
 ## by_button は HUD の PRAY ボタンで押したとき。引けたらボタンの押した音を鳴らす（Space では鳴らさない。0099）。
 func pray(by_button := false) -> void:
-	if _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0:
+	_open_pray(by_button, false)
+
+
+func pray_plus(by_button := true) -> void:
+	_open_pray(by_button, true)
+
+
+func _show_ash() -> void:
+	_hud.show_ash(ash)
+	if not _pray_plus_shown and ash >= Rules.pray_plus_cost:
+		_pray_plus_shown = true
+		_hud.reveal_pray_plus()
+
+
+func _pray_blocked() -> bool:
+	return _over or is_instance_valid(intro) or is_instance_valid(pray_window) or get_tree().paused or _pray_lock > 0.0
+
+
+func _update_pray_hint() -> void:
+	var left := _player.position.x - Player.SIZE.x / 2.0 - scroll_x
+	_hud.set_pray_hint(left <= 3 * Board.CELL and _campfire.lit and not _pray_blocked() and not _cannot_pray(false))
+
+
+func _open_pray(by_button: bool, plus: bool) -> void:
+	if _pray_blocked():
 		return
-	if _cannot_pray():
-		_hud.deny_pray()
+	if not _campfire.lit or _cannot_pray(plus):
+		_hud.deny_pray(plus)
 		Audio.play(&"menu_select", 0.7)
 		return
 	if by_button:
 		Audio.play(&"menu_select")
 	_glow_slots.clear()
+	_streak = 0.0
+	_hud.set_pray_hint(false)
 	pray_window = PRAY.instantiate()
+	pray_window.pray_plus = plus
 	pray_window.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	# 止まって途中で残った PHASE の大きな文字（z_index 1）より手前に出す。
 	pray_window.z_index = 2
+	pray_window.closing.connect(Audio.resume_run_music)
 	pray_window.closed.connect(_on_pray_closed)
 	pray_window.again_pressed.connect(_pray_again)
 	pray_window.moved.connect(_move)
 	$Ui.add_child(pray_window)
+	pray_window.open()
 	_window_cards = cards.duplicate()
+	_opening_hold = _id_at(deck.size())
+	_opening_swaps = swaps_left
 	_draw_card()
 	get_tree().paused = true
 	Audio.play_run_pray_music()
@@ -284,7 +349,7 @@ func pray(by_button := false) -> void:
 
 ## 結果の窓の「もう一度」（0112）。閉じずに次の1枚を引き、同じ窓で出し直す。引けなければ窓のボタンを揺らして断る。
 func _pray_again(by_button: bool) -> void:
-	if _cannot_pray():
+	if _cannot_pray(pray_window.pray_plus):
 		pray_window.deny_again()
 		Audio.play(&"menu_select", 0.7)
 		return
@@ -292,12 +357,16 @@ func _pray_again(by_button: bool) -> void:
 		Audio.play(&"menu_select")
 	# 捨てる枠に残したカードは、次を引く前に捨てる（0127）。効果を当て直すのは窓を閉じたとき。
 	discard.clear()
-	_draw_card()
+	_draw_card(true)
 
 
 ## 灰が足りないか、デッキで全部のカードが上限で引けるカードがない（#175）。
-func _cannot_pray() -> bool:
-	return ash < Gacha.cost(1) or _maxed().size() >= Cards.ALL.size()
+func _cannot_pray(plus: bool) -> bool:
+	return ash < _pray_cost(plus) or not Gacha.can_pull(_maxed(), "SR" if plus else "N")
+
+
+func _pray_cost(plus: bool) -> int:
+	return Rules.pray_plus_cost if plus else Gacha.cost(1)
 
 
 ## デッキとホールドで上限のカード。抽選から抜く（#151、#195）。
@@ -312,21 +381,20 @@ func _maxed() -> Array[String]:
 
 ## 灰を払って1枚引き、結果の窓に出す。デッキかホールドにあれば Lv が上がる。なければ空き枠の左から入れ、いっぱいなら捨てる枠に置く。
 ## ランに効かせるのは窓を閉じたとき（0127）。
-func _draw_card() -> void:
+func _draw_card(again := false) -> void:
 	var ash_before := ash
-	var result := Gacha.pull(cards.merged(held), 1, rng, _pulls, _got_rare, _maxed())
+	var result := Gacha.pull(cards.merged(held), 1, rng, _pulls, _got_rare, _maxed(), "SR" if pray_window.pray_plus else "N")
 	_pulls += 1
 	_got_rare = result.got_rare
-	ash -= Gacha.cost(1)
+	ash -= _pray_cost(pray_window.pray_plus)
 	var draw: Dictionary = result.draws[0]
 	draw.new = not seen.has(draw.id)
 	seen[draw.id] = true
 	if not picked:
 		card_found.emit(draw.id, draw.level)
-	_fresh = ""
+	var from_level := int(held.get(draw.id, cards.get(draw.id, 0)))
 	var slot := deck.size() if held.has(draw.id) else deck.find(draw.id)
 	if slot < 0:
-		_fresh = draw.id
 		slot = deck.find("")
 		if slot >= 0:
 			deck[slot] = draw.id
@@ -338,9 +406,9 @@ func _draw_card() -> void:
 	else:
 		cards = cards.merged({draw.id: draw.level}, true)
 		_glow_slots.append(slot)
-	_hud.show_ash(ash)
-	pray_window.show_run_results(result, ash_before, ash)
-	pray_window.dim_again(ash < Gacha.cost(1))
+	_show_ash()
+	pray_window.show_run_results(result, ash_before, ash, slot if slot >= 0 else deck.size() + 1, from_level, again)
+	pray_window.dim_again(ash < _pray_cost(pray_window.pray_plus))
 	_show_deck()
 
 
@@ -351,7 +419,7 @@ func _show_deck() -> void:
 	_pause_menu.show_held(held)
 	if is_instance_valid(pray_window):
 		levels.merge(discard)
-		pray_window.show_deck(deck, levels, _id_at(deck.size()), _id_at(deck.size() + 1), _fresh, swaps_left)
+		pray_window.show_deck(deck, levels, _id_at(deck.size()), _id_at(deck.size() + 1), swaps_left, _opening_swaps)
 
 
 ## その枠のカードの id。ホールドの枠は deck.size()、捨てる枠は deck.size() + 1。空きは ""。
@@ -365,13 +433,14 @@ func _id_at(slot: int) -> String:
 func _on_pray_closed() -> void:
 	pray_window.queue_free()
 	pray_window = null
-	_fresh = ""
+	_opening_hold = ""
+	_opening_swaps = 0
 	# 捨てる枠に残ったカードを捨て、窓を開いたときのデッキと比べて効果を当て直す（0127）。
 	discard.clear()
 	_apply_cards(_window_cards)
 	_pray_lock = PRAY_AGAIN_SECONDS
 	get_tree().paused = false
-	Audio.resume_run_music()
+	Audio.end_run_pray_music()
 	# 同じ枠に何度入っても1回だけ光らせる。あとで外した・動かした枠は光らせない。
 	for slot in deck.size() + 1:
 		if _glow_slots.has(slot) and _id_at(slot) != "":
@@ -390,7 +459,7 @@ func _grow_deck() -> void:
 
 
 ## 結果の窓で from の枠のカードを to の枠に落とした（0127）。カードの入った枠なら入れ替わり、空いた枠ならそこへ動く。
-## 回数を使うのは、ホールドのカードとデッキのカードが入れ替わるときだけ（今の1枚で新しく入ったカードが関わるときは使わない。Lv が上がっただけのカードは置き場が要らないので含まない）。
+## 窓を開いたときと違うカードがホールドに残るなら、引いたばかりでも1回使う（0175）。
 ## 使い切っていたら動かさず、窓の帯で知らせる。ランに効かせるのは窓を閉じたとき。
 func _move(from: int, to: int) -> void:
 	var a := _id_at(from)
@@ -398,8 +467,9 @@ func _move(from: int, to: int) -> void:
 	if from == to or a == "":
 		return
 	var hold := deck.size()
-	var counted := b != "" and a != _fresh and b != _fresh and ((from == hold and to < hold) or (to == hold and from < hold))
-	if counted and swaps_left <= 0:
+	var next_hold := a if to == hold else (b if from == hold else _id_at(hold))
+	var counted := next_hold != "" and next_hold != _opening_hold
+	if counted and _opening_swaps <= 0:
 		if is_instance_valid(pray_window):
 			pray_window.refuse_swap()
 		return
@@ -407,8 +477,7 @@ func _move(from: int, to: int) -> void:
 	var other := _take(to)
 	_put(to, card)
 	_put(from, other)
-	if counted:
-		swaps_left -= 1
+	swaps_left = _opening_swaps - int(counted)
 	_glow_slots.append_array([from, to])
 	_show_deck()
 
@@ -456,18 +525,25 @@ func _set_slot(slot: int, id: String, level: int) -> void:
 func apply_tuning() -> void:
 	_player.speed = Rules.player_speed * Cards.move_speed(cards)
 	_pause_menu.show_abilities(Cards.abilities(cards))
-	_hud.show_ash(ash)
+	_show_ash()
+	if not _campfire.lit:
+		_hud.pray_button.modulate.a = 1.0
+		_refresh()
 
 
 func _process(delta: float) -> void:
 	if is_instance_valid(intro):
+		_hud.set_pray_hint(false)
 		return
 	# フレームが跳んでも、スクロールと残り時間を一度に進めすぎない（0057）。
 	step(minf(delta, Rules.max_frame_seconds), Input.get_vector("move_left", "move_right", "move_up", "move_down"), _hovered_cell())
+	_update_pray_hint()
 
 
 ## ゲームから離れたら一時停止を開く。戻っても自分で再開する（0057）。Web でどちらが届くか分からないので両方を受ける。
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and is_node_ready():
+		_hud.set_pray_hint(false)
 	# 遊び方・PRAY の結果の窓を出している間はもう止まっているので、一時停止は重ねない。
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and not _over and not _pause_menu.visible \
 			and not is_instance_valid(intro) and not is_instance_valid(pray_window):
@@ -494,9 +570,13 @@ func _on_pause_pressed() -> void:
 
 ## 1フレーム分進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
-	elapsed += delta
 	# 焚き火は画面の横の真ん中（0102）。ウィンドウが横に広いときも真ん中に置く。
 	_campfire.position.x = _view_width() / 2.0
+	if not _campfire.lit:
+		if not is_instance_valid(intro):
+			_step_ember(delta, direction, hovered)
+		return
+	elapsed += delta
 	time_left -= delta
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
@@ -511,6 +591,8 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 	_rush = move_toward(_rush, rush_target, absf(Rules.rush_rate - 1.0) / maxf(Rules.rush_ramp_seconds, 0.001) * delta)
 	scroll_x += _scroll_speed() * _rush * delta
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
+	_backdrop.scroll_to(scroll_x, _view_width())
 	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
 	popups.position = (_player.position + Vector2(0, -Player.SIZE.y / 2.0 - SkillPopups.SIZE / 2.0 - 6.0)).round()
 	popups.step(delta)
@@ -557,6 +639,53 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		_refresh()
 
 
+## 着火前は移動と火種1マスの採掘だけを進める。飛んでいる間もゲームの時間は止める。
+func _step_ember(delta: float, direction: Vector2, hovered: Vector2i) -> void:
+	_player.move(direction, delta, _board, scroll_x, scroll_x + _view_width())
+	var dug := hovered == EMBER_CELL and _board.dig(EMBER_CELL, delta)
+	_last_hovered = EMBER_CELL if dug else NO_CELL
+	_board.restore(delta)
+	_player.swing(dug, delta)
+	_ember_time += delta
+	_ember.queue_redraw()
+
+
+## HUD を覆う幕の手前に、火種とヒビ、枠、案内を描く。
+func _draw_ember() -> void:
+	var rect := Rect2(Vector2.ZERO, Vector2.ONE * Board.CELL)
+	var light := 1.0 + 0.2 * sin(TAU * _ember_time)
+	var block := Rules.Block.EMBER
+	_ember.draw_texture_rect_region(Board.TEXTURES[block], rect, Board.TEXTURE_REGIONS[block], Color(light, light, light))
+	var progress := _board.progress_at(EMBER_CELL) / Rules.EMBER_DIG_SECONDS
+	if progress > 0.0:
+		_ember.draw_rect(rect, Board.DIGGING_TINT)
+		Board.draw_cracks(_ember, rect, progress, Board.crack_variant(EMBER_CELL), block)
+	if _last_hovered == EMBER_CELL:
+		for edge in Effects.perimeter([Vector2i.ZERO]):
+			_ember.draw_rect(edge, Effects.RANGE_COLOR)
+	_ember.draw_colored_polygon(PackedVector2Array([Vector2(10, -9), Vector2(22, -9), Vector2(16, -2)]), Color.WHITE)
+
+
+func _ignite() -> void:
+	if _over or _campfire.lit:
+		return
+	_campfire.lit = true
+	_show_ash()
+	_hud.show_phase(1)
+	# 数値設定でフェーズが長く、火種だけで金・虹に届いても着火の演出だけを出す。
+	var pace := Rules.EMBER_HEAT / (Rules.target_heat(phase) / _phase_seconds() * MOMENTUM_SECONDS)
+	_gold_armed = pace < Campfire.GOLD_MOMENTUM
+	_rainbow_armed = pace < Campfire.RAINBOW_MOMENTUM
+	add_heat(Rules.EMBER_HEAT)
+	_on_fed(Rules.EMBER_HEAT, FEED_PITCH[Rules.Block.STONE])
+	_campfire.blaze()
+	_effects.ring(_campfire.position + Vector2(0, -18), 60.0, Color.WHITE, 0.5)
+	Audio.play(&"blaze", 1.3)
+	var fade := create_tween()
+	fade.tween_property(_dark, "color:a", 0.0, 0.5)
+	fade.tween_callback(_dark.hide)
+
+
 func add_heat(amount: float) -> void:
 	if _over:
 		return
@@ -568,7 +697,7 @@ func add_heat(amount: float) -> void:
 		var gain := Rules.clear_ash(maxf(time_left, 0.0), phase, Cards.ash_multiplier(cards))
 		ash += gain
 		ash_earned += gain
-		_hud.show_ash(ash)
+		_show_ash()
 		_hud.float_ash(gain)
 		_inflow.clear()
 		_effects.ring(_campfire.position, 120.0, CLEAR_COLOR, 0.6)
@@ -601,7 +730,7 @@ func momentum() -> float:
 
 ## 採掘速度の倍率（採掘速度と連続採掘のカード）。
 func dig_rate() -> float:
-	return Cards.dig_speed(cards) * (1.0 + minf(Cards.streak_cap(cards), 0.1 * _streak))
+	return Cards.dig_speed(cards) * (1.0 + Cards.streak_cap(cards) * minf(1.0, _streak / 20.0))
 
 
 ## 見えている列のどこかのブロックをダイヤに変える（カード「ダイヤの雨」）。
@@ -615,7 +744,8 @@ func rain_diamonds() -> void:
 		tries += 1
 		var cell := Vector2i(rng.randi_range(left, right), rng.randi_range(0, ColumnGenerator.ROWS - 1))
 		var block := _board.block_at(cell)
-		if block == Rules.Block.EMPTY or block == Rules.Block.DIAMOND:
+		# 硬いブロックはダイヤに変えない（0138）。
+		if block in [Rules.Block.EMPTY, Rules.Block.DIAMOND, Rules.Block.EMBER, Rules.Block.HARD]:
 			continue
 		_board.set_block(cell, Rules.Block.DIAMOND)
 		if count == Cards.rain_count(cards):
@@ -683,6 +813,7 @@ func _step_timers(delta: float, ratio: float) -> void:
 		# 周期が来てもブロックが少なければ保留し、割合が上がった時点で止める。次の周期は止めた時刻から。
 		if _freeze_wait <= 0.0 and ratio >= Rules.freeze_start_ratio:
 			_freeze_wait = Cards.freeze_interval(cards)
+			_streak = 0.0
 			_freeze_left = Cards.freeze_seconds(cards)
 			_hud.show_banner("FREEZE", "スクロール停止")
 			_announce("freeze")
@@ -751,7 +882,7 @@ func _magnet() -> void:
 		_board.break_block(best, Board.By.MAGNET)
 
 
-## 前のフレームのカーソルから今のカーソルまでの通り道を、ドリルの Lv の形で即座に壊す。採掘範囲と貫通掘りでは広げない（0056）。
+## 前のフレームのカーソルから今のカーソルまでを、採掘範囲カードの形で即座に壊す。貫通掘りでは広げない（0163）。
 func _drill(hovered: Vector2i) -> bool:
 	var from := hovered if _last_hovered == NO_CELL else _last_hovered
 	var steps := maxi(1, ceili(Vector2(hovered - from).length() / DRILL_STEP))
@@ -785,8 +916,11 @@ func _revive_caught() -> void:
 	for x in range(column - 1, column + 4):
 		for y in ColumnGenerator.ROWS:
 			_board.clear_block(Vector2i(x, y))
+	_streak = 0.0
 	_hold_left = REVIVE_FREEZE_SECONDS
 	_board.scroll_to(scroll_x, _view_width())
+	_effects.origin = _board.position
+	_backdrop.scroll_to(scroll_x, _view_width())
 	_revived()
 
 
@@ -824,12 +958,21 @@ func _hovered_cell() -> Vector2i:
 
 
 func _on_block_broken(block: Rules.Block, from: Vector2, cell: Vector2i, by: Board.By) -> void:
+	_effects.break_fx(cell, block)
 	Audio.play(Audio.BREAK_SOUNDS[block])
+	if block == Rules.Block.EMBER:
+		_ember.hide()
+		var piece := Shards.of_block(block, from)
+		piece.target = _campfire.position
+		piece.landed.connect(_ignite, CONNECT_ONE_SHOT)
+		$Ui/EmberShards.add_child(piece)
+		return
 	var amount := _block_heat(block)
 	if _golden_left > 0.0:
 		amount = maxf(amount, GOLDEN_HEAT)
-	if _rolls(Cards.alchemy_chance(cards)):
-		amount = _alchemy_heat(block)
+	# 硬いブロックは錬金術でも上がらない。乱数は今どおり引く（0138）。
+	if _rolls(Cards.alchemy_chance(cards)) and block != Rules.Block.HARD:
+		amount += _alchemy_heat(block) - Rules.heat[block]
 		_announce("alch")
 	_combo += 1
 	_combo_left = COMBO_SECONDS
@@ -867,7 +1010,7 @@ func _block_heat(block: Rules.Block) -> float:
 	return Rules.heat[block] + Cards.heat_bonus(cards, block)
 
 
-## 錬金術で上がった温度。木→石→銅→金→ダイヤ→15。
+## 錬金術で差を求める上位素材の温度（目利きを含む）。木→石→銅→金→ダイヤ→15。
 func _alchemy_heat(block: Rules.Block) -> float:
 	match block:
 		Rules.Block.WOOD:
@@ -934,6 +1077,7 @@ func _end(cause: Cause) -> void:
 	if _over:
 		return
 	_over = true
+	_hud.set_pray_hint(false)
 	set_process(false)
 	for piece in _flying.get_children():
 		piece.queue_free()
@@ -952,7 +1096,7 @@ func _end(cause: Cause) -> void:
 
 ## 時間切れの警告の段。0 なし、1 文字と音、2 画面の縁も（0053）。
 func warning_level() -> int:
-	if time_left > Rules.warning_seconds:
+	if not _campfire.lit or time_left > Rules.warning_seconds:
 		return 0
 	return 2 if time_left <= Rules.warning_edge_seconds else 1
 
@@ -971,10 +1115,13 @@ func _step_warning(delta: float) -> void:
 
 
 func _refresh() -> void:
-	_campfire.ratio = heat / Rules.target_heat(phase)
+	_campfire.target = Rules.target_heat(phase)
+	_campfire.ratio = heat / _campfire.target
+	_campfire.tier = 2 if _campfire.rainbow > 0.5 else (1 if _campfire.gold > 0.5 else 0)
 	_campfire.momentum = momentum()
 	_check_blaze(_campfire.momentum)
-	_hud.show_state(heat, Rules.target_heat(phase), time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed, warning_level())
+	_hud.show_state(heat, _campfire.target, time_left, time_full, phase, _scroll_speed() / Rules.base_scroll_speed if Rules.base_scroll_speed > 0.0 else 0.0, warning_level(), _campfire.tier)
+	_campfire.pop_ratio = _hud._heat_fx.ratio
 
 
 func _phase_seconds() -> float:
@@ -982,7 +1129,7 @@ func _phase_seconds() -> float:
 
 
 func _scroll_speed() -> float:
-	if _freeze_left > 0.0 or _hold_left > 0.0:
+	if not _campfire.lit or _freeze_left > 0.0 or _hold_left > 0.0:
 		return 0.0
 	return Rules.scroll_speed(phase) * Cards.scroll_rate(cards)
 

@@ -6,12 +6,13 @@ extends Control
 signal closed
 
 const LINES: Array[String] = [
+	"火種を掘って焚き火に届けると火がつき、ランが始まる",
 	"① ブロックにマウスを重ねると掘れる",
 	"② 掘った素材は焚き火に飛んで温度が上がる（金やダイヤほど高い）",
 	"③ 時間内に目標温度まで上げると次のフェーズ",
-	"④ WASD・矢印で動く。スクロールとブロックに挟まれたら終わり",
-	"⑤ PRAY（Space）で灰を払ってカードを引くと、そのランの間デッキで効く",
-	"⑥ Esc で一時停止",
+	"④ [WASD]・[↑←↓→]で動く。スクロールとブロックに挟まれたら終わり",
+	"⑤ PRAY（[Space]）で灰を払ってカードを引くと、そのランの間デッキで効く",
+	"⑥ [Esc]で一時停止",
 ]
 
 var start_button := Button.new()
@@ -38,9 +39,9 @@ func _init() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(heading)
 	for line in LINES:
-		var label := Label.new()
-		label.text = line
-		column.add_child(label)
+		var row := KeyChip._row(line)
+		row.alignment = BoxContainer.ALIGNMENT_BEGIN
+		column.add_child(row)
 	start_button.text = "はじめる"
 	start_button.custom_minimum_size = Vector2(120, 0)
 	start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

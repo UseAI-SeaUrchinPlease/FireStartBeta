@@ -61,13 +61,21 @@ unique_name_in_owner = true
 layout_mode = 0
 theme_type_variation = &"HugeNumber"
 offset_left = 160.0
-offset_top = 124.0
+offset_top = 120.0
 offset_right = 480.0
-offset_bottom = 162.0
+offset_bottom = 158.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
-text = "0 / 100℃"
+text = "0"
 horizontal_alignment = 1
+
+[node name="GoalLabel" type="Label" parent="Ui/Hud"]
+unique_name_in_owner = true
+layout_mode = 0
+theme_type_variation = &"Number"
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+text = "/ 100℃"
 
 [node name="TopRight" type="VBoxContainer" parent="Ui/Hud"]
 layout_mode = 1
@@ -75,9 +83,9 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -200.0
-offset_top = 8.0
+offset_top = 44.0
 offset_right = -8.0
-offset_bottom = 88.0
+offset_bottom = 124.0
 grow_horizontal = 0
 
 [node name="TimeLabel" type="Label" parent="Ui/Hud/TopRight"]
@@ -115,6 +123,27 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 text = "×1.00"
 horizontal_alignment = 2
+
+[node name="Dark" type="ColorRect" parent="Ui"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.6)
+
+[node name="Ember" type="Node2D" parent="Ui"]
+
+[node name="Hint" type="Label" parent="Ui/Ember"]
+offset_left = -8.0
+offset_top = -42.0
+offset_right = 40.0
+offset_bottom = -10.0
+theme_override_constants/outline_size = 3
+text = "掘る"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="EmberShards" type="Node2D" parent="Ui"]
 
 [node name="PauseMenu" type="Control" parent="Ui"]
 unique_name_in_owner = true

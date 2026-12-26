@@ -8,26 +8,30 @@ signal block_broken(block: Rules.Block, global_center: Vector2, cell: Vector2i, 
 enum By { DIG, CHAIN, BLAST, METEOR, MAGNET }
 
 const CELL := 32
-const EMPTY_COLOR := Color("1b1620")
+const EMPTY_COLOR := Color(Color("1b1620"), 0.4)
 ## 空きマスに描くマスの区切りの線（0070）。ブロックは上に描くので、空きマスにだけ見える。
 const GRID_COLOR := Color(1, 1, 1, 0.06)
 ## 素材の絵（images/。1000×1000 の真ん中に描かれている）。
 ## shortcut: 1000×1000 のまま読んで切り出して描く。重ければ 32px に縮めた版を作る。
 const TEXTURES: Dictionary[Rules.Block, Texture2D] = {
 	Rules.Block.WOOD: preload("res://images/wood_planks.png"),
+	Rules.Block.EMBER: preload("res://images/ember.png"),
 	Rules.Block.STONE: preload("res://images/stone.png"),
 	Rules.Block.COPPER: preload("res://images/copper.png"),
 	Rules.Block.GOLD: preload("res://images/gold.png"),
 	Rules.Block.DIAMOND: preload("res://images/diamond.png"),
+	Rules.Block.HARD: preload("res://images/hard.png"),
 }
 ## 絵を切り出す範囲（素材の中で描かれている所）。木は 128px 角、ほかは 122×128px なので素材ごとに持つ。
 ## 範囲いっぱいをマスに描くので、隣り合ってもすき間が出ない（木以外は横が少し伸びる）。
 const TEXTURE_REGIONS: Dictionary[Rules.Block, Rect2] = {
 	Rules.Block.WOOD: Rect2(436, 436, 128, 128),
+	Rules.Block.EMBER: Rect2(439, 436, 122, 128),
 	Rules.Block.STONE: Rect2(439, 436, 122, 128),
 	Rules.Block.COPPER: Rect2(439, 436, 122, 128),
 	Rules.Block.GOLD: Rect2(439, 436, 122, 128),
 	Rules.Block.DIAMOND: Rect2(439, 436, 122, 128),
+	Rules.Block.HARD: Rect2(436, 436, 128, 128),
 }
 ## 掘っている途中のブロックに重ねる明るさ。
 const DIGGING_TINT := Color(1, 1, 1, 0.25)
@@ -153,6 +157,13 @@ func clear_block(cell: Vector2i) -> void:
 	queue_redraw()
 
 
+## 生成した列を使い、空きマスにも火種を置く（0132）。
+func place_ember(cell: Vector2i) -> void:
+	block_at(cell)
+	_columns[cell.x][cell.y] = Rules.Block.EMBER
+	queue_redraw()
+
+
 ## ブロックのあるマスを別の素材に変える（カード「ダイヤの雨」）。
 func set_block(cell: Vector2i, block: Rules.Block) -> void:
 	if block_at(cell) == Rules.Block.EMPTY:
@@ -187,6 +198,8 @@ func progress_at(cell: Vector2i) -> float:
 
 
 func dig_seconds(block: Rules.Block) -> float:
+	if block == Rules.Block.EMBER:
+		return Rules.EMBER_DIG_SECONDS
 	return Rules.dig_seconds[block] * dig_time_rates.get(block, 1.0)
 
 

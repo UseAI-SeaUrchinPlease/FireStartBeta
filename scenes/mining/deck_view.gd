@@ -29,12 +29,19 @@ var deck: Array[String] = []
 var columns := 0
 var levels: Dictionary = {}
 var _glow: Array[float] = []
+var bouncing := -1
+var bounce_scale := 1.0
 ## 枠のアイコン {id: テクスチャ}。描くときだけ読み込むと、ほかに持つノードがないアイコンは描く前に手放されて白くなるので持っておく。
 var _icons: Dictionary = {}
 ## 枠に重ねたときの吹き出し（0103）。ゲームオーバーの画面だけ渡す（ラン中はマウスで掘るので出さない）。
 var _tip: CardTip
 ## マウスを重ねている枠（PRAY の結果の窓）。白い枠で描く。なければ -1。
 var hovered := -1
+## PRAY でつまんだ枠はアイコンと LvN を薄く残す。つまんでいなければ -1。
+var lifted := -1:
+	set(value):
+		lifted = value
+		queue_redraw()
 ## ホールドの枠を出すか、ホールドしているカードの id（空きは ""）。
 var with_hold := false
 var held := ""
@@ -116,7 +123,25 @@ func glow(slot: int) -> void:
 		queue_redraw()
 
 
+func impact(slot: int) -> void:
+	glow(slot)
+	bouncing = slot
+	bounce_scale = 1.25
+
+
+func clear_impact() -> void:
+	_glow.fill(0.0)
+	bouncing = -1
+	bounce_scale = 1.0
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
+	if bouncing >= 0:
+		bounce_scale = move_toward(bounce_scale, 1.0, delta * 0.25 / 0.15)
+		if bounce_scale == 1.0:
+			bouncing = -1
+		queue_redraw()
 	if _glow.any(func(value: float) -> bool: return value > 0.0):
 		for i in _glow.size():
 			_glow[i] = move_toward(_glow[i], 0.0, delta / GLOW_SECONDS)
@@ -127,6 +152,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	for i in slot_count():
 		var rect := slot_rect(i)
+		if i == bouncing:
+			draw_set_transform(rect.get_center() * (1.0 - bounce_scale), 0, Vector2.ONE * bounce_scale)
 		var id := id_at(i)
 		if id == "":
 			_dashed_rect(rect.grow(-LINE / 2.0))
@@ -137,10 +164,11 @@ func _draw() -> void:
 			var card := Cards.find(id)
 			draw_rect(rect, FILL_COLOR)
 			var icon: Texture2D = _icons[id]
-			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0)
+			var tint := Color(1, 1, 1, 0.35) if i == lifted else Color.WHITE
+			draw_texture(icon, rect.position + (rect.size - icon.get_size()) / 2.0, tint)
 			draw_rect(rect.grow(-LINE / 2.0), Pray.RARITY_COLORS[card.rarity], false, LINE)
 			# アイコンに重ねず、枠の下の真ん中に LvN。
-			_draw_under(font, rect, Cards.level_text(id, levels.get(id, 1)))
+			_draw_under(font, rect, Cards.level_text(id, levels.get(id, 1)), tint)
 		# 入れ替えを使い切ったホールドは、押せないボタンのように暗くする。
 		if dimmed:
 			draw_rect(Rect2(rect.position, Vector2(SLOT, SLOT + LEVEL_HEIGHT)), DIM_COLOR)
@@ -148,13 +176,15 @@ func _draw() -> void:
 			draw_rect(rect.grow(-LINE / 2.0), Color.WHITE, false, LINE)
 		if _glow.size() > i and _glow[i] > 0.0:
 			draw_rect(rect, Color(1, 1, 1, GLOW_ALPHA * _glow[i]))
+		if i == bouncing:
+			draw_set_transform(Vector2.ZERO)
 
 
 ## 枠の下の真ん中に小さい文字（LvN・HOLD）。
-func _draw_under(font: Font, rect: Rect2, text: String) -> void:
+func _draw_under(font: Font, rect: Rect2, text: String, tint := Color.WHITE) -> void:
 	var at := Vector2(rect.position.x, rect.position.y + SLOT + LEVEL_HEIGHT - 1)
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, 3, Color.BLACK * tint)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, SLOT, LEVEL_FONT, CardView.ART_TEXT * tint)
 
 
 ## i 番目の枠（LvN の行を除く）の、この部品の中の位置。

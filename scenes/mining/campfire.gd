@@ -9,8 +9,8 @@ extends Node2D
 const SHADER := preload("res://scenes/mining/campfire.gdshader")
 ## 土台（組んだ丸太と熾火）の絵。tools/make_campfire.gd で作る（0049）。
 const BASE_TEXTURE := preload("res://images/campfire.png")
-## 土台を描く範囲。1点 = 1px、下の端は y = +4。炎の根元は y = 0。
-const BASE_RECT := Rect2(-20, -12, 40, 16)
+## 土台を描く範囲。1点 = 1px、下の端は y = +12。炎の根元は y = 0。
+const BASE_RECT := Rect2(-20, -4, 40, 16)
 ## 勢いがこの倍率で金になり、RAINBOW_MOMENTUM で虹になる。
 const GOLD_MOMENTUM := 2.0
 const RAINBOW_MOMENTUM := 3.0
@@ -29,7 +29,7 @@ const BLAZE_SECONDS := 0.5
 const TINT_SECONDS := 0.5
 ## コマ送りの1コマ（12fps）。
 const STEP := 1.0 / 12.0
-## 炎を描く四角（ドット）: 根元の真ん中から左右 192・上 144・下 96。はねと入った瞬間を足した 0.95 でも底が切れない。シェーダーの DOTS・ROOT と同じ。
+## 炎を描く四角（ドット）: 根元の真ん中から左右 192・上 144・下 96。炎は丸太の中央から横へ垂れる（0158）。シェーダーの DOTS・ROOT と同じ。
 const FIRE_DOTS := Vector2(384, 240)
 const FIRE_ROOT := Vector2(192, 144)
 ## 火花: この大きさから出始める。色は 白黄 → 黄 → 橙、この数のコマで消える。はじける火花の数。
@@ -44,8 +44,51 @@ const RAIN: Array[Color] = [Color("ff3b5c"), Color("ff9a2e"), Color("ffe93b"), C
 const POP_HOLD := 0.6
 const POP_RISE := 12.0
 const POP_FADE := 0.4
-const POP_COLOR := Color("ffe27a")
 const POP_TOP := 8.0
+
+const FLAME := Color("ffb040")
+const NEAR := Color("ffe27a")
+
+
+static func heat_color(ratio: float, tier: int, hue: float) -> Color:
+	if tier == 2:
+		return Color.from_hsv(fposmod(hue, 1.0), 0.55, 1.0)
+	if tier == 1:
+		return Color("ffd24a")
+	return NEAR if ratio >= 0.8 else FLAME
+
+
+## 温度と「+N℃」の弾みと白い光。続けて増えても強い方を残す。
+class HeatBounce:
+	var amp := 0.0
+	var duration := 1.0
+	var elapsed := 0.0
+	var flash := 0.0
+	var fade := 0.0
+	var rainbow_flash := false
+
+	func envelope() -> float:
+		return amp * exp(-4.0 * elapsed / duration) if elapsed < duration else 0.0
+
+	func start(k: float, tier: int, pop := false) -> void:
+		var strength: float = (0.8 * k if pop else lerpf(0.2, 0.9, k)) * [1.0, 1.25, 1.55][tier]
+		if strength > envelope():
+			amp = strength
+			elapsed = 0.0
+			duration = 0.45 if pop else lerpf(0.25, 0.6, k) * (1.15 if tier == 2 else 1.0)
+		var light := lerpf(0.5, 1.0, k)
+		if light >= flash:
+			flash = light
+			fade = light / lerpf(0.2, 0.4, k)
+			rainbow_flash = tier == 2
+
+	func advance(delta: float) -> void:
+		elapsed += delta
+		flash = maxf(0.0, flash - delta * fade)
+
+	func wobble() -> float:
+		return envelope() * cos(9.0 * elapsed / duration)
+
 
 var ratio := 0.0:
 	set(value):
@@ -61,6 +104,13 @@ var fire_size := SIZE_FLOOR
 ## 金・虹の帯の重み（0〜1）。テストが見る。
 var gold := 0.0
 var rainbow := 0.0
+## 温度表示と同じ炎の段・目標・数え上げ中の割合（0166）。
+var tier := 0
+var target := 100.0
+var pop_ratio := 0.0
+var _pop_bounce := HeatBounce.new()
+var _pop_y := 0.0
+var _hue := 0.0
 ## まとめて出している温度。テストが見る。
 var pop_total := 0.0
 var pop := Label.new()
@@ -78,6 +128,11 @@ var _bump := 0.0
 var _blaze := 0.0
 var _pop_left := 0.0
 var _pop_tween: Tween
+var lit := true:
+	set(value):
+		lit = value
+		_fire.visible = lit
+		_front.queue_redraw()
 
 
 func _ready() -> void:
@@ -88,9 +143,8 @@ func _ready() -> void:
 	_front.draw.connect(_draw_front)
 	add_child(_front)
 	pop.theme_type_variation = &"Number"
-	pop.add_theme_color_override("font_color", POP_COLOR)
 	pop.add_theme_color_override("font_outline_color", Color.BLACK)
-	pop.add_theme_constant_override("outline_size", 4)
+	pop.add_theme_constant_override("outline_size", 6)
 	pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pop.hide()
@@ -119,7 +173,7 @@ func shown_size() -> float:
 ## 素材が着いた。炎をはねさせ、火花をはじけさせ、入った温度を数字に足す。
 func feed(amount: float) -> void:
 	bump()
-	var height := _height(shown_size())
+	var height := minf(_height(shown_size()), _top_dots() / 1.2)
 	if _pop_tween:
 		_pop_tween.kill()
 	if _pop_left <= 0.0:
@@ -129,20 +183,33 @@ func feed(amount: float) -> void:
 	pop.text = "+%d℃" % roundi(pop_total)
 	pop.reset_size()
 	pop.position = Vector2(-pop.size.x / 2.0, maxf(-height * dot - pop.size.y - 4.0, _local_top()))
+	_pop_y = pop.position.y
 	pop.modulate.a = 1.0
 	pop.scale = Vector2.ONE
 	pop.pivot_offset = pop.size / 2.0
 	pop.show()
-	# 足されたら少し弾む。
-	_pop_tween = pop.create_tween()
-	pop.scale = Vector2(1.2, 1.2)
-	_pop_tween.tween_property(pop, "scale", Vector2.ONE, 0.12)
+	_pop_bounce.start(clampf(amount / target / 0.3, 0, 1), tier, true)
+	_update_pop()
+
+
+func _update_pop() -> void:
+	var color := heat_color(pop_ratio, tier, _hue)
+	pop.add_theme_color_override("font_color", color.lerp(Color.WHITE, _pop_bounce.flash))
+	var width := get_viewport_rect().size.x
+	var scale_factor := minf(1.0 + _pop_bounce.wobble(), (width - 8) / pop.size.x)
+	pop.scale = Vector2.ONE * scale_factor
+	var margin := pop.size.x * scale_factor / 2.0 + 4
+	var x := get_global_transform_with_canvas().origin.x
+	pop.position.x = clampf(x, margin, width - margin) - x - pop.size.x / 2.0
+	# 弾んで大きくなっても、上の端が画面の上の余白より上へ出ないように下げる。
+	if _pop_bounce.envelope() > 0.0:
+		pop.position.y = maxf(_pop_y, _local_top() + pop.size.y * (scale_factor - 1.0) / 2.0)
 
 
 ## 炎をはねさせ、火花をはじけさせる。タイトルは数字を出さずにこれだけ呼ぶ（0089）。
 func bump() -> void:
 	_bump = 1.0
-	var height := _height(shown_size())
+	var height := minf(_height(shown_size()), _top_dots() / 1.2)
 	for i in FEED_SPARKS:
 		_sparks.append({"x": randf_range(-6.0, 6.0), "y": -height * 0.5, "v": randf_range(2.5, 4.0), "dx": randf_range(-1.5, 1.5), "a": 0})
 
@@ -153,11 +220,19 @@ func blaze() -> void:
 
 
 func _process(delta: float) -> void:
+	_hue = fposmod(_hue + delta * 1.2, 1.0)
+	if not lit:
+		return
+	# 画面の揺れは毎フレーム根元を動かすので、上限はコマ送りを待たずに合わせる。
+	_material.set_shader_parameter("top_dots", _top_dots())
 	fire_size = lerpf(fire_size, _target_size(), minf(1.0, GROWTH_EASE * delta))
 	gold = move_toward(gold, _tint_target(GOLD_MOMENTUM), delta / TINT_SECONDS)
 	rainbow = move_toward(rainbow, _tint_target(RAINBOW_MOMENTUM), delta / TINT_SECONDS)
 	_bump = move_toward(_bump, 0.0, delta / BUMP_SECONDS)
 	_blaze = move_toward(_blaze, 0.0, delta / BLAZE_SECONDS)
+	if pop.visible:
+		_pop_bounce.advance(delta)
+		_update_pop()
 	if _pop_left > 0.0:
 		_pop_left -= delta
 		if _pop_left <= 0.0:
@@ -191,6 +266,10 @@ func _step() -> void:
 	_fire.position = -FIRE_ROOT * dot
 	_fire.size = FIRE_DOTS * dot
 	_material.set_shader_parameter("fire_size", size)
+	_material.set_shader_parameter("top_dots", _top_dots())
+	_material.set_shader_parameter("bottom_dots", BASE_RECT.get_center().y / dot)
+	_material.set_shader_parameter("log_half", BASE_RECT.size.x / 2.0 / dot)
+	_material.set_shader_parameter("log_bottom", BASE_RECT.end.y / dot)
 	_material.set_shader_parameter("t", _t)
 	_material.set_shader_parameter("scroll", _scroll)
 	_material.set_shader_parameter("pulse", _pulse)
@@ -214,6 +293,8 @@ static func _height(size: float) -> float:
 
 func _draw_front() -> void:
 	_front.draw_texture_rect(BASE_TEXTURE, BASE_RECT, false)
+	if not lit:
+		return
 	for spark in _sparks:
 		var color: Color = SPARK_COLORS[0] if spark.a < 10 else SPARK_COLORS[1] if spark.a < 22 else SPARK_COLORS[2]
 		var at := Vector2(roundf(spark.x), roundf(spark.y))
@@ -252,6 +333,10 @@ static func _overlay(c: Color, b: Color) -> Color:
 		minf(1.0, clampf(l + (m[0] - l) * 1.45, 0.0, 1.0) + 0.21 * b.r),
 		minf(1.0, clampf(l + (m[1] - l) * 1.45, 0.0, 1.0) + 0.21 * b.g),
 		minf(1.0, clampf(l + (m[2] - l) * 1.45, 0.0, 1.0) + 0.21 * b.b))
+
+
+func _top_dots() -> float:
+	return clampf(-_local_top() / dot, 1.0, FIRE_ROOT.y)
 
 
 ## 画面の上の端から POP_TOP 下の高さ（この焚き火から見た y）。

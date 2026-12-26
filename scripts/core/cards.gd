@@ -41,11 +41,12 @@ const ALL: Array[Dictionary] = [
 	{"id": "spark", "name": "火の粉", "rarity": "R"},
 	{"id": "streak", "name": "連続採掘", "rarity": "R"},
 	{"id": "dia", "name": "ダイヤの輝き", "rarity": "R"},
-	{"id": "range", "name": "採掘範囲", "rarity": "R"},
+	{"id": "pierce", "name": "貫通掘り", "rarity": "R"},
 	{"id": "ashr", "name": "灰の恵み", "rarity": "R"},
 	{"id": "crushg", "name": "金砕き", "rarity": "R"},
+	{"id": "goldb", "name": "金の目利き", "rarity": "R"},
 	{"id": "blast", "name": "爆裂採掘", "rarity": "SR"},
-	{"id": "pierce", "name": "貫通掘り", "rarity": "SR"},
+	{"id": "range", "name": "採掘範囲", "rarity": "SR"},
 	{"id": "goldw", "name": "黄金の木", "rarity": "SR"},
 	{"id": "alch", "name": "錬金術", "rarity": "SR"},
 	{"id": "combo", "name": "コンボ炎", "rarity": "SR"},
@@ -60,15 +61,15 @@ const ALL: Array[Dictionary] = [
 	{"id": "magnet", "name": "磁石", "rarity": "SSR"},
 	{"id": "phoenix", "name": "不死鳥", "rarity": "SSR"},
 ]
-## 採掘範囲のレベルごとに足すマス（カーソルのマスからのずれ）。Lv0 1・Lv1 5・Lv2 9・Lv3 13・Lv4 21・Lv5 25マス。
+## 採掘範囲のレベルごとに足すマス。Lv0 から順に 1・3・5・9・13・21マス。
 const RANGE_STEPS := [
 	[Vector2i(0, 0)],
-	[Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)],
+	[Vector2i(0, 1), Vector2i(0, -1)],
+	[Vector2i(1, 0), Vector2i(-1, 0)],
 	[Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)],
 	[Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)],
 	[Vector2i(2, 1), Vector2i(2, -1), Vector2i(-2, 1), Vector2i(-2, -1),
 		Vector2i(1, 2), Vector2i(-1, 2), Vector2i(1, -2), Vector2i(-1, -2)],
-	[Vector2i(2, 2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2)],
 ]
 
 
@@ -97,6 +98,7 @@ static func art_level_text(id: String, lv: int) -> String:
 
 
 ## N の11枚（連鎖のほかの N）の式に入れる Lv（0119）。持っていれば Lv+1（Lv1 で前の Lv2 の値）、なければ 0。
+## R の金の目利きも同じ式を使う（0146）。
 static func n_level(cards: Dictionary, id: String) -> int:
 	var lv := level(cards, id)
 	return lv + 1 if lv > 0 else 0
@@ -115,9 +117,9 @@ static func range_shape(cards: Dictionary) -> Array[Vector2i]:
 	return shape
 
 
-## ドリルラッシュが通り道の1点ごとに壊す形。Lv l は採掘範囲 Lv(l−1) の形で、採掘範囲と貫通掘りでは広げない（0056）。
+## ドリルの道は採掘範囲カードの形で、貫通掘りでは広げない（0163）。
 static func drill_shape(cards: Dictionary) -> Array[Vector2i]:
-	return _steps_shape(maxi(level(cards, "drill") - 1, 0))
+	return _steps_shape(level(cards, "range"))
 
 
 ## 採掘範囲の段を Lv steps まで重ねた形。
@@ -141,6 +143,8 @@ static func heat_bonus(cards: Dictionary, block: Rules.Block) -> float:
 			return n_level(cards, "stoneb")
 		Rules.Block.COPPER:
 			return n_level(cards, "copperb")
+		Rules.Block.GOLD:
+			return n_level(cards, "goldb")
 	return 0.0
 
 
@@ -171,7 +175,7 @@ static func spark_chance(cards: Dictionary) -> float:
 
 
 static func streak_cap(cards: Dictionary) -> float:
-	return 0.5 * level(cards, "streak")
+	return float(level(cards, "streak"))
 
 
 static func diamond_bonus(cards: Dictionary) -> float:
@@ -292,6 +296,14 @@ static func book_lines(card: Dictionary, lv: int) -> PackedStringArray:
 	return result
 
 
+## 説明文を RichTextLabel の BBCode にする。文の中の {id} は、その id のカードのアイコン（size px 四方）にする（0152）。
+static func rich_text(text: String, size: int) -> String:
+	var result := text.replace("[", "[lb]")
+	for card in ALL:
+		result = result.replace("{%s}" % card.id, "[img=%dx%d]res://images/cards/icon_%s.png[/img]" % [size, size, card.id])
+	return result
+
+
 static func describe(id: String, lv: int) -> String:
 	var only := {id: lv}
 	var crushed: Variant = CRUSH_IDS.find_key(id)
@@ -310,6 +322,8 @@ static func describe(id: String, lv: int) -> String:
 			return "石の温度 %d℃" % roundi(Rules.heat[Rules.Block.STONE] + heat_bonus(only, Rules.Block.STONE))
 		"copperb":
 			return "銅の温度 %d℃" % roundi(Rules.heat[Rules.Block.COPPER] + heat_bonus(only, Rules.Block.COPPER))
+		"goldb":
+			return "金の温度 %d℃" % roundi(Rules.heat[Rules.Block.GOLD] + heat_bonus(only, Rules.Block.GOLD))
 		"time":
 			return "制限時間 +%d秒" % roundi(extra_seconds(only))
 		"wind":
@@ -317,25 +331,25 @@ static func describe(id: String, lv: int) -> String:
 		"ash":
 			return "獲得する灰 +%d%%" % (10 * n_level(only, id))
 		"bless":
-			return "1ブロックで%d個ドロップ" % pieces(only)
+			return "ブロックを壊した時、温度が%d倍上がる" % pieces(only)
 		"spark":
 			return "掘るたび%d%%で焚き火に+%d℃" % [10 * lv, int(SPARK_HEAT)]
 		"streak":
-			return "掘り続けるほど採掘速度UP（最大+%d%%）" % (50 * lv)
+			return "掘り続けるほど採掘速度UP（20秒で最大+%d%%）" % roundi(100.0 * streak_cap(only))
 		"dia":
 			return "ダイヤの出現率 +%d%%" % (3 * lv)
 		"chain":
-			return "隣の同じブロックが%d%%で連鎖して壊れる" % (10 * lv)
+			return "隣の同じブロックを%d%%で連鎖して掘る" % (10 * lv)
 		"ashr":
 			return "獲得する灰 +%d%%" % (25 * lv)
 		"blast":
 			return "%d%%で周囲3×3を一斉に破壊" % (5 * lv)
 		"pierce":
-			return "右隣%dマスも同時に掘る" % pierce(only)
+			return "カーソルから右へ%dマスも掘る（{range}採掘範囲と重なるマスは増えない）" % pierce(only)
 		"goldw":
 			return "木の%d%%が金ブロック（%d℃）" % [10 * lv, roundi(Rules.heat[Rules.Block.GOLD])]
 		"alch":
-			return "掘るたび%d%%で上位素材の温度になる" % (5 * lv)
+			return "掘るたび%d%%で上位素材との温度の差ぶん上がる" % (5 * lv)
 		"combo":
 			return "コンボ1つにつき温度 +%d%%（最大×3）" % (5 * lv)
 		"sand":
@@ -349,9 +363,7 @@ static func describe(id: String, lv: int) -> String:
 		"meteor":
 			return "%d秒ごとに隕石%d個。着弾地点が一斉に焚き火へ" % [roundi(meteor_interval(only)), meteor_count(only)]
 		"drill":
-			# Lv1 は1マスなので範囲を書かない（docs/cards.md の文のまま）。
-			var area := "" if lv <= 1 else "（範囲%dマス）" % drill_shape(only).size()
-			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る%s" % [drill_need(only), roundi(drill_seconds(only)), area]
+			return "%dマス掘るごとに%d秒間、カーソルが通った所を即時に掘る" % [drill_need(only), roundi(drill_seconds(only))]
 		"erupt":
 			return "フェーズクリア時、余った温度の%d%%を次へ持ち越し＋大噴火" % roundi(100.0 * erupt_rate(only))
 		"golden":

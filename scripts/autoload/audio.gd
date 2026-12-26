@@ -3,18 +3,20 @@ extends Node
 ## 遊ぶ人が決めた全体・BGM・効果音の音量をバスの音量で掛け、user:// に残す（0073）。
 
 const SOUNDS: Array[StringName] = [
-	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond",
+	&"break_wood", &"break_stone", &"break_copper", &"break_gold", &"break_diamond", &"break_hard",
 	&"phase_clear", &"game_over", &"menu_select", &"boom", &"power", &"revive", &"tick",
 	&"rarity_N", &"rarity_R", &"rarity_SR", &"rarity_SSR", &"new_card", &"feed", &"blaze", &"perfect",
-	&"menu_hover", &"card_select", &"card_hover",
+	&"menu_hover", &"card_select", &"card_hover", &"pray_charge",
 ]
 ## ブロックが壊れたときの音。素材ごとに変える。
 const BREAK_SOUNDS: Dictionary[Rules.Block, StringName] = {
 	Rules.Block.WOOD: &"break_wood",
 	Rules.Block.STONE: &"break_stone",
+	Rules.Block.EMBER: &"break_stone",
 	Rules.Block.COPPER: &"break_copper",
 	Rules.Block.GOLD: &"break_gold",
 	Rules.Block.DIAMOND: &"break_diamond",
+	Rules.Block.HARD: &"break_hard",
 }
 ## 同時に鳴らせる効果音の数。素材が焚き火に着く音（0076）が増えたので 8 から増やした。
 const POOL_SIZE := 16
@@ -62,6 +64,10 @@ var rng := RandomNumberGenerator.new()
 var _music_players: Dictionary[StringName, AudioStreamPlayer] = {}
 ## 曲ごとの音の大きさ（振幅、0〜1）。入れ替えはこれを直線に動かす。
 var _levels: Dictionary[StringName, float] = {}
+## PRAY の結果の窓で決めた、曲ごとの入れ替えの秒数（0144）。ほかの曲へ入れ替えたら消す。
+var _fade_seconds: Dictionary[StringName, float] = {}
+## ラン中の PRAY の結果の窓を開いてから閉じ切るまで。この間は一時停止で絞らない（0144）。
+var _pray_window := false
 var _pause_level := 1.0
 var _rainbow_hold := 0.0
 ## ラン中に PRAY の結果の窓を開いている間、戻る先のラン中の曲（#149）。開いていなければ空。
@@ -152,14 +158,25 @@ func play_pray_music() -> void:
 
 ## ラン中に PRAY の結果の窓を開いた（#149）。ガチャの曲へ入れ替え、ラン中の曲は閉じたら続きから戻れるよう絞ったまま鳴らす。
 func play_run_pray_music() -> void:
+	_pray_window = true
 	_run_music = music
 	play_pray_music()
+	for track in RUN_MUSIC:
+		_fade_seconds[track] = Rules.pray_open_seconds
+	_fade_seconds[music] = Rules.pray_music_fade_in_seconds
 
 
-## ラン中の PRAY の結果の窓を閉じた。ラン中の曲へ戻す。
+## ラン中の PRAY の結果の窓を閉じ始めた。ラン中の曲へ戻す。
 func resume_run_music() -> void:
 	_fade_to(_run_music if _run_music != &"" else &"mining")
+	for track in RUN_MUSIC + PRAY_MUSIC:
+		_fade_seconds[track] = Rules.pray_close_seconds
 	_run_music = &""
+
+
+## ラン中の PRAY の結果の窓を閉じ切った。一時停止で絞るのを戻す（入れ替えの秒数は、入れ替えが終わるまで残す）。
+func end_run_pray_music() -> void:
+	_pray_window = false
 
 
 ## タイトルを開いた。図鑑から戻ったとき（theme が鳴っている）は続け、ほかの画面から来たら頭から鳴らす。
@@ -171,6 +188,7 @@ func play_title_music() -> void:
 
 
 func stop_music() -> void:
+	_fade_seconds.clear()
 	music = &""
 
 
@@ -178,6 +196,7 @@ func stop_music() -> void:
 func play_game_over_music() -> void:
 	var player := _music_players[GAME_OVER_MUSIC]
 	player.stop()
+	_fade_seconds.clear()
 	music = GAME_OVER_MUSIC
 	_levels[GAME_OVER_MUSIC] = 1.0
 	# 鳴らす前に音量を当てる（止まっていた曲は無音にしてあるので、次の step まで待つと頭が消える）。
@@ -210,20 +229,28 @@ func _process(delta: float) -> void:
 
 ## 音量を進める。テストは _process を止めてこれを直接呼ぶ。
 func step(delta: float) -> void:
-	var paused := get_tree().paused
+	var paused := get_tree().paused and not _pray_window
 	_pause_level = move_toward(_pause_level, db_to_linear(Rules.music_pause_db) if paused else 1.0, delta / PAUSE_FADE_SECONDS)
 	for track in MUSIC:
 		var player := _music_players[track]
-		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / maxf(Rules.music_fade_seconds, 0.01))
+		_levels[track] = move_toward(_levels[track], 1.0 if track == music else 0.0, delta / maxf(_fade_seconds.get(track, Rules.music_fade_seconds), 0.01))
 		# ラン中の PRAY の結果の窓は止めて開くので、ガチャの曲は一時停止の分だけ絞らない。
 		var level := _levels[track] * (1.0 if track in PRAY_MUSIC else _pause_level)
-		player.volume_db = maxf(gain_db(track) + linear_to_db(level), SILENT_DB) if level > 0.0 else SILENT_DB
+		if level <= 0.0:
+			player.volume_db = SILENT_DB
+		elif track in PRAY_MUSIC:
+			player.volume_db = gain_db(track) + (level - 1.0) * 40.0
+		else:
+			player.volume_db = maxf(gain_db(track) + linear_to_db(level), SILENT_DB)
 		# 消えた曲は止める。ラン中の2曲は、戻ったら続きから鳴るように絞ったまま鳴らす。
 		if _levels[track] == 0.0 and player.playing and not ((music in RUN_MUSIC or _run_music != &"") and track in RUN_MUSIC):
 			player.stop()
 
 
 func _fade_to(track: StringName) -> void:
+	# 虹の曲は毎フレーム同じ曲を呼ぶので、曲が変わったときだけ PRAY の秒数を消す。
+	if track != music:
+		_fade_seconds.clear()
 	music = track
 	if not _music_players[track].playing:
 		_music_players[track].play()

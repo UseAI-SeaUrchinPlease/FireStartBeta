@@ -15,6 +15,7 @@ const ROWS: Array[Dictionary] = [
 	{"key": "clear_ash_per_second", "label": "クリアの灰・残り1秒ごと", "step": 0.1, "min": 0.0},
 	{"key": "clear_ash_per_phase", "label": "クリアの灰・フェーズごと", "step": 0.1, "min": 0.0},
 	{"key": "pray_cost", "label": "PRAY 1回の灰", "step": 1.0, "min": 1.0, "note": "ラン中は閉じたときに HUD の値段も変わる"},
+	{"key": "pray_plus_cost", "label": "PRAY+ の値段", "step": 5.0, "min": 5.0, "note": "ラン中は閉じたときに HUD の値段も変わる"},
 	{"key": "deck_slots", "label": "デッキの最初の枠", "step": 1.0, "min": 1.0, "note": "次のランから効く"},
 	{"key": "deck_slot_every", "label": "デッキの枠を増やす間（フェーズ）", "step": 1.0, "min": 1.0, "note": "次にフェーズが進んだときから効く"},
 	{"key": "deck_slot_cap", "label": "デッキの枠の上限", "step": 1.0, "min": 1.0, "note": "次にフェーズが進んだときから効く"},
@@ -29,6 +30,10 @@ const ROWS: Array[Dictionary] = [
 	{"key": "warning_tick_fast", "label": "カチカチの間隔・終わり（秒）", "step": 0.05, "min": 0.05},
 	{"key": "max_frame_seconds", "label": "1フレームの時間の上限（秒）", "step": 0.05, "min": 0.05, "note": "これより長いフレームは上限の時間で進める"},
 	{"key": "music_lufs", "label": "BGM の大きさ（LUFS）", "step": 1.0, "min": -60.0, "note": "曲ごとの差はそろえたまま全体を上げ下げする"},
+	{"key": "pray_open_seconds", "label": "PRAY の窓が開く（秒）", "step": 0.05, "min": 0.0},
+	{"key": "pray_music_fade_in_seconds", "label": "ガチャの曲のフェードイン（秒）", "step": 0.05, "min": 0.0},
+	{"key": "pray_close_seconds", "label": "PRAY の窓が閉じる（秒）", "step": 0.05, "min": 0.0},
+	{"key": "pray_again_seconds", "label": "PRAY の「もう一度」を Space で受けるまで（秒）", "step": 0.05, "min": 0.0, "note": "押しっぱなしは秒数にかかわらず受けない"},
 	{"key": "music_fade_seconds", "label": "BGM の入れ替え（秒）", "step": 0.1, "min": 0.1},
 	{"key": "rainbow_music_hold_seconds", "label": "虹のあと盛り上がる曲を続ける（秒）", "step": 0.5, "min": 0.0},
 	{"key": "music_pause_db", "label": "一時停止で BGM を絞る（dB）", "step": 1.0, "min": -60.0, "max": 0.0},
@@ -46,6 +51,7 @@ const ROWS: Array[Dictionary] = [
 ]
 ## 値どうしの決まり。守らせず、破っている行に注意を出す（0059）。
 const CHECKS: Array[Dictionary] = [
+	{"high": "pray_plus_cost", "low": "pray_cost", "strict": true, "text": "PRAY+ は PRAY より高くする"},
 	{"high": "freeze_start_ratio", "low": "freeze_thaw_ratio", "text": "止める割合 ≥ 解く割合 にしないと、止める・解くが毎フレーム入れ替わる"},
 	{"high": "warning_seconds", "low": "warning_edge_seconds", "text": "画面の縁は文字より後（残り秒が小さい）にする"},
 	{"high": "warning_tick_slow", "low": "warning_tick_fast", "text": "終わりの間隔は始め以下にする"},
@@ -109,7 +115,10 @@ static func reset_all() -> void:
 ## 破っている決まりの注意（なければ空）。
 static func check_note(key: String) -> String:
 	for check in CHECKS:
-		if (key == check.high or key == check.low) and get_value(check.high) < get_value(check.low) - 0.0001:
+		if key != check.high and key != check.low:
+			continue
+		var difference := get_value(check.high) - get_value(check.low)
+		if difference < -0.0001 or (check.get("strict", false) and difference <= 0.0):
 			return check.text
 	return ""
 

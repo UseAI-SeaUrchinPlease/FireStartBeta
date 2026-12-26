@@ -1,7 +1,7 @@
 # 0096 PRAY の結果は速く出し、NEW の大写しを短くし、出し終えたら Space・Enter で閉じる
 
 - 日付: 2026-12-17
-- 状態: 置き換え: 0112（出し終えたあとの Space は「もう一度」、閉じるのは Enter。もう一度の Space も出し終えて 0.3秒待つ）。ほかは確定のまま（秒数は仮。docs/todo.md）
+- 状態: 置き換え: 0112（出し終えたあとの Space は「もう一度」、閉じるのは Enter。もう一度の Space も出し終えて 0.3秒待つ）、0142（ランの1枚は弾ませず溜めてからめくる）、0164（大写しの進め方と閉じる時間）。一部置き換え: 0170（PRAY の光の描き方）。ほかは確定のまま（秒数は仮。docs/todo.md）
 - 決めた人・場: parsley001（Claude Code との grilling）
 - 出典: [#133](https://github.com/UseAI-SeaUrchinPlease/FireStartBeta/issues/133)
 

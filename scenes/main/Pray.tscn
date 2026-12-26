@@ -44,14 +44,25 @@ theme_override_constants/margin_bottom = 4
 
 [node name="Column" type="VBoxContainer" parent="ResultLayer/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 2
 
-[node name="ResultScroll" type="ScrollContainer" parent="ResultLayer/Margin/Column"]
+[node name="Stage" type="MarginContainer" parent="ResultLayer/Margin/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Slots" type="HBoxContainer" parent="ResultLayer/Margin/Column/Stage"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ResultScroll" type="ScrollContainer" parent="ResultLayer/Margin/Column/Stage"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Results" type="VBoxContainer" parent="ResultLayer/Margin/Column/ResultScroll"]
+[node name="Results" type="VBoxContainer" parent="ResultLayer/Margin/Column/Stage/ResultScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -60,34 +71,24 @@ theme_override_constants/separation = 2
 
 [node name="Bottom" type="HBoxContainer" parent="ResultLayer/Margin/Column"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 alignment = 2
 
-[node name="Info" type="VBoxContainer" parent="ResultLayer/Margin/Column/Bottom"]
-layout_mode = 2
+[node name="InfoEffect" type="Label" parent="ResultLayer/Margin/Column/Bottom"]
+unique_name_in_owner = true
 size_flags_horizontal = 3
-theme_override_constants/separation = 0
-
-[node name="InfoName" type="Label" parent="ResultLayer/Margin/Column/Bottom/Info"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="InfoEffect" type="Label" parent="ResultLayer/Margin/Column/Bottom/Info"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
 theme_type_variation = &"Note"
 autowrap_mode = 3
-max_lines_visible = 2
+vertical_alignment = 1
 
 [node name="AgainButton" type="Button" parent="ResultLayer/Margin/Column/Bottom"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 0)
 layout_mode = 2
-text = "もう一度 [Space]"
 
 [node name="OkButton" type="Button" parent="ResultLayer/Margin/Column/Bottom"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 0)
 layout_mode = 2
-text = "OK [Enter]"

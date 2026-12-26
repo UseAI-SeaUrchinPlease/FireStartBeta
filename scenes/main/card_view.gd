@@ -1,18 +1,17 @@
 class_name CardView
 extends Button
 ## カード1枚（0061）: レア度の枠、窓のアイコン、名前と Lv。PRAY の結果と図鑑で使う。
-## 絵は tools/make_card_art.gd で1ドット = 1px に縮めたもの。持っていないカードは影絵と「？？？」で伏せる。
+## 届いた絵は tools/make_card_art.gd で1ドット = 1px に縮めたもの。持っていないカードは影絵と「？？？」で伏せる。
 
+## 光が1回カードを横切る秒数（0145）。
+const GLOSS_SECONDS := 0.4
 const SIZE := Vector2(80, 136)
 ## 枠の絵の窓の真ん中（1ドット = 1px）。
-const WINDOW_CENTER := Vector2(40, 26)
+const WINDOW_CENTER := Vector2(40, 50)
 const ICON_SIZE := Vector2(30, 30)
+const ICON60_SIZE := Vector2(62, 62)
 ## 名前と Lv を書く暗い場所。
-const TEXT_RECT := Rect2(4, 78, 72, 54)
-## アイコンが届いていないカードは、似たカードの絵を借りる（todo.md の仮決め）。
-const ICON_STAND_IN: Dictionary[String, String] = {
-	"copperb": "stoneb", "crushw": "crush", "crushc": "crush", "crushg": "crush", "crushd": "crush",
-}
+const TEXT_RECT := Rect2(4, 98, 72, 34)
 const HIDDEN_FRAME := Color(0.45, 0.45, 0.45)
 ## 12px で1行に入る字数。これより長い名前（ダイヤの輝き・ドリルラッシュ）は 10px にする。
 const NAME_FIT := 5
@@ -23,10 +22,28 @@ const ART_TEXT := Color.WHITE
 var name_label := Label.new()
 var level_label := Label.new()
 var icon_rect := TextureRect.new()
+var plate: Plate
+var _gloss: TextureRect
+var _shine: Tween
+
+
+class Plate extends Control:
+	var color: Color
+
+	func _draw() -> void:
+		# 四隅を落とし、上端の光だけを重ねる。
+		draw_rect(Rect2(11, 20, 58, 60), color)
+		draw_rect(Rect2(10, 21, 1, 58), color)
+		draw_rect(Rect2(69, 21, 1, 58), color)
+		draw_rect(Rect2(12, 20, 56, 1), Color(color.lightened(0.4), 0.51))
+
+
+static func icon60_for(id: String) -> Texture2D:
+	return load("res://images/cards/icon60_%s.png" % id)
 
 
 static func icon_for(id: String) -> Texture2D:
-	return load("res://images/cards/icon_%s.png" % ICON_STAND_IN.get(id, id))
+	return load("res://images/cards/icon_%s.png" % id)
 
 
 func _init() -> void:
@@ -60,9 +77,13 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	if hidden:
 		frame.self_modulate = HIDDEN_FRAME
 	add_child(frame)
-	icon_rect.texture = icon_for(card.id)
-	icon_rect.size = ICON_SIZE
-	icon_rect.position = WINDOW_CENTER - ICON_SIZE / 2.0
+	if not hidden:
+		plate = Plate.new()
+		plate.color = Color(Pray.RARITY_COLORS[card.rarity], 0.3)
+		add_child(plate)
+	icon_rect.texture = icon60_for(card.id)
+	icon_rect.size = ICON60_SIZE
+	icon_rect.position = WINDOW_CENTER - ICON60_SIZE / 2.0
 	if hidden:
 		icon_rect.self_modulate = Color.BLACK
 	add_child(icon_rect)
@@ -85,6 +106,26 @@ func setup(card: Dictionary, lv: int, level_text := "") -> CardView:
 	level_label.add_theme_font_size_override("font_size", 12)
 	level_label.add_theme_color_override("font_color", Pray.RARITY_COLORS[card.rarity])
 	add_child(level_label)
+	if not hidden and card.rarity in ["SR", "SSR"]:
+		_gloss = TextureRect.new()
+		_gloss.texture = frame.texture
+		_gloss.size = SIZE
+		var shader_material := ShaderMaterial.new()
+		shader_material.shader = preload("res://scenes/main/card_gloss.gdshader")
+		_gloss.material = shader_material
+		_gloss.hide()
+		add_child(_gloss)
 	for child in get_children():
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return self
+
+
+## 見つけた SR・SSR だけ、枠の形に沿って光を1回走らせる（0145）。
+func shine() -> void:
+	if not _gloss or _gloss.visible:
+		return
+	_gloss.material.set_shader_parameter("progress", 0.0)
+	_gloss.show()
+	_shine = create_tween()
+	_shine.tween_property(_gloss.material, "shader_parameter/progress", 1.0, GLOSS_SECONDS)
+	_shine.finished.connect(_gloss.hide)
