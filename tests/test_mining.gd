@@ -393,6 +393,37 @@ func _run() -> void:
 
 ## タイトルからゴール、リトライ、失敗、セーブの読み直しまでを確かめる（#252）。
 func _run_time_attack() -> void:
+	var endless := _start()
+	_check("time" not in endless._maxed() and "sand" not in endless._maxed(), "エンドレスでは延長と時の砂を引ける")
+	endless.queue_free()
+	var race: Mining = MINING.instantiate()
+	race.time_attack = true
+	add_child(race)
+	race.set_process(false)
+	_skip_ember(race)
+	_check("time" in race._maxed() and "sand" in race._maxed(), "タイムアタックでは延長と時の砂を引けない")
+	_check(not race._hud.get_node("%TimeLabel").visible and not race._hud.get_node("%TimeGauge").visible, "残り秒数とゲージを隠す")
+	race.step(2.0, Vector2.ZERO, Mining.NO_CELL)
+	var before := race.ash
+	race.add_heat(Rules.target_heat(1))
+	_check(race.ash - before == Rules.clear_ash(Rules.phase_seconds - 2.0, 1), "フェーズにかかった秒数を引いて灰を計算する")
+	race.step(Rules.phase_seconds + 1.0, Vector2.ZERO, Mining.NO_CELL)
+	_check(race.time_left < 0.0 and not race._over and race.warning_level() == 0, "時間を超えても警告も敗北もない")
+	before = race.ash
+	race.add_heat(Rules.target_heat(2))
+	_check(race.ash - before == Rules.clear_ash(0.0, 2), "時間を超えたら残り0秒として灰を計算する")
+	var caught := [{}]
+	race.finished.connect(func(r: Dictionary) -> void: caught[0] = r)
+	race.time_left = 0.0
+	race.step(0.1, Vector2.ZERO, Mining.NO_CELL)
+	_wall(race, [3])
+	var speed := Rules.base_scroll_speed
+	Rules.base_scroll_speed = 1000.0
+	race.step(0.2, Vector2.ZERO, Mining.NO_CELL)
+	Rules.base_scroll_speed = speed
+	_check(caught[0].get("cause") == Mining.Cause.CAUGHT, "時間を超えたあとも追いつかれたら負ける")
+	race.queue_free()
+
 	MetaProgress.reset_progress()
 	MetaProgress.intro_seen = true
 	MetaProgress.best_phase = 3
@@ -1284,6 +1315,14 @@ func _run_how_to_play() -> void:
 	reading.finished.connect(func(r: Dictionary) -> void: ended[0] = r)
 	reading._end(Mining.Cause.COLD)
 	_check(ended[0].seconds == 0.0, "reading time is not in the result")
+	main._start_run()
+	var lesson: Mining = main._screen
+	lesson.set_process(false)
+	lesson._ignite()
+	lesson.intro.advance()
+	lesson.intro.advance()
+	_check(lesson.intro.stage == 3 and lesson.intro._targets().size() == 3
+		and lesson.intro._note_text() == Tutorial.TEXT[3] + "\nクリックまたはキーで次へ", "エンドレスの③は残り時間も案内する")
 	Tuning.capture_defaults()
 	main._start_run(true)
 	var racing: Mining = main._screen
@@ -1293,6 +1332,10 @@ func _run_how_to_play() -> void:
 	racing.step(5.0, Vector2.ZERO, Mining.NO_CELL)
 	racing._refresh()
 	_check(racing.play_seconds() == 0.0 and racing._hud.get_node("%ElapsedLabel").text == "タイム 0:00.000", "time attack clock stays still during the tutorial")
+	racing.intro.advance()
+	racing.intro.advance()
+	_check(racing.intro.stage == 3 and racing.intro._targets().size() == 2
+		and racing.intro._note_text() == "目標温度までメーターを満たすと次のフェーズへ\nクリックまたはキーで次へ", "タイムアタックの③は温度とメーターだけを案内する")
 	racing.intro.skip.pressed.emit()
 	racing.step(1.5, Vector2.ZERO, Mining.NO_CELL)
 	var raced := [{}]

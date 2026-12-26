@@ -400,6 +400,10 @@ func _maxed() -> Array[String]:
 	for id: String in all:
 		if all[id] >= Cards.MAX_LEVEL:
 			maxed.append(id)
+	if time_attack:
+		for id in ["time", "sand"]:
+			if id not in maxed:
+				maxed.append(id)
 	return maxed
 
 
@@ -686,7 +690,7 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 			_revive_caught()
 		else:
 			_end(Cause.CAUGHT)
-	elif time_left <= 0.0:
+	elif not time_attack and time_left <= 0.0:
 		if Cards.revives(cards) > 0:
 			_revive_cold()
 		else:
@@ -1174,7 +1178,7 @@ func _end(cause: Cause) -> void:
 
 ## 時間切れの警告の段。0 なし、1 文字と音、2 画面の縁も（0053）。
 func warning_level() -> int:
-	if not _campfire.lit or time_left > Rules.warning_seconds:
+	if time_attack or not _campfire.lit or time_left > Rules.warning_seconds:
 		return 0
 	return 2 if time_left <= Rules.warning_edge_seconds else 1
 

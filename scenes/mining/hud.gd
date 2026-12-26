@@ -319,6 +319,8 @@ func show_state(heat: float, target: float, time_left: float, time_full: float, 
 ## タイムアタックの目標と着火後の経過時間を出す。
 func show_time_attack(phase: int, seconds: float) -> void:
 	_phase_label.text = "PHASE %d / %d" % [phase, Rules.TIME_ATTACK_GOAL]
+	_time_label.hide()
+	_time_gauge.hide()
 	%ElapsedLabel.show()
 	%ElapsedLabel.text = "タイム %s" % Rules.format_time_attack(maxi(1, roundi(seconds * 1000.0))) if seconds > 0.0 else "タイム 0:00.000"
 
