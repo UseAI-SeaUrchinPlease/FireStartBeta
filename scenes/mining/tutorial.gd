@@ -21,6 +21,8 @@ var stage := 1
 var _held_moves: Array[StringName] = []
 var _free_move_left := 0.0
 var _row_start := Vector2i.ZERO
+## ⑤で並べる前の6マス。終わったら戻す。
+var _row_before: Array[Rules.Block] = []
 var skip := Button.new()
 var _run: Mining
 var _note := Label.new()
@@ -64,6 +66,7 @@ func advance() -> void:
 			_row_start.x = maxi(left, player.x - BLOCKS.size() - 1)
 		for i in BLOCKS.size():
 			var cell := _row_start + Vector2i(i, 0)
+			_row_before.append(_run._board.block_at(cell))
 			# set_block は空きマスを飛ばすので、空きなら先に火種で埋める。
 			if _run._board.block_at(cell) == Rules.Block.EMPTY:
 				_run._board.place_ember(cell)
@@ -71,6 +74,17 @@ func advance() -> void:
 	if stage == 6 and _run.ash < Gacha.cost(1):
 		_run.ash = Gacha.cost(1)
 		_run._show_ash()
+
+
+## ⑤の見本を元のブロックに戻す。見本を掘れるかどうかで、飛ばしたランと差がつかないようにする。
+func restore_row() -> void:
+	for i in _row_before.size():
+		var cell := _row_start + Vector2i(i, 0)
+		if _row_before[i] == Rules.Block.EMPTY:
+			_run._board.clear_block(cell)
+		else:
+			_run._board.set_block(cell, _row_before[i])
+	_row_before.clear()
 
 
 func _show_hint() -> bool:
@@ -116,7 +130,8 @@ func _input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	visible = not get_tree().paused or _run.pray_window != null
-	skip.position = Vector2(8, size.y - skip.size.y - 8)
+	# 結果の窓では、左下の帯の案内に重ならないようホールドの板の中へ上げる。
+	skip.position = Vector2(16 if _run.pray_window else 8, size.y - skip.size.y - (66 if _run.pray_window else 8))
 	_note.visible = visible and _show_hint()
 	queue_redraw()
 

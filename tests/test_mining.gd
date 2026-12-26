@@ -1022,6 +1022,7 @@ func _run_how_to_play() -> void:
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = Vector2(300, 200)
 	click.pressed = true
+	_check(mining._intro_seconds == mining.elapsed and mining.elapsed > 0.0, "lesson time is kept apart from the run time")
 	guide._input(click)
 	_check(guide.stage == 3, "click advances the heat lesson")
 	mining.ash = Gacha.cost(1)
@@ -1058,6 +1059,10 @@ func _run_how_to_play() -> void:
 	_check(mining._player.position != origin and mining._board.progress_at(target) > 0, "can move and dig between lessons")
 	mining.step(1.875, Vector2.ZERO, Mining.NO_CELL)
 	_check(guide.stage == 4 and not guide._show_hint(), "no hint before two seconds")
+	var row_at := mining._board.cell_of(mining._player.position) + Vector2i(2, 0)
+	var row_before := []
+	for i in 6:
+		row_before.append(mining._board.block_at(row_at + Vector2i(i, 0)))
 	mining.step(0.0625, Vector2.ZERO, Mining.NO_CELL)
 	_check(guide.stage == 5 and guide._show_hint(), "block types appear after two seconds")
 	_check(Tutorial.TEXT[5].split("\n")[1] == "黒い岩盤は硬く温度も上がりづらい", "explain bedrock drawbacks")
@@ -1097,6 +1102,8 @@ func _run_how_to_play() -> void:
 	_check(mining.ash == Gacha.cost(1), "Space cannot draw again during the result lesson")
 	_check(guide.stage == 8 and mining.pray_window == window and Engine.time_scale == 1.0, "the final message keeps the result open at normal game speed")
 	await _press_key(KEY_ENTER)
+	for i in 6:
+		_check(mining._board.block_at(row_at + Vector2i(i, 0)) == row_before[i], "finishing puts the original blocks back")
 	_check(not mining.intro and mining.pray_window == window and not window._closing, "Enter finishes the tutorial without closing the result")
 	var normal := mining._block_shards(Rules.Block.STONE, Vector2.ZERO)
 	_check(Engine.time_scale == 1.0 and normal._flight_seconds == Shards.FLY_SECONDS, "completion restores normal shard speed")
@@ -1120,7 +1127,13 @@ func _run_how_to_play() -> void:
 	await get_tree().process_frame
 	_check(Engine.time_scale == 1.0, "leaving the run restores normal speed")
 	main._start_run()
-	main._screen._end(Mining.Cause.COLD)
+	var reading: Mining = main._screen
+	reading._ignite()
+	reading.step(5.0, Vector2.ZERO, Mining.NO_CELL)
+	var ended := [{}]
+	reading.finished.connect(func(r: Dictionary) -> void: ended[0] = r)
+	reading._end(Mining.Cause.COLD)
+	_check(ended[0].seconds == 0.0, "reading time is not in the result")
 	_check(Engine.time_scale == 1.0, "game over restores normal speed")
 	main._show_title()
 	main._screen.get_node("%PlayButton").pressed.emit()

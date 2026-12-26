@@ -7,7 +7,7 @@ extends Node2D
 ## 窓の中の変更がランに効くのは、窓を閉じたとき（0127）。
 
 signal finished(result: Dictionary)
-## 遊び方の1枚を閉じた（main.gd が「見た」を残す）。
+## チュートリアルを終えたか飛ばした（main.gd が「見た」を残す）。
 signal intro_closed
 ## PRAY でカードを引いた。level は引いて届いた Lv（入れなかったカードは 1）。main.gd が図鑑に残す（#153）。
 signal card_found(id: String, level: int)
@@ -111,6 +111,8 @@ var _pray_lock := 0.0
 ## PLAY と「もう一度」のどちらでも案内を出す（0230）。
 var show_intro := false
 var intro: Tutorial
+## チュートリアルの間に進んだ elapsed。結果の「時間」から引く。
+var _intro_seconds := 0.0
 ## 確率の判定。テストは常に当たり・常に外れに差し替える。
 var roll: Callable = func(chance: float) -> bool: return randf() < chance
 ## 位置や個数のばらつき（ダイヤの雨など）。テストは seed を決める。
@@ -246,6 +248,7 @@ func _ready() -> void:
 
 
 func _finish_tutorial() -> void:
+	intro.restore_row()
 	intro.hide()
 	intro.queue_free()
 	intro = null
@@ -303,7 +306,7 @@ func _new_wait(wait: float, old_interval: float, interval: float) -> float:
 
 
 ## 灰を払って1回引き、結果の窓を出してゲームを止める。灰が足りなければボタンを揺らして断る。
-## 遊び方の1枚・一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
+## 一時停止・結果の窓を出している間と、ゲームオーバーのあとは引けない。
 ## by_button は HUD の PRAY ボタンで押したとき。引けたらボタンの押した音を鳴らす（Space では鳴らさない。0099）。
 func pray(by_button := false) -> void:
 	_open_pray(by_button, false)
@@ -604,7 +607,9 @@ func step(delta: float, direction: Vector2, hovered: Vector2i) -> void:
 		_step_ember(delta, direction, hovered)
 		return
 	elapsed += delta
-	if not intro:
+	if intro:
+		_intro_seconds += delta
+	else:
 		time_left -= delta
 	_pray_lock = maxf(_pray_lock - delta, 0.0)
 	# 画面のブロックは前のフレームの視界で1回だけ数える。
@@ -1132,7 +1137,7 @@ func _end(cause: Cause) -> void:
 		"cause": cause,
 		"phase": phase,
 		"total_heat": total_heat,
-		"seconds": elapsed,
+		"seconds": elapsed - _intro_seconds,
 		"deck": deck.duplicate(),
 		"cards": cards.duplicate(),
 		"held": held.duplicate(),
